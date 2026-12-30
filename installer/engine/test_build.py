@@ -46,6 +46,17 @@ class WindowsPlayer(unittest.TestCase):
             patch_data = patch_file.read_bytes().replace(b"\r\n", b"\n")
             self.assertEqual(doc["patch_sha256"], hashlib.sha256(patch_data).hexdigest())
 
+            profiles = build.PORTRAITS.read_bytes().replace(b"\r\n", b"\n")
+            self.assertEqual(doc["portraits_sha256"], hashlib.sha256(profiles).hexdigest())
+
+    def test_modified_portraits_rejected_before_application(self):
+        path = self.home / "edited.patch"
+        path.write_bytes(build.PORTRAITS.read_bytes() + b"\n")
+        with patch.object(build, "PORTRAITS", path), patch.object(build.subprocess, "run") as git:
+            with self.assertRaisesRegex(ValueError, "Unexpected portrait patch"):
+                build.apply_portraits(self.home)
+            git.assert_not_called()
+
     def test_wrong_architecture_or_missing_licence(self):
         (self.stage / "LICENSE.txt").unlink()
         with self.assertRaisesRegex(ValueError, "LICENSE.txt"):

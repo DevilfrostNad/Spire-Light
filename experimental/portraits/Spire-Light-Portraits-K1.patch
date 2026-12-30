@@ -1,5 +1,5 @@
 diff --git a/crates/game/src/gui_scene.rs b/crates/game/src/gui_scene.rs
-index 0429692..aa3e78b 100644
+index 0429692d7cfce22a2434378e28e880a03a17c2cc..aa3e78b6d2cbd53d44d37eba914a33135f5b9a11 100644
 --- a/crates/game/src/gui_scene.rs
 +++ b/crates/game/src/gui_scene.rs
 @@ -2424,7 +2424,7 @@ fn probe_member_stripped_textures() -> Result<String, String> {
@@ -12,7 +12,7 @@ index 0429692..aa3e78b 100644
          },
          Placed {
 diff --git a/crates/game/src/play.rs b/crates/game/src/play.rs
-index c6d15f6..ea3729f 100644
+index c6d15f610e27364a6c004b71d164c6587c4a0d2b..ea3729f56ace8ef23fb9705fb109831c9d03dd76 100644
 --- a/crates/game/src/play.rs
 +++ b/crates/game/src/play.rs
 @@ -1847,7 +1847,11 @@ pub(crate) fn dress(
@@ -28,45 +28,11 @@ index c6d15f6..ea3729f 100644
      let mut models = vec![Placed {
          envmap: envmap.clone(),
          ..Placed::at(body, at)
-diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
-index 793a72c..09c08e1 100644
---- a/crates/game/src/viewer/spire_models.rs
-+++ b/crates/game/src/viewer/spire_models.rs
-@@ -71,6 +71,29 @@ fn clothes(name: &str) -> bool {
-     )
- }
- 
-+// Only a resolved model/diffuse pair on a worn, skinned mesh. Reuse the
-+// geometry exclusions even when geometric refinement itself is disabled.
-+pub(super) fn portrait(ir: &ModelIr, part: &MeshIr) -> u32 {
-+    let Some(texture) = part.texture.as_deref() else {
-+        return 0;
-+    };
-+    if !part.skinned || part.skin.is_none() {
-+        return 0;
-+    }
-+    let pair = |model: &str, diffuse: &str| {
-+        ir.name.eq_ignore_ascii_case(model) && texture.eq_ignore_ascii_case(diffuse)
-+    };
-+    if pair("n_traskh", "n_traskh") && category(&ir.nodes, part, true) == Some(Part::Face) {
-+        return 1;
-+    }
-+    if (pair("n_repsold", "n_repsold01") || pair("n_repsold_f", "n_repsold_f01"))
-+        && category(&ir.nodes, part, false) == Some(Part::Cloth)
-+    {
-+        return 2;
-+    }
-+    0
-+}
-+
- fn category(nodes: &[NodeIr], mesh: &MeshIr, head: bool) -> Option<Part> {
-     let name = nodes.get(mesh.node)?.name.to_ascii_lowercase();
-     if mesh.dangly.is_some()
 diff --git a/crates/game/src/viewer.rs b/crates/game/src/viewer.rs
-index bc540f2..6aa5df0 100644
+index bc540f20a1a9b125695a9afad633973e3f7b2d7b..5fb9ba9ac46f78d7fc6c4cf599bbcd78350c646f 100644
 --- a/crates/game/src/viewer.rs
 +++ b/crates/game/src/viewer.rs
-@@ -107,7 +107,24 @@ pub struct Placed {
+@@ -107,7 +107,28 @@ pub struct Placed {
  /// gives none. Their textures' alpha is that map's mask, never drawn
  /// see-through (`crate::surface::worn_surface`).
  #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,9 +42,13 @@ index bc540f2..6aa5df0 100644
 +impl WornEnvMap {
 +    // Stamp the game on the worn instance, not on the shared model or its texture.
 +    pub(crate) fn for_actor(name: Option<String>, game: Game, hologram: bool) -> Self {
++        Self(name, !hologram && Self::portrait_enabled(game))
++    }
++
++    fn portrait_enabled(game: Game) -> bool {
 +        static ENABLED: LazyLock<bool> =
 +            LazyLock::new(|| std::env::var("KJK_SPIRE_PORTRAITS").as_deref() == Ok("on"));
-+        Self(name, game == Game::Kotor1 && !hologram && *ENABLED)
++        game == Game::Kotor1 && *ENABLED
 +    }
 +
 +    pub fn spire_portrait(&self, ir: &ModelIr, part: &MeshIr) -> u32 {
@@ -92,7 +62,61 @@ index bc540f2..6aa5df0 100644
  
  impl WornEnvMap {
      /// The cube map's name, where there is one.
-@@ -6291,8 +6308,10 @@ impl CreatureLoad {
+@@ -3925,7 +3946,11 @@ pub(crate) fn textures_with_provenance<'m>(
+     // key (`material_maps::companions`).
+     let companions: Vec<(String, String)> = diffuse
+         .iter()
+-        .flat_map(|name| crate::material_maps::companions(name))
++        .flat_map(|name| {
++            crate::material_maps::companions(name)
++                .into_iter()
++                .chain(spire_mask(resolver.game, name))
++        })
+         .filter(|(file, _)| resolver.mod_only_texture(file))
+         .collect();
+     let decoded = par_map(&companions, |(file, _)| {
+@@ -3943,6 +3968,27 @@ pub(crate) fn textures_with_provenance<'m>(
+     (textures, missing, provenance)
+ }
+ 
++// Only a loose mod resource in K1, never a texture from the game's archives.
++// Keep a distinct key so settle_rm_map cannot rewrite an all-zero hair channel.
++fn spire_mask(game: Game, name: &str) -> Option<(String, String)> {
++    if !WornEnvMap::portrait_enabled(game) {
++        return None;
++    }
++    let lower = name.to_ascii_lowercase();
++    let head = matches!(lower.as_str(), "n_traskh" | "p_carthh01" | "p_bastilah04")
++        || matches!(
++            lower.as_bytes(),
++            [b'p', b'f' | b'm', b'h', b'a'..=b'c', b'0', b'1'..=b'5', tail @ ..]
++                if matches!(tail, b"" | b"d" | b"d1" | b"d2" | b"d3")
++        );
++    head.then(|| {
++        (
++            format!("{lower}_slp"),
++            crate::material_maps::companion_key(&lower, "_slp"),
++        )
++    })
++}
++
+ /// Incrementally loads into `textures` only the textures referenced by `models`
+ /// that are not yet in `textures` OR whose lowercase stem appears in
+ /// `dirty_stems`. Returns the newly loaded/updated keys so callers can replace
+@@ -4056,7 +4102,11 @@ pub fn textures_incremental<'m>(
+     // Load only missing or dirty companion maps (`_n`, `_rm`, `_h`, `_g`).
+     let companions: Vec<(String, String)> = diffuse
+         .iter()
+-        .flat_map(|name| crate::material_maps::companions(name))
++        .flat_map(|name| {
++            crate::material_maps::companions(name)
++                .into_iter()
++                .chain(spire_mask(resolver.game, name))
++        })
+         .filter(|(file, key)| {
+             let file_lower = file.to_ascii_lowercase();
+             let dirty = dirty_stems.contains(&file_lower);
+@@ -6291,8 +6341,10 @@ impl CreatureLoad {
              ..Placed::at(ir, position)
          };
          // Its body and head take its env map, its weapons do not.
@@ -104,21 +128,143 @@ index bc540f2..6aa5df0 100644
          ));
          models.push(Placed {
              clip: idle.clone(),
+diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
+index 793a72c9719aeb493e5518bffd32045656f07cb4..7d441611994bde66be217e0c927d577987d539de 100644
+--- a/crates/game/src/viewer/spire_models.rs
++++ b/crates/game/src/viewer/spire_models.rs
+@@ -71,6 +71,111 @@ fn clothes(name: &str) -> bool {
+     )
+ }
+ 
++// Called only for worn, non-hologram K1 models. Inspect the resolved diffuse
++// (including retexture_head's alignment swap), never change the mesh or rig.
++pub(super) fn portrait(ir: &ModelIr, part: &MeshIr) -> u32 {
++    let (Some(texture), Some(node)) = (part.texture.as_deref(), ir.nodes.get(part.node)) else {
++        return 0;
++    };
++    if part.referenced
++        || part.lightmap.is_some()
++        || part.uv_scroll.is_some()
++        || part.alpha != 1.0
++        || part.self_illum != [0.0; 3]
++        || part.transparency_hint != 0
++        || part.skinned != part.skin.is_some()
++    {
++        return 0;
++    }
++    let model = ir.name.to_ascii_lowercase();
++    let diffuse = texture.to_ascii_lowercase();
++    match (model.as_str(), diffuse.as_str()) {
++        ("n_repsold", "n_repsold01") | ("n_repsold_f", "n_repsold_f01") => {
++            return 2 * u32::from(category(&ir.nodes, part, false) == Some(Part::Cloth));
++        }
++        ("n_traskh", "n_traskh") | ("p_carthh", "p_carthh01") | ("p_bastilah", "p_bastilah04") => {}
++        _ if matches!(
++            model.as_bytes(),
++            [b'p', b'f' | b'm', b'h', b'a'..=b'c', b'0', b'1'..=b'5']
++        ) && matches!(
++            diffuse.strip_prefix(model.as_str()),
++            Some("" | "d" | "d1" | "d2" | "d3")
++        ) => {}
++        _ => return 0,
++    }
++
++    let name = node.name.to_ascii_lowercase();
++    // An attachment or an unused joint in the palette does not identify a
++    // surface. Inspect only positive weights on the current mesh.
++    let carried_by = |accept: fn(&str) -> bool| {
++        part.skin.as_ref().is_none_or(|skin| {
++            skin.vertex_joints.len() == part.positions.len()
++                && skin.vertex_weights.len() == part.positions.len()
++                && skin
++                    .vertex_joints
++                    .iter()
++                    .zip(&skin.vertex_weights)
++                    .all(|(j, w)| {
++                        (w.iter().sum::<f32>() - 1.0).abs() < 0.0001
++                            && (0..4).all(|k| {
++                                w[k] == 0.0
++                                    || (w[k] > 0.0
++                                        && skin
++                                            .joints
++                                            .get(j[k] as usize)
++                                            .and_then(|&i| ir.nodes.get(i))
++                                            .is_some_and(|n| accept(&n.name)))
++                            })
++                    })
++        })
++    };
++    // Stock human eyes are usually painted on the face. Only a separate
++    // eyeball mesh gets a highlight. No substring test for "eye": e.g.
++    // f_llweye_g and f_rlweye_g are lower lids.
++    if matches!(
++        name.as_str(),
++        "eyela"
++            | "eyera"
++            | "eye"
++            | "eyes"
++            | "eye_l"
++            | "eye_r"
++            | "l_eye"
++            | "r_eye"
++            | "eyeball"
++            | "eyeball_l"
++            | "eyeball_r"
++    ) {
++        let eye = part.dangly.is_none()
++            && carried_by(|bone| {
++                ["head_g", "hturn_g", "eyela", "eyera"]
++                    .iter()
++                    .any(|v| bone.eq_ignore_ascii_case(v))
++            });
++        return 3 * u32::from(eye);
++    }
++    // Hair may be rigid, skinned or a moving danglymesh. Material selection
++    // must not change the separate geometry pass's exclusions.
++    let hair = ["hair", "hair_l", "hair_r", "l_hair", "r_hair", "hair_geo"]
++        .iter()
++        .any(|&prefix| {
++            name.strip_prefix(prefix)
++                .is_some_and(|suffix| suffix.bytes().all(|c| c.is_ascii_digit()))
++        });
++    if hair {
++        return 4 * u32::from(carried_by(|bone| {
++            !bone.get(..2).is_some_and(|s| s.eq_ignore_ascii_case("f_"))
++        }));
++    }
++    if ["mouth", "jaw", "gum", "brw", "moustache", "mustache"]
++        .iter()
++        .any(|s| name.contains(s))
++    {
++        return 0;
++    }
++    u32::from(category(&ir.nodes, part, true) == Some(Part::Face))
++}
++
+ fn category(nodes: &[NodeIr], mesh: &MeshIr, head: bool) -> Option<Part> {
+     let name = nodes.get(mesh.node)?.name.to_ascii_lowercase();
+     if mesh.dangly.is_some()
 diff --git a/crates/game_render/src/material.rs b/crates/game_render/src/material.rs
-index 1ec07ea..f7e87b8 100644
+index 1ec07eab7e2878ee24e37e5c23077ae00407de0e..528c73c71b52b378a63e91063239651e6ccece0b 100644
 --- a/crates/game_render/src/material.rs
 +++ b/crates/game_render/src/material.rs
-@@ -1588,6 +1588,18 @@ impl OdysseyMaterial {
+@@ -1588,6 +1588,24 @@ impl OdysseyMaterial {
          self
      }
  
 +    // ambient.rgb stays untouched. The unused w lane is normally 1.
 +    // Keep an authored map authoritative even during a plain substitute.
 +    pub(crate) fn spire_portrait(mut self, class: u32) -> Self {
-+        if class != 0
-+            && self.pbr_rm.is_none()
-+            && matches!(self.surface, Surface::Opaque | Surface::OpaqueEnvMasked)
-+        {
++        // Class 5 reuses the physical RM binding for a linear RGB region
++        // mask. A real RM never has a portrait class. Preserve the existing
++        // coverage, depth and blending modes for hair cards.
++        let opaque = matches!(self.surface, Surface::Opaque | Surface::OpaqueEnvMasked);
++        let hair = class == 4
++            && matches!(
++                self.surface,
++                Surface::Cutout | Surface::OpaqueAlpha | Surface::Blend
++            );
++        if (1..=5).contains(&class) && self.pbr_rm.is_some() == (class == 5) && (opaque || hair) {
 +            self.params.ambient.w = 1.0 + class as f32;
 +        }
 +        self
@@ -127,68 +273,426 @@ index 1ec07ea..f7e87b8 100644
      /// Attaches a companion PBR roughness/metalness/cavity texture (`_rm`).
      pub fn pbr_rm(mut self, map: Option<Handle<Image>>) -> OdysseyMaterial {
          self.pbr_rm = map;
+diff --git a/crates/game_render/src/odyssey.wesl b/crates/game_render/src/odyssey.wesl
+index d205e0580f453c18e9304e46ea957ad1fa963263..bf363ca96d97c7e32ff99b1b8493293c8f1d0d20 100644
+--- a/crates/game_render/src/odyssey.wesl
++++ b/crates/game_render/src/odyssey.wesl
+@@ -41,7 +41,7 @@ import kjk::odyssey_helpers::{lamp_strength, max3, safe_normalize, sanitize_hdr,
+     PUDDLE_TAG, WET_DECK_SSR_ROUGH, WET_SSR, plain_reflection, puddle_at, wet_surface
+ };
+ @if(MATERIAL_WEATHER) import kjk::odyssey_weather::{fog_colour_now, fog_range_now, rain_exposure};
+-import kjk::odyssey_material_maps::{PbrProps, compute_shading_normal, derive_pbr};
++import kjk::odyssey_material_maps::{PbrProps, compute_shading_normal, derive_pbr, spire_portrait, spire_profile};
+ @if(HAS_EMISSIVE_MAP) import kjk::odyssey_material_maps::{add_glow};
+ @if(RAY_QUERIES || COMPUTE_SHADOW_RAYS) import kjk::odyssey_ray_gi::{ddgi_sample, rt_direct_sample};
+ @if(RAY_QUERIES) import kjk::odyssey_ray_shadows::{ray_pixel};
+@@ -68,7 +68,9 @@ import kjk::odyssey_fitted_lights::{FITTED_BOUNCE};
+ @if(FITTED_LIGHTS || RT_DIRECT_SHADING) import kjk::odyssey_fitted_lights::{
+     character_lamp_limit, fitted_lights, fitted_room_scale, fitted_visibility
+ };
+-import kjk::odyssey_brdf::{ggx_spec, pbr_specular_scale};
++import kjk::odyssey_brdf::{
++    ggx_spec, pbr_specular_scale, spire_diffuse, spire_hair_axis, spire_weights, spire_strand
++};
+ @if(HAS_PAINT_COAT || WET_SURFACE) import kjk::odyssey_brdf::{COAT_SSR, coat};
+ @if(HAS_HEIGHT_MAP) import kjk::odyssey_parallax::{
+     parallax_can_shadow, parallax_hit, parallax_lamp_share, parallax_occlusion, parallax_shadow,
+@@ -751,7 +753,9 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+     var dp2 = vec3<f32>(0.0);
+     var duv1 = vec2<f32>(0.0);
+     var duv2 = vec2<f32>(0.0);
+-    if (params.flags & (HAS_BUMPMAP | HAS_NORMAL_MAP | WATER | OPAQUE_WATER | SHORE_WATER)) != 0u {
++    if (params.flags & (HAS_BUMPMAP | HAS_NORMAL_MAP | WATER | OPAQUE_WATER | SHORE_WATER)) != 0u
++        || (pbr_on && (params.ambient.w == 5.0 || params.ambient.w == 6.0))
++    {
+         dp1 = dpdx(in.world_position.xyz);
+         dp2 = dpdy(in.world_position.xyz);
+         duv1 = dpdx(uv_surface);
+@@ -824,6 +828,19 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+ @if(ENHANCED_LIGHTING) {
+     if pbr_on {
+         pbr = derive_pbr(base.rgb, texel.a, rm_texel);
++@if(!WOUND_CAP) {
++        if raw_has_normal && params.ambient.w >= 2.0 {
++@if(HAS_PBR_RM_TEX) {
++            spire_weights = spire_profile(params.ambient.w, (params.flags & HAS_PBR_RM) != 0u, rm_texel.rgb);
++} @else {
++            spire_weights = spire_profile(params.ambient.w, (params.flags & HAS_PBR_RM) != 0u, vec3<f32>(0.0));
++}
++            pbr = spire_portrait(pbr, spire_weights);
++            if spire_weights.z > 0.0 {
++                spire_strand = spire_hair_axis(shade_normal, dp1, dp2, duv1, duv2);
++            }
++        }
++}
+ @if(WOUND_CAP) {
+         // Charcoal slag is physically matte (roughness ~0.92, dielectric F0) so dark
+         // carbon voids and exterior carbonized halos suppress armor specular cleanly.
+@@ -836,7 +853,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+         // a 2x2 quad takes part in the derivative.
+         let normal_px = length(fwidth(shade_normal));
+         let coat_share = 1.0 - rm_texel.a;
+-        if maps.paint.x > 0.0 && (params.flags & HAS_PBR_RM) != 0u && coat_share > 0.004 {
++        if maps.paint.x > 0.0 && (params.flags & HAS_PBR_RM) != 0u && params.ambient.w != 6.0 && coat_share > 0.004 {
+             pbr.roughness = min(pbr.roughness + maps.paint.z * coat_share, 1.0);
+             // A bumpy patch smaller than a pixel widens the coat's mirror.
+             let coat_rough = min(sqrt(maps.paint.y * maps.paint.y + 0.5 * normal_px * normal_px), 0.6);
+@@ -1377,7 +1394,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                 let to_light = at - position;
+                 let distance = length(to_light);
+                 let direction = to_light / max(1e-4, distance);
+-                let facing = select(max(0.0, dot(normal, direction)), 1.0, even);
++                let facing = select(spire_diffuse(dot(normal, direction)), 1.0, even);
+                 let falloff = (radius * radius) / ((radius + distance) * (radius + distance));
+                 let strength = lamp_strength(reach * light.color_multiplier.w * falloff, room) * light.color_multiplier.rgb;
+                 if light.kind.x != 0u {
+@@ -1394,6 +1411,12 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                     }
+ }
+                     diffuse_sum = diffuse_sum + ((strength * facing) * kept) * params.diffuse.rgb;
++                    @if(ENHANCED_LIGHTING) {
++                    if (spire_weights.y + spire_weights.z) > 0.0 && !even && facing > 0.0 && kept > 0.0 {
++                        let lamp = decode_22(min(strength, vec3<f32>(1.0))) * (kept * (spire_weights.y + spire_weights.z));
++                        pbr_spec = pbr_spec + lamp * ggx_spec(normal, view_dir, direction, pbr.roughness, pbr.f0);
++                    }
++                    }
+                 }
+             }
+         }
+@@ -1431,7 +1454,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+             // The fragment's own distance sets only the falloff and the
+             // direction: there is no cut-off but the reach above.
+             let direction = to_light / max(1e-4, distance);
+-            let facing = select(max(0.0, dot(normal, direction)), 1.0, even);
++            let facing = select(spire_diffuse(dot(normal, direction)), 1.0, even);
+             let falloff = (radius * radius) / ((radius + distance) * (radius + distance));
+             let strength = lamp_strength(reach * light.color_multiplier.w * falloff, room) * light.color_multiplier.rgb;
+             if light.kind.x != 0u {
+@@ -1451,6 +1474,12 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                 }
+ }
+                 diffuse_sum = diffuse_sum + ((strength * facing) * kept) * params.diffuse.rgb;
++                @if(ENHANCED_LIGHTING) {
++                if (spire_weights.y + spire_weights.z) > 0.0 && !even && facing > 0.0 && kept > 0.0 {
++                    let lamp = decode_22(min(strength, vec3<f32>(1.0))) * (kept * (spire_weights.y + spire_weights.z));
++                    pbr_spec = pbr_spec + lamp * ggx_spec(normal, view_dir, direction, pbr.roughness, pbr.f0);
++                }
++                }
+             }
+         }
+ }
+@@ -1521,7 +1550,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+             }
+             var sun_direct = vec3<f32>(0.0);
+             if probe_list.sun_way.w > 0.5 && sun1_vis > 0.0 {
+-                let s1_face = select(1.0, max(0.0, dot(normal, probe_list.sun_way.xyz)), has_normal);
++                let s1_face = select(1.0, spire_diffuse(dot(normal, probe_list.sun_way.xyz)), has_normal);
+                 var s1_shadow = 1.0;
+                 if near.caster_mask != 0u && s1_face > 0.0 {
+                     s1_shadow = fitted_visibility(position, surface_normal, probe_list.sun_way.xyz, 20.0, SUN_RAY_SOURCE, characters_only(near), false, 0u);
+@@ -1532,7 +1561,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                 }
+             }
+             if probe_list.sun2_way.w > 0.5 && sun2_vis > 0.0 {
+-                let s2_face = select(1.0, max(0.0, dot(normal, probe_list.sun2_way.xyz)), has_normal);
++                let s2_face = select(1.0, spire_diffuse(dot(normal, probe_list.sun2_way.xyz)), has_normal);
+                 var s2_shadow = 1.0;
+                 if near.caster_mask != 0u && s2_face > 0.0 {
+                     s2_shadow = fitted_visibility(position, surface_normal, probe_list.sun2_way.xyz, 20.0, SUN_RAY_SOURCE, characters_only(near), false, 1u);
+@@ -2114,7 +2143,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+             }
+             let local_luma = ext_luma;
+             let env_vis = clamp(local_luma * 1.15 + 0.015, 0.015, 1.15);
+-            let ibl_mask = select(pbr.shiny, max(pbr.shiny, pbr.metalness), (params.flags & HAS_PBR_RM) != 0u);
++            let ibl_mask = select(pbr.shiny, max(pbr.shiny, pbr.metalness), (params.flags & HAS_PBR_RM) != 0u && params.ambient.w != 6.0);
+ @if(HAS_HEIGHT_MAP) {
+             extra = extra + decode_22(env_shine) * f_ibl * (env_vis * ibl_mask * 0.65 * height_spec_occ);
+ } @else {
+@@ -2248,7 +2277,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                 let f_ibl = pbr.f0 + (max(vec3<f32>(1.0 - pbr.roughness), pbr.f0) - pbr.f0) * pow(max(1.0 - ndotv, 0.0), 5.0);
+                 let local_luma = dot(rt_irrad + gi_lin, LUMA);
+                 let env_vis = clamp(local_luma * 1.15 + 0.015, 0.015, 1.15);
+-                let ibl_mask = select(pbr.shiny, max(pbr.shiny, pbr.metalness), (params.flags & HAS_PBR_RM) != 0u);
++                let ibl_mask = select(pbr.shiny, max(pbr.shiny, pbr.metalness), (params.flags & HAS_PBR_RM) != 0u && params.ambient.w != 6.0);
+ @if(HAS_HEIGHT_MAP) {
+                 rt_ibl = decode_22(env_shine) * f_ibl * (env_vis * ibl_mask * 0.65 * height_spec_occ);
+ } @else {
+@@ -2593,7 +2622,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                 alpha = 1.0;
+             }
+ } @else {
+-            if (params.flags & HAS_PBR_RM) != 0u || pbr.shiny > 0.22 || pbr.metalness > 0.25 {
++            if ((params.flags & HAS_PBR_RM) != 0u && params.ambient.w != 6.0) || pbr.shiny > 0.22 || pbr.metalness > 0.25 {
+                 ssr_refl = clamp(max(pbr.shiny, pbr.metalness * 0.85), 0.0, 1.0);
+             } else if pbr.roughness < 0.34 {
+                 ssr_refl = clamp((0.34 - pbr.roughness) * 1.45, 0.0, 0.36);
+diff --git a/crates/game_render/src/odyssey_brdf.wesl b/crates/game_render/src/odyssey_brdf.wesl
+index 6beec4f8faf249f24ab20e6caaca8b72be60754b..d978057ba1d2a2ffad9145150bf256e10b18f146 100644
+--- a/crates/game_render/src/odyssey_brdf.wesl
++++ b/crates/game_render/src/odyssey_brdf.wesl
+@@ -3,6 +3,55 @@
+ 
+ import kjk::odyssey_bindings::{PBR_SPEC_CAP, PI, lights};
+ 
++// Per-fragment values. Zero on every path except tagged, lit K1 meshes
++// without authored material maps in the Enhanced PBR pass.
++var<private> spire_weights: vec4<f32>;
++var<private> spire_strand: vec3<f32>;
++
++// Smooth the diffuse terminator over a narrow band, leaving both the
++// fully lit side and the shadow visibility factor alone.
++fn spire_diffuse(cosine: f32) -> f32 {
++    if spire_weights.x > 0.0 && abs(cosine) < 0.20 {
++        let shifted = cosine + 0.20;
++        return mix(max(0.0, cosine), shifted * shifted / 0.80, spire_weights.x);
++    }
++    return max(0.0, cosine);
++}
++
++// Hair follows increasing texture V. A mirrored island reverses the sign,
++// immaterial to the squared projection below. Degenerate UVs retain the
++// ordinary isotropic highlight instead of inventing a camera-space axis.
++fn spire_hair_axis(n: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>, ux: vec2<f32>, uy: vec2<f32>) -> vec3<f32> {
++    let det = ux.x * uy.y - ux.y * uy.x;
++    let v = ux.x * dy - uy.x * dx;
++    let axis = v - n * dot(n, v);
++    let len2 = dot(axis, axis);
++    if det * det <= 1e-6 * dot(ux, ux) * dot(uy, uy) || len2 <= 1e-20 {
++        return vec3<f32>(0.0);
++    }
++    return axis * inverseSqrt(len2);
++}
++
++// An elliptical GGX distribution with squared widths 2 and 1/2 times
++// the original. Their product stays fixed. Smith visibility stays isotropic.
++fn spire_distribution(denom: f32, a2: f32, h: vec3<f32>, ndoth2: f32) -> f32 {
++    if spire_weights.z > 0.0 && dot(spire_strand, spire_strand) > 0.5 {
++        let t = dot(spire_strand, h);
++        let across2 = max(0.0, 1.0 - ndoth2 - t * t);
++        return mix(denom, max(a2, denom - 0.5 * t * t + across2), spire_weights.z);
++    }
++    return denom;
++}
++
++// Bound each corneal glint before the light colour, attenuation and
++// visibility are applied. No catchlight is added in the absence of light.
++fn spire_highlight(spec: vec3<f32>) -> vec3<f32> {
++    if spire_weights.y > 0.0 {
++        return mix(spec, min(spec, vec3<f32>(0.30)), spire_weights.y);
++    }
++    return spec;
++}
++
+ fn pbr_specular_scale() -> f32 {
+     let raw = lights.visual_scales & 0xffffu;
+     return select(f32(raw - 1u) * 0.001, 1.0, raw == 0u);
+@@ -72,14 +121,14 @@ fn ggx_spec_fast(s: GgxSurface, n: vec3<f32>, v: vec3<f32>, l: vec3<f32>) -> vec
+     let ndoth = max(dot(n, h), 0.0);
+     let vdoth = max(dot(v, h), 0.0);
+     let ndoth2 = ndoth * ndoth;
+-    let denom = ndoth2 * (s.a2 - 1.0) + 1.0;
++    let denom = spire_distribution(ndoth2 * (s.a2 - 1.0) + 1.0, s.a2, h, ndoth2);
+     let d = s.a2 / (PI * denom * denom);
+     let vis = 0.25 / max(s.g1_v * (ndotl * s.omk + s.k), 1e-4);
+     let omv = max(1.0 - vdoth, 0.0);
+     let omv2 = omv * omv;
+     let omh5 = omv2 * omv2 * omv;
+     let fresnel = s.f0 + (vec3<f32>(1.0) - s.f0) * omh5;
+-    let spec = min((d * vis * ndotl) * fresnel, vec3<f32>(PBR_SPEC_CAP));
++    let spec = spire_highlight(min((d * vis * ndotl) * fresnel, vec3<f32>(PBR_SPEC_CAP)));
+ @if(HAS_PAINT_COAT || WET_SURFACE) {
+     if s.coat_on > 0.0 {
+         let cdenom = ndoth2 * (s.ca2 - 1.0) + 1.0;
+@@ -110,7 +159,7 @@ fn ggx_spec(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, roughness: f32, f0: vec3<f
+     let vdoth = max(dot(v, h), 0.0);
+     let a = roughness * roughness;
+     let a2 = max(a * a, 1e-4);
+-    let denom = ndoth * ndoth * (a2 - 1.0) + 1.0;
++    let denom = spire_distribution(ndoth * ndoth * (a2 - 1.0) + 1.0, a2, h, ndoth * ndoth);
+     let d = a2 / (PI * denom * denom);
+     let k = (roughness + 1.0) * (roughness + 1.0) * 0.125;
+     let omk = 1.0 - k;
+@@ -119,7 +168,7 @@ fn ggx_spec(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, roughness: f32, f0: vec3<f
+     let omv = max(1.0 - vdoth, 0.0);
+     let omv2 = omv * omv;
+     let fresnel = f0 + (vec3<f32>(1.0) - f0) * (omv2 * omv2 * omv);
+-    let spec = min((d * vis * ndotl) * fresnel, vec3<f32>(PBR_SPEC_CAP));
++    let spec = spire_highlight(min((d * vis * ndotl) * fresnel, vec3<f32>(PBR_SPEC_CAP)));
+ @if(HAS_PAINT_COAT || WET_SURFACE) {
+     if coat.x > 0.0 {
+         return coat_spec(spec, ndotv, ndotl, ndoth, omv2 * omv2 * omv);
+diff --git a/crates/game_render/src/odyssey_fight_lights.wesl b/crates/game_render/src/odyssey_fight_lights.wesl
+index bd8232dea73d9124112dbe5cb6ee5350fed36a15..6771e9bb2cc3745fb441659999185f1071cc8c90 100644
+--- a/crates/game_render/src/odyssey_fight_lights.wesl
++++ b/crates/game_render/src/odyssey_fight_lights.wesl
+@@ -12,7 +12,7 @@ import kjk::odyssey_helpers::{max3, safe_normalize};
+ import kjk::odyssey_light_list::{combat_light_count, fight_point, light_at, reaches_room};
+ import kjk::odyssey_casters::{Near};
+ import kjk::odyssey_shadows::{light_visibility, light_visibility_samples};
+-import kjk::odyssey_brdf::{ggx_spec, ggx_spec_fast, ggx_surface_prep};
++import kjk::odyssey_brdf::{ggx_spec, ggx_spec_fast, ggx_surface_prep, spire_diffuse};
+ 
+ // The fight's lights that may reach the pixel at `frag_xy`, as a bitmask.
+ // The main camera's picture is cut into 32 by 18 tiles, and each tile lists
+@@ -301,7 +301,7 @@ fn combat_lights_fused(
+             var cone = 1.0;
+             let inv_d = inverseSqrt(max(diff_d2, 1e-8));
+             if has_normal && light.kind.x == 0u {
+-                let lambert = max(0.0, dot(diff_normal, to_light * inv_d));
++                let lambert = spire_diffuse(dot(diff_normal, to_light * inv_d));
+                 facing = COMBAT_WRAP + (1.0 - COMBAT_WRAP) * lambert;
+             }
+ @if(FITTED_LIGHTS) {
+diff --git a/crates/game_render/src/odyssey_fitted_lights.wesl b/crates/game_render/src/odyssey_fitted_lights.wesl
+index b4bf4caae0c7e6b6499a2c4043a6a84032e2294f..901c859136fc829bcff36a2a4af600b2d30b0838 100644
+--- a/crates/game_render/src/odyssey_fitted_lights.wesl
++++ b/crates/game_render/src/odyssey_fitted_lights.wesl
+@@ -17,7 +17,7 @@ import kjk::odyssey_casters::{
+ };
+ import kjk::odyssey_shadows::{LEAST_SOURCE, SUN_RADIUS};
+ @if(!RAY_QUERIES) import kjk::odyssey_shadows::{box_occlusion, capsule_occlusion};
+-import kjk::odyssey_brdf::{ggx_spec};
++import kjk::odyssey_brdf::{ggx_spec, spire_diffuse};
+ 
+ // Where each room's set `b` direct-light receiving scale starts (`fitted_lights::SCALES_AT`),
+ // where the grid's cells start (`fitted_lights::CELLS_AT`), and the strongest colour a list holds.
+@@ -311,7 +311,7 @@ fn fitted_lights(
+         let toward = to_light * inverseSqrt(max(square, 1e-8));
+         var facing = 1.0;
+         if has_normal {
+-            facing = wrap + (1.0 - wrap) * max(0.0, dot(normal, toward));
++            facing = wrap + (1.0 - wrap) * spire_diffuse(dot(normal, toward));
+         }
+         // A fitting's light shines mostly out of its fitting. What is
+         // beside or behind it keeps a third, so the panel a lamp sits in
 diff --git a/crates/game_render/src/odyssey_material_maps.wesl b/crates/game_render/src/odyssey_material_maps.wesl
-index eaeb611..8716b61 100644
+index eaeb611b9f7ce6cf26783b94e7983bec3a789f0e..5b86a5e9292236ba887a0c07122662085ab8448c 100644
 --- a/crates/game_render/src/odyssey_material_maps.wesl
 +++ b/crates/game_render/src/odyssey_material_maps.wesl
-@@ -40,6 +40,18 @@ struct PbrProps {
+@@ -40,13 +40,39 @@ struct PbrProps {
      shiny: f32,
  }
  
-+// Only called from the Enhanced PBR path. Use the existing GGX lights,
-+// normals and visibility. Keep the environment mask and cavity intact.
-+fn spire_portrait(p: PbrProps, tag: f32, authored: bool) -> PbrProps {
-+    if !authored && tag == 2.0 {
-+        return PbrProps(0.60, 0.0, vec3<f32>(0.028), p.cavity, p.shiny);
++// RGB weights select skin, cornea and hair. W is the whole cloth mesh.
++// A tag of 6 borrows the RM slot only for the optional linear RGB mask.
++// Missing masks and genuine roughness maps must never become a preset.
++fn spire_profile(tag: f32, bound: bool, mask: vec3<f32>) -> vec4<f32> {
++    if bound {
++        if tag == 6.0 {
++            let rgb = clamp(mask, vec3<f32>(0.0), vec3<f32>(1.0));
++            return vec4<f32>(rgb / max(1.0, rgb.r + rgb.g + rgb.b), 0.0);
++        }
++    } else {
++        if tag == 2.0 { return vec4<f32>(1.0, 0.0, 0.0, 0.0); }
++        if tag == 3.0 { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
++        if tag == 4.0 { return vec4<f32>(0.0, 1.0, 0.0, 0.0); }
++        if tag == 5.0 { return vec4<f32>(0.0, 0.0, 1.0, 0.0); }
 +    }
-+    if !authored && tag == 3.0 {
-+        return PbrProps(0.89, 0.0, vec3<f32>(0.035), p.cavity, p.shiny);
-+    }
-+    return p;
++    return vec4<f32>(0.0);
++}
++
++fn spire_portrait(p: PbrProps, w: vec4<f32>) -> PbrProps {
++    let keep = max(0.0, 1.0 - dot(w, vec4<f32>(1.0)));
++    let rough = dot(w, vec4<f32>(0.60, 0.27, 0.48, 0.89));
++    let f0 = dot(w, vec4<f32>(0.028, 0.024, 0.040, 0.035));
++    return PbrProps(p.roughness * keep + rough, p.metalness * keep,
++        p.f0 * keep + vec3<f32>(f0), p.cavity, p.shiny);
 +}
 +
  fn derive_pbr(base_rgb: vec3<f32>, texel_a: f32, rm_texel: vec4<f32>) -> PbrProps {
      let has_env = (params.flags & ENVMAP) != 0u;
      let shiny = select(0.0, clamp(1.0 - texel_a, 0.0, 1.0), has_env);
-@@ -61,7 +73,8 @@ fn derive_pbr(base_rgb: vec3<f32>, texel_a: f32, rm_texel: vec4<f32>) -> PbrProp
-     if metalness > 0.001 {
-         f0 = mix(vec3<f32>(0.04), decode_22(base_rgb), metalness);
-     }
--    return PbrProps(roughness, metalness, f0, cavity, shiny);
-+    let derived = PbrProps(roughness, metalness, f0, cavity, shiny);
-+    return spire_portrait(derived, params.ambient.w, (params.flags & HAS_PBR_RM) != 0u);
- }
- 
- fn compute_shading_normal(
+     var roughness = 0.82;
+     var metalness = 0.0;
+     var cavity = 1.0;
+-    if (params.flags & HAS_PBR_RM) != 0u {
++    if (params.flags & HAS_PBR_RM) != 0u && params.ambient.w != 6.0 {
+         roughness = clamp(rm_texel.r, 0.05, 1.0);
+         metalness = clamp(rm_texel.g, 0.0, 1.0);
+         // A blue of 0 is a fully closed recess. A map with no cavity at all
+diff --git a/crates/game_render/src/odyssey_weather.wesl b/crates/game_render/src/odyssey_weather.wesl
+index 7c3f2881fe5f4bcb00967c321b293a012e5f596b..52fbf717dc1d7722612ffa11c2faf135c215160b 100644
+--- a/crates/game_render/src/odyssey_weather.wesl
++++ b/crates/game_render/src/odyssey_weather.wesl
+@@ -329,7 +329,7 @@ fn wet_surface(
+ // How strongly a surface asks the reflections pass to reflect, from its
+ // `_rm` map or its roughness alone.
+ fn plain_reflection(pbr: PbrProps) -> f32 {
+-    if (params.flags & HAS_PBR_RM) != 0u || pbr.shiny > 0.22 || pbr.metalness > 0.25 {
++    if ((params.flags & HAS_PBR_RM) != 0u && params.ambient.w != 6.0) || pbr.shiny > 0.22 || pbr.metalness > 0.25 {
+         return clamp(max(pbr.shiny, pbr.metalness * 0.85), 0.0, 1.0);
+     } else if pbr.roughness < 0.34 {
+         return clamp((0.34 - pbr.roughness) * 1.45, 0.0, 0.36);
 diff --git a/crates/game_render/src/spawn.rs b/crates/game_render/src/spawn.rs
-index 87789e4..3c5c9f0 100644
+index 87789e4c2d043eb0df09db1a7affef8fa22969c2..e896bac3c623e730070b6095653faf8d84fdc0cb 100644
 --- a/crates/game_render/src/spawn.rs
 +++ b/crates/game_render/src/spawn.rs
-@@ -2354,6 +2354,20 @@ impl<'t> Spawner<'t> {
+@@ -2354,6 +2354,35 @@ impl<'t> Spawner<'t> {
          // A prop's glow that stands in for the room's light
          // (`Placed::room_glow`) takes a material of its own too.
          bits[10] |= u32::from(placed.room_glow) << 6;
 +        // The key must separate otherwise identical meshes sharing an atlas.
-+        let portrait = if !is_room
-+            && texture.is_some()
++        let mut portrait = 0;
++        if !is_room
 +            && lightmap.is_none()
-+            && matches!(enhanced_surface, Surface::Opaque | Surface::OpaqueEnvMasked)
++            && let (Some(worn), Some(name)) = (placed.envmap.as_ref(), texture)
 +        {
-+            placed
-+                .envmap
-+                .as_ref()
-+                .map_or(0, |worn| worn.spire_portrait(&placed.ir, part))
-+        } else {
-+            0
-+        };
++            let class = worn.spire_portrait(&placed.ir, part);
++            let opaque = matches!(enhanced_surface, Surface::Opaque | Surface::OpaqueEnvMasked);
++            let hair = class == 4
++                && matches!(
++                    enhanced_surface,
++                    Surface::Cutout | Surface::OpaqueAlpha | Surface::Blend
++                );
++            if class != 0
++                && (opaque || hair)
++                && !textures
++                    .contains_key(kjk_game::material_maps::companion_key(name, "_rm").as_str())
++            {
++                let key = kjk_game::material_maps::companion_key(name, "_slp");
++                let masked = class == 1
++                    && textures.contains_key(key.as_str())
++                    && self
++                        .irs
++                        .get(key.as_str())
++                        .is_some_and(|map| !map.is_cube() && map.encoding == Encoding::Rgba8);
++                portrait = if masked { 5 } else { class };
++            }
++        }
 +        bits[10] |= portrait << 8;
          let enhanced_cutout_can_rescale = enhanced_surface == Surface::Cutout
              && kjk_game::render_options::alpha_mip_coverage_enabled()
              && texture
-@@ -2501,6 +2515,7 @@ impl<'t> Spawner<'t> {
+@@ -2388,6 +2417,16 @@ impl<'t> Spawner<'t> {
+                 whole,
+             ))
+             .or_insert_with(|| {
++                if portrait != 0
++                    && self.enhanced
++                    && let Some(node) = placed.ir.nodes.get(part.node)
++                {
++                    let kind = ["none", "skin", "cloth", "eyes", "hair", "mask"][portrait as usize];
++                    info!(
++                        "Spire Light portrait {}/{} material={kind}",
++                        placed.ir.name, node.name
++                    );
++                }
+                 let handle = |name: Option<&str>| name.and_then(|name| textures.get(name).cloned());
+                 let cutout_diffuse = texture.and_then(|name| {
+                     self.cutouts
+@@ -2500,7 +2539,15 @@ impl<'t> Spawner<'t> {
+                         water_opt.is_none(),
                          rm_handle.is_some(),
                      ))
-                     .pbr_rm(rm_handle)
+-                    .pbr_rm(rm_handle)
++                    .pbr_rm(if portrait == 5 && water_opt.is_none() {
++                        texture.and_then(|name| {
++                            let key = kjk_game::material_maps::companion_key(name, "_slp");
++                            textures.get(key.as_str()).cloned()
++                        })
++                    } else {
++                        rm_handle
++                    })
 +                    .spire_portrait(portrait)
                      .maps(maps)
                      .dir_lightmap(dir_handle)
