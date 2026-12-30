@@ -3,17 +3,31 @@
 </p>
 
 <p align="center">
-  <strong>ENDAR SPIRE</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>ALPHA 0.2.0</strong>
+  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>DIALOGUE 0.3.0</strong>
 </p>
 <p align="center">
   <a href="../README.md">Русский</a>　·　<a href="#installation">Installation</a>　·　<a href="../LORE.md">Art direction (RU)</a>　·　<a href="../source/README.md">Build guide (RU)</a>
 </p>
 
-**Spire Light** reworks the way light falls on the decks, doors and displays of the Endar Spire in *Star Wars: Knights of the Old Republic*. Light catches the seams between deck plates and breaks up across brushed metal. Cooler tones in the starting section give way to a warmer glow near the escape pods.
+**Spire Light** improves the graphics of the first *Star Wars: Knights of the Old Republic* in KJK. The [Endar Spire packages](#downloads) install through the launcher. The 0.3.0 dialogue experiment requires a custom KJK build.
 
-Both sections keep the original models, markings and colour textures. The [art direction](../LORE.md) follows the technology and events of the Old Republic era as depicted in the first game.
+Spire Light keeps the original models, markings and colour textures. The [art direction](../LORE.md) follows the technology and events of the Old Republic era as depicted in the first game.
+
+## Dialogue lighting · 0.3.0 experiment
+
+![A neutral mannequin lit with one body sample and with a second head sample](assets/indirect-v03.png)
+
+*Illustrative model with synthetic lighting. On the left, the entire figure uses indirect light sampled at the chest. On the right, a second reading lights the face above the edge of the shadow. In-game captures are still pending.*
+
+[**↓ Interactive model**](../dist/0.3.0/Spire-Light-Indirect.html?raw=true) · [**↓ Source patch and tools**](../dist/0.3.0/Spire-Light-Dialogue-K1-0.3.0.zip?raw=true) · [Build guide (RU)](../experimental/lighting/README.md) · [SHA-256](../dist/0.3.0/SHA256SUMS)
+
+The combined patch samples indirect light at the heads of up to two nearby K1 dialogue participants and blends it across the neck. Rooms without suitable hybrid probes retain the body reading. The previous camera cut fix is included.
+
+The [Taris cantina comparison tool](../testing/taris/README.md) captures the same line and simulation tick twice, with the feature off and on. It writes a local split view. Patch application and reversal were verified against KJK 0.26.1. Rust compilation, shader validation on hardware and in-game tests are pending.
 
 ## Downloads
+
+**Endar Spire 0.2.0** reworks the decks, doors and displays of both sections. Cooler tones in the starting section give way to a warmer glow near the escape pods.
 
 | Build | Features | ZIP size |
 | :--- | :--- | ---: |

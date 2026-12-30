@@ -1,0 +1,23 @@
+'use strict';
+// Exercise the comparison page without any game data.
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const html=fs.readFileSync(__dirname+'/compare.html','utf8');
+assert(!/https?:\/\/|new WebSocket|fetch\(/.test(html));
+const ids={};
+for(const [,id] of html.matchAll(/ id="(\w+)"/g))ids[id]={};
+const stage=ids.stage;
+stage.style={setProperty(k,v){assert.equal(k,'--cut');stage.cut=v}};
+stage.getBoundingClientRect=()=>({left:80,width:800});
+stage.setPointerCapture=id=>stage.pointer=id;
+stage.hasPointerCapture=id=>id===stage.pointer;
+new Function('document',html.split('<script>')[1].split('</script>')[0])({getElementById:name=>ids[name]});
+assert.equal(stage.cut,'50%');
+ids.off.onclick();assert.equal(stage.cut,'100%');
+ids.on.onclick();assert.equal(stage.cut,'0%');
+stage.onpointerdown({isPrimary:true,pointerId:3,clientX:280});
+assert.equal(stage.cut,'25%');
+stage.onpointermove({pointerId:5,clientX:500});assert.equal(stage.cut,'25%');
+stage.onpointermove({pointerId:3,clientX:900});assert.equal(stage.cut,'100%');
+ids.position.value=33;ids.position.oninput();assert.equal(stage.cut,'33%');
+ids.half.onclick();assert.equal(ids.position.value,50);
+console.log('PASS: offline comparison, buttons, pointer, clamping, slider.');

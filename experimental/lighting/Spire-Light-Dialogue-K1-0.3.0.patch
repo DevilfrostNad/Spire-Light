@@ -1,0 +1,806 @@
+diff --git a/crates/game/src/frame_gen/render.rs b/crates/game/src/frame_gen/render.rs
+index a69aa370dc0d3f9c0a46e7af159d06ba9eb6125b..50ed8913d8985a893c47b07f94b05d39ea548382 100644
+--- a/crates/game/src/frame_gen/render.rs
++++ b/crates/game/src/frame_gen/render.rs
+@@ -57,6 +57,7 @@ impl Plugin for FrameGenPlugin {
+             .add_systems(
+                 PostUpdate,
+                 update_gate
++                    .after(crate::play_view::Drawn)
+                     .after(crate::temporal::Applied)
+                     .after(crate::fade_view::FadeSet),
+             )
+diff --git a/crates/game/src/light_probes.rs b/crates/game/src/light_probes.rs
+index 1b651bbab014706d6df0948927af5a10e0b03f3a..cfe1775b9d87375dcecbf5091e47c6749878700d 100644
+--- a/crates/game/src/light_probes.rs
++++ b/crates/game/src/light_probes.rs
+@@ -63,6 +63,8 @@ use console::DumpFacts;
+ use fmt_odyssey::dxt;
+ use serde::{Deserialize, Serialize};
+ 
++mod spire_heads;
++
+ use crate::lights::{AreaLights, GpuLight, LIGHT_COMBAT, LIGHT_DYNAMIC_ALL};
+ use crate::scene::{
+     ActiveScenes, DormantCell, PrimaryScene, RenderOrigin, SceneModel, to_game_world,
+@@ -92,6 +94,8 @@ pub const AREA_PROBES: Handle<ShaderBuffer> = uuid_handle!("2f6c9e41-7a3d-4b58-9
+ /// How many models the shader's list has an entry for. A model numbered
+ /// this or higher keeps the area's flat ambient. Our chosen cap.
+ pub const PROBE_SLOTS: usize = 1024;
++/// The two members of the dialogue shot, independent of the body slot count.
++pub const TALK_SLOTS: usize = 2;
+ 
+ /// How far apart the probes stand on a room's floor (metres).
+ const SPACING: f32 = 1.0;
+@@ -1686,6 +1690,9 @@ pub struct ProbeList {
+     pub sun2_colour: Vec4,
+     pub entries: [GpuProbe; PROBE_SLOTS],
+     pub room_lights: [Vec4; PROBE_SLOTS],
++    /// Dialogue only. Bevy world xyz and owner + 1, then six indirect RGB axes.
++    pub talk_points: [Vec4; TALK_SLOTS],
++    pub talk_probes: [GpuProbe; TALK_SLOTS],
+ }
+ 
+ impl Default for ProbeList {
+@@ -1700,6 +1707,8 @@ impl Default for ProbeList {
+             sun2_colour: Vec4::ZERO,
+             entries: [GpuProbe::default(); PROBE_SLOTS],
+             room_lights: [Vec4::ZERO; PROBE_SLOTS],
++            talk_points: [Vec4::ZERO; TALK_SLOTS],
++            talk_probes: [GpuProbe::default(); TALK_SLOTS],
+         }
+     }
+ }
+@@ -1787,6 +1796,7 @@ impl SampleHeights {
+ /// What `light_objects` keeps between frames.
+ #[derive(Default)]
+ struct ProbeState {
++    heads: [Option<spire_heads::Reading>; 2],
+     entries: Vec<Entry>,
+     lamps: Vec<GpuLight>,
+     /// Whether the shader's list holds any light now.
+@@ -1859,9 +1869,14 @@ impl Plugin for LightProbesPlugin {
+         app.init_resource::<ProbesSwapped>();
+         app.add_systems(
+             PostUpdate,
+-            (own_armed_meshes, light_objects)
+-                .after(bevy::transform::TransformSystems::Propagate)
+-                .after(crate::shadows::Uploaded),
++            (
++                own_armed_meshes,
++                light_objects
++                    .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate)
++                    .before(bevy::asset::AssetEventSystems),
++            )
++            .after(bevy::transform::TransformSystems::Propagate)
++            .after(crate::shadows::Uploaded),
+         );
+     }
+ }
+@@ -1959,6 +1974,7 @@ fn light_objects(
+     mut buffers: ResMut<Assets<ShaderBuffer>>,
+     mut facts: ResMut<DumpFacts>,
+     swapped: Res<ProbesSwapped>,
++    actors: spire_heads::HeadActors,
+ ) {
+     let Some(loaded) = primary.get() else { return };
+     let primary_cell = primary.cell();
+@@ -2144,6 +2160,24 @@ fn light_objects(
+         state.shown |= state.entries.iter().any(|entry| entry.valid);
+     }
+     let hybrid = loaded.probes.hybrid;
++    let spire_hybrid = on && loaded.baked && hybrid;
++    let spire_enabled = loaded.game == Some(vfs::Game::Kotor1) && spire_heads::enabled();
++    let heads = if spire_hybrid && spire_enabled {
++        spire_heads::readings(
++            actors.candidates(&primary, &placed),
++            &state,
++            &loaded.probes,
++            &culling,
++            render_origin.as_deref(),
++            1.0 - (-time.delta_secs() * 4.0 / EASE_SECONDS).exp(),
++        )
++    } else {
++        [None; 2]
++    };
++    if state.heads != heads {
++        state.heads = heads;
++        changed = true; // also clear the GPU slots on dialogue exit
++    }
+     let (fb_sun1, fb_sun2) = if loaded.probes.sun.is_some() {
+         (None, None)
+     } else {
+@@ -2223,6 +2257,11 @@ fn light_objects(
+                 }
+             }
+         }
++        for (slot, reading) in state.heads.iter().enumerate() {
++            if let Some(reading) = reading {
++                reading.write(&mut list, slot);
++            }
++        }
+         if let Some(mut buffer) = buffers.get_mut(&AREA_PROBES) {
+             crate::shader_data::set(&mut buffer, &*list);
+         }
+@@ -2251,6 +2290,9 @@ fn light_objects(
+             serde_json::json!({
+                 "mode": mode.name(),
+                 "on": on,
++                "spire_hybrid": spire_hybrid,
++                "spire_enabled": spire_enabled,
++                "spire_heads": state.heads.iter().flatten().count(),
+                 "probes": all,
+                 "with_light": lit,
+                 "rooms_with_probes": probes.rooms.iter().filter(|room| !room.probes.is_empty()).count(),
+diff --git a/crates/game/src/light_probes/spire_heads.rs b/crates/game/src/light_probes/spire_heads.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..694fbe798d62bd2710528bbd84f3c160086a7ce2
+--- /dev/null
++++ b/crates/game/src/light_probes/spire_heads.rs
+@@ -0,0 +1,337 @@
++//! A second, indirect-only reading for each K1 speaker in frame.
++//! The existing owner, shadow direction, direct scale and sun shares stay intact.
++
++use super::*;
++use crate::scene::{Culling, to_bevy_world};
++
++pub(super) fn enabled() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var("KJK_SPIRE_HEAD_PROBES").map_or(true, |v| v != "off"))
++}
++
++const NEAR: f32 = 6.0;
++const HEAD_STEP: f32 = 0.02;
++
++#[derive(bevy::ecs::system::SystemParam)]
++pub(super) struct HeadActors<'w, 's> {
++    view: Option<Res<'w, crate::play_view::View>>,
++    heads: Option<Res<'w, crate::cast::BodyHeads>>,
++    nodes: Query<'w, 's, (&'static GlobalTransform, &'static InheritedVisibility)>,
++    eyes: Query<'w, 's, (&'static GlobalTransform, &'static Camera), With<crate::scene::FlyCamera>>,
++}
++
++impl HeadActors<'_, '_> {
++    // At most two candidate head anchors in shifted Bevy world coordinates.
++    // These are projected, hierarchy-visible candidates, not pixel occlusion.
++    // Return the same world coordinates as the main surface shader.
++    pub(super) fn candidates(
++        &self,
++        primary: &PrimaryScene,
++        placed: &Query<(&SceneModel, &GlobalTransform), Without<DormantCell>>,
++    ) -> [Option<(usize, Vec3)>; 2] {
++        let none = [None; 2];
++        let (Some(view), Some(heads), Some(scene), Ok((eye, camera))) = (
++            self.view.as_deref(),
++            self.heads.as_deref(),
++            primary.get(),
++            self.eyes.single(),
++        ) else {
++            return none;
++        };
++        if !camera.is_active || scene.game != Some(vfs::Game::Kotor1) || !scene.probes.hybrid {
++            return none;
++        }
++        let Some(pair) = view.dialogue_pair() else {
++            return none;
++        };
++        let find = |id| {
++            let root = view.cast.drawn_body(id)?.root;
++            let (model, _) = placed.get(root).ok()?;
++            if Some(model.cell) != primary.cell() || model.index >= PROBE_SLOTS {
++                return None;
++            }
++            let &(node, rise) = heads.0.get(&id)?;
++            let (global, shown) = self.nodes.get(node).ok()?;
++            // Estimate the centre, about 12 cm below the crown, from the live joint.
++            let at = global.translation() + Vec3::Y * (rise - 0.12).clamp(-0.06, 0.12);
++            if !shown.get()
++                || !at.is_finite()
++                || at.distance_squared(eye.translation()) > NEAR * NEAR
++            {
++                return None;
++            }
++            if eye.affine().inverse().transform_point3(at).z >= 0.0 {
++                return None;
++            }
++            let ndc = camera.world_to_ndc(eye, at)?;
++            (ndc.x.abs() <= 1.05 && ndc.y.abs() <= 1.05).then_some((model.index, at))
++        };
++        let [a, b] = pair.map(find);
++        if a.is_some() && a.map(|p| p.0) == b.map(|p| p.0) {
++            [a, None]
++        } else {
++            [a, b]
++        }
++    }
++}
++
++// KJK's GPU baker emits a 0.60 m / 1.80 m pair for a walkable column.
++// Do not mistake a slope, a low ceiling, or a second floor for that pair.
++impl RoomProbes {
++    fn has_head_layers(&self, head: Vec3, feet: Vec3) -> bool {
++        if !self.hybrid || self.rescued {
++            return false;
++        }
++        let mut pair = false;
++        for (probe, _) in self.across(head) {
++            if (probe.at.z - head.z).abs() >= BLEND_STOREY {
++                continue;
++            }
++            let z = probe.at.z - feet.z;
++            if (z - 0.6).abs() < 0.45 {
++                continue;
++            }
++            // Any other contributor must be an upper sample paired with a
++            // lower one at the feet's level. A neighbouring storey can also
++            // put a lone lower sample near 1.8 m. Reject ambiguous blends.
++            if (z - 1.8).abs() >= 0.45
++                || !self.grid.get(&grid_key(probe.at)).is_some_and(|column| {
++                    column.iter().any(|&i| {
++                        let low = &self.probes[i as usize];
++                        low.lit
++                            && (low.at.z - feet.z - 0.6).abs() < 0.45
++                            && (low.at.z - head.z).abs() < BLEND_STOREY
++                            && (probe.at.z - low.at.z - 1.2).abs() < 0.05
++                            && probe.at.truncate().distance_squared(low.at.truncate()) < 0.0001
++                    })
++                })
++            {
++                return false;
++            }
++            pair = true;
++        }
++        pair
++    }
++}
++
++#[derive(Clone, Copy, PartialEq)]
++pub(super) struct Reading {
++    owner: usize,
++    room: usize,
++    feet: Vec3,
++    sampled: Vec3, // game space, Z up
++    anchor: Vec3,  // rebased Bevy world, Y up
++    target: [Vec3; 6],
++    light: [Vec3; 6],
++}
++
++impl Reading {
++    fn sample(
++        owner: usize,
++        at: Vec3,
++        room: &RoomProbes,
++        entry: &Entry,
++        height: f32,
++    ) -> Option<Self> {
++        if !at.is_finite() || !room.has_head_layers(at, entry.at) {
++            return None;
++        }
++        // The standard body sampler can fall back to a linked room. Require
++        // a real local reading for BOTH samples to avoid leaking through walls.
++        room.blend(entry.at + Vec3::Z * height)?;
++        let target = room.blend(at)?.light;
++        if !target.iter().all(|v| v.is_finite()) {
++            return None;
++        }
++        Some(Self {
++            owner,
++            room: entry.room as usize,
++            feet: entry.at,
++            sampled: at,
++            anchor: Vec3::ZERO,
++            target,
++            light: entry.now,
++        })
++    }
++
++    fn ease(&mut self, amount: f32) {
++        for (now, target) in self.light.iter_mut().zip(self.target) {
++            *now = if now.distance(target) < 1e-3 {
++                target
++            } else {
++                now.lerp(target, amount)
++            };
++        }
++    }
++
++    pub(super) fn write(self, list: &mut ProbeList, slot: usize) {
++        // Zero is inactive. A model index, including zero, is stored plus one.
++        list.talk_points[slot] = self.anchor.extend((self.owner + 1) as f32);
++        list.talk_probes[slot].light = self.light.map(|rgb| rgb.extend(0.0));
++    }
++}
++
++pub(super) fn readings(
++    actors: [Option<(usize, Vec3)>; 2],
++    state: &ProbeState,
++    probes: &AreaProbes,
++    culling: &Culling,
++    origin: Option<&RenderOrigin>,
++    ease: f32,
++) -> [Option<Reading>; 2] {
++    actors.map(|candidate| {
++        let (owner, position) = candidate?;
++        let entry = state.entries.get(owner)?;
++        if !entry.valid || !entry.seen || !entry.hybrid {
++            return None;
++        }
++        let room_id = entry.room as usize;
++        let room = probes.rooms.get(room_id)?;
++        if !culling.shows(room_id) || room.rescued || !room.hybrid {
++            return None;
++        }
++        let at = to_game_world(position, origin);
++        // Keep the correct history if speaker and listener trade places.
++        let previous = state.heads.iter().flatten().copied().find(|r| {
++            r.owner == owner && r.room == room_id && r.feet.distance(entry.at) < 1.0
++        });
++        let mut next = match previous {
++            Some(r) if r.feet == entry.at && r.sampled.distance(at) <= HEAD_STEP => r,
++            old => {
++                let height = state.sample_heights.get(owner).copied().unwrap_or(SAMPLE_HEIGHT);
++                let mut fresh = Reading::sample(owner, at, room, entry, height)?;
++                if let Some(r) = old {
++                    fresh.light = r.light;
++                }
++                fresh
++            }
++        };
++        // Rebase even when neither feet nor head moved in game space.
++        next.anchor = to_bevy_world(next.sampled, origin);
++        next.ease(ease);
++        Some(next)
++    })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn probe(x: f32, z: f32) -> Probe {
++        Probe {
++            at: Vec3::new(x, 0.0, z),
++            light: [Vec3::splat(z); 6],
++            lit: true,
++            direct_scale: 2.0,
++            sun: 0.1,
++            sun2: 0.4,
++        }
++    }
++
++    fn pair() -> RoomProbes {
++        RoomProbes::new(vec![probe(0.0, 0.6), probe(0.0, 1.8)]).with_hybrid(true)
++    }
++
++    fn state() -> ProbeState {
++        let entry = Entry {
++            valid: true,
++            seen: true,
++            hybrid: true,
++            now: [Vec3::splat(0.7); 6],
++            ..Default::default()
++        };
++        ProbeState {
++            entries: vec![entry; 2],
++            sample_heights: vec![0.9; 2],
++            ..Default::default()
++        }
++    }
++
++    fn read(state: &ProbeState, owner: usize, height: f32) -> Option<Reading> {
++        let area = AreaProbes {
++            rooms: vec![pair()],
++            hybrid: true,
++            ..Default::default()
++        };
++        readings(
++            [Some((owner, Vec3::Y * height)), None],
++            state,
++            &area,
++            &Culling::default(),
++            None,
++            1.0,
++        )[0]
++    }
++
++    #[test]
++    fn rejects_single_layer_slope_wrong_floor_and_dark_columns() {
++        let high = probe(0.0, 1.8);
++        let mut dark = high;
++        dark.lit = false;
++        for probes in [
++            vec![high],
++            vec![high, probe(0.5, 0.6)],
++            vec![high, probe(0.0, 0.3)],
++            vec![dark, probe(0.0, 0.6)],
++            // A genuine pair does not make a stray sample on stairs safe.
++            vec![probe(0.0, 0.6), high, probe(1.0, 2.1)],
++            vec![probe(0.0, 0.6), high, probe(1.0, 1.2)],
++        ] {
++            let room = RoomProbes::new(probes).with_hybrid(true);
++            assert!(!room.has_head_layers(Vec3::Z * 1.65, Vec3::ZERO));
++        }
++        let head = Vec3::Z * 1.65;
++        assert!(pair().has_head_layers(head, Vec3::ZERO));
++        assert!(!pair().with_rescued(true).has_head_layers(head, Vec3::ZERO));
++        assert!(!pair().with_hybrid(false).has_head_layers(head, Vec3::ZERO));
++        assert!(!pair().has_head_layers(head, Vec3::Z * 1.5));
++    }
++
++    #[test]
++    fn moving_head_updates_while_feet_stay_and_jitter_is_ignored() {
++        let mut state = state();
++        let initial = read(&state, 0, 1.55).unwrap();
++        state.heads[1] = Some(initial);
++        let still = read(&state, 0, 1.56).unwrap();
++        let raised = read(&state, 0, 1.70).unwrap();
++        assert_eq!(initial.sampled, still.sampled);
++        assert!(raised.light[0].x > still.light[0].x);
++        assert!(raised.light[0].x < 1.81);
++        assert_eq!(state.entries[0].now[0], Vec3::splat(0.7));
++        assert!(read(&state, 1, 1.56).unwrap().sampled != initial.sampled);
++    }
++
++    #[test]
++    fn only_a_valid_local_body_can_receive_a_second_probe() {
++        let mut state = state();
++        assert!(read(&state, 0, 1.6).is_some());
++        assert!(read(&state, 2, 1.6).is_none());
++        state.entries[0].hybrid = false;
++        assert!(read(&state, 0, 1.6).is_none());
++        state.entries[0].hybrid = true;
++        state.entries[0].at.x = 5.0;
++        assert!(read(&state, 0, 1.6).is_none());
++        state.entries[0].at = Vec3::ZERO;
++        state.entries[0].seen = false;
++        assert!(read(&state, 0, 1.6).is_none());
++    }
++
++    #[test]
++    fn owner_zero_is_not_the_empty_slot_and_the_body_is_untouched() {
++        let mut list = Box::new(ProbeList::default());
++        let body = Vec4::new(0.5, 0.3, 0.2, 1.0);
++        list.entries[0].light[2] = body;
++        list.room_lights[0] = body;
++        let mut head = read(&state(), 0, 1.65).unwrap();
++        let old = head.light[0];
++        head.target = [Vec3::ZERO; 6];
++        head.ease(0.5);
++        assert_eq!(head.light[0], old * 0.5);
++        head.write(&mut list, 0);
++        assert_eq!(list.talk_points[0].w, 1.0);
++        assert_eq!(list.talk_points[1].w, 0.0);
++        assert_eq!(list.talk_probes[0].light[0].w, 0.0);
++        assert_eq!(list.entries[0].light[2], body);
++        assert_eq!(list.room_lights[0], body);
++    }
++}
+diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
+index 146800ee5eb3fb8b481f6506c3c739ee7b6796dd..4b061e24bb8d6d6ca70f5dd5035df47b838099a4 100644
+--- a/crates/game/src/play_view.rs
++++ b/crates/game/src/play_view.rs
+@@ -857,6 +857,8 @@ pub struct View {
+     /// the sides it chose for its conversation's pairs (`Sides::side`).
+     dialog_shot: std::sync::Mutex<Option<DialogShot>>,
+     sides: std::sync::Mutex<Sides>,
++    /// Only the previous frame actually filmed by K1's dialogue camera.
++    last_talk: Option<(ShotKind, TalkShot)>,
+     /// Per-character filtered vertical head drop for dialog framing
+     /// (`(held_drop, target_drop, last_ms)`), suppressing breathing jitter
+     /// while still lowering for crouched/combat stances.
+@@ -1243,6 +1245,7 @@ pub fn install(app: &mut World, setup: PlayViewSetup) {
+             stance_sent: std::collections::BTreeMap::new(),
+             dialog_shot: std::sync::Mutex::default(),
+             sides: std::sync::Mutex::default(),
++            last_talk: None,
+             head_drops: std::sync::Mutex::default(),
+         });
+         crate::minigame_view::install(app, setup.made.installer.clone());
+@@ -2784,11 +2787,12 @@ fn draw(
+         Option<Res<crate::bolt_hits::BoltHits>>,
+     ),
+     (mut rearms, mut retired, mut fire, mut made, mut wardrobe, mut fading): Handovers,
+-    (swap, mut request, primary, origin): (
++    (swap, mut request, primary, origin, temporal_cut): (
+         Res<SceneSwap>,
+         ResMut<CameraRequest>,
+         PrimaryScene,
+         Option<Res<crate::scene::RenderOrigin>>,
++        Option<ResMut<crate::temporal::TemporalCut>>,
+     ),
+     (time, (screen, clash), kotor): Pace,
+     mut view: ResMut<View>,
+@@ -2887,6 +2891,7 @@ fn draw(
+     near.0 = None;
+     taken.0 = false;
+     view.following = false;
++    let previous_talk = view.last_talk.take();
+     taken_shot.shot = None;
+     taken_shot.me = view.me;
+     let Some((primary_cell, scene)) = primary.cell().zip(primary.get()) else {
+@@ -3445,7 +3450,7 @@ fn draw(
+         + stim
+             .as_deref()
+             .map_or(0.0, crate::stim_fx::StimFx::fov_kick);
+-    let talk = (!view.fixed)
++    let framing = (!view.fixed)
+         .then(|| {
+             talk_camera(
+                 view,
+@@ -3464,6 +3469,7 @@ fn draw(
+             )
+         })
+         .flatten();
++    let talk = framing.map(|(_, pose)| pose);
+     // The own eyes while the player looks through them: its own body, not
+     // watching (down or bodiless), no conversation, `camera` command or
+     // photo mode holding the view.
+@@ -3653,6 +3659,15 @@ fn draw(
+     if let Some(active) = mod_cam_active.as_deref_mut() {
+         active.0 = mod_active;
+     }
++    if scene.game == Some(vfs::Game::Kotor1) && photo.is_none() && !minigame && !mod_active {
++        let fading = view.history.last().is_some_and(|s| s.fade.is_some_and(|f| f.out));
++        view.last_talk = visible_talk(previous_talk, framing, fading);
++        if dialogue_cut(previous_talk, view.last_talk)
++            && let Some(mut cut) = temporal_cut
++        {
++            cut.0 = true;
++        }
++    }
+     taken_shot.shot = shot;
+     taken_shot.held_view = first.map(|_| first_view);
+     taken_shot.grenade_shown = first.and(view.cast.grenade_shown);
+@@ -5284,6 +5299,23 @@ fn talk_shown(view: &View, seat: sim::Seat) -> Option<&sim::script::dialogue::Co
+     crate::dialogue_view::shown(view.history.last()?, seat, view.watching)
+ }
+ 
++impl View {
++    pub(crate) fn dialogue_pair(&self) -> Option<[SimId; 2]> {
++        // last_talk is cleared on each draw; it excludes photo mode,
++        // fixed cameras, minigames and non-K1 scenes.
++        let (kind, _) = self.last_talk?;
++        let (a, b) = match kind {
++            ShotKind::Dialog(_, pair) => pair,
++            ShotKind::Placed(_) | ShotKind::Animated => {
++                let talk = talk_shown(self, self.cast.seat)?;
++                let pair = cast::line_pair(self.history.last()?, talk);
++                (pair.speaker, pair.listener)
++            }
++        };
++        Some([a, b])
++    }
++}
++
+ /// Where the camera stands, what it looks at and how wide while `seat`'s
+ /// screen shows a conversation (`talk_shown`), in KOTOR's order (S6): its
+ /// camera model's clip for the line (`animated_shot`), else the area's
+@@ -5299,7 +5331,7 @@ fn talk_camera(
+     seat: sim::Seat,
+     (soles, ms): (Vec3, f64),
+     scene: &TalkScene,
+-) -> Option<TalkShot> {
++) -> Option<(ShotKind, TalkShot)> {
+     let latest = view.history.last()?;
+     let talk = talk_shown(view, seat)?;
+     let mut current = view
+@@ -5317,7 +5349,6 @@ fn talk_camera(
+         &|id| head_point(view, id, (soles, ms), scene.drawn),
+         &|from, to| blocked(view, from, to),
+     )
+-    .map(|(_, shot)| shot)
+ }
+ 
+ /// Where a line is filmed from (`talk_camera`), and how.
+@@ -5331,6 +5362,43 @@ pub enum ShotKind {
+     Dialog(u8, (SimId, SimId)),
+ }
+ 
++// Sides::frame can hold the old picture while a new line is already
++// selected. Keep its identity until the camera really changes.
++fn visible_talk(
++    before: Option<(ShotKind, TalkShot)>,
++    now: Option<(ShotKind, TalkShot)>,
++    fading: bool,
++) -> Option<(ShotKind, TalkShot)> {
++    if fading
++        && let (Some((_, old)), Some((ShotKind::Dialog(..), new))) = (before, now)
++        && old == new
++    {
++        return before;
++    }
++    now
++}
++
++// Require both a change of resolved camera and a visible change of pose.
++// Head tracking, held dialogue shots and a moving clip keep their identity.
++fn dialogue_cut(
++    before: Option<(ShotKind, TalkShot)>,
++    now: Option<(ShotKind, TalkShot)>,
++) -> bool {
++    let (Some((last, (a, r, f))), Some((next, (b, s, g)))) = (before, now) else {
++        return false;
++    };
++    if last == next {
++        return false;
++    }
++    let (forward, _, up) = sim::math::angle_vectors(r);
++    let (new_forward, _, new_up) = sim::math::angle_vectors(s);
++    let limit = 0.25_f32.to_radians().cos();
++    Vec3::from_array(a).distance(Vec3::from_array(b)) > 0.02
++        || sim::math::dot(forward, new_forward) < limit
++        || sim::math::dot(up, new_up) < limit
++        || (f - g).abs() > 0.25
++}
++
+ /// `talk`'s shot in `latest` at `ms` (`talk_camera`, which see), the
+ /// dialog shot under way kept in `current` and the sides chosen in `sides`;
+ /// the bodies' heads as `head` has them, the walls as `walls` does.
+@@ -6886,3 +6954,43 @@ fn camera_shot(
+     };
+     (shot, aim)
+ }
++
++#[cfg(test)]
++mod dialogue_cut_tests {
++    use super::*;
++
++    #[test]
++    fn small_reverse_and_shoulder_cuts_fire_once() {
++        let pair = (SimId(1), SimId(2));
++        let close = ShotKind::Dialog(ANGLE_CLOSE, pair);
++        let shoulder = ShotKind::Dialog(ANGLE_SHOULDER, pair);
++        let reversed = ShotKind::Dialog(ANGLE_CLOSE, (pair.1, pair.0));
++        let a = ([0.0; 3], [0.0; 3], DIALOG_FOV);
++        let b = ([1.642, 0.0, 0.0], [2.86, 0.0, 0.0], DIALOG_FOV);
++        let first = Some((close, a));
++        let next = Some((shoulder, b));
++        assert!(dialogue_cut(first, next));
++        assert!(!dialogue_cut(next, next));
++        assert!(dialogue_cut(first, Some((reversed, b))));
++        assert!(!dialogue_cut(first, Some((reversed, a))));
++        assert!(!dialogue_cut(first, Some((close, b))));
++        assert!(!dialogue_cut(None, first));
++        assert!(!dialogue_cut(next, None));
++        let held = visible_talk(first, Some((shoulder, a)), true);
++        assert!(!dialogue_cut(first, held));
++        assert!(dialogue_cut(held, next));
++    }
++
++    #[test]
++    fn animation_and_same_camera_keep_history() {
++        let a = ([0.0; 3], [0.0; 3], DIALOG_FOV);
++        let b = ([0.1, 0.0, 0.0], [0.0, 1.0, 0.0], DIALOG_FOV);
++        for kind in [ShotKind::Animated, ShotKind::Placed(1)] {
++            assert!(!dialogue_cut(Some((kind, a)), Some((kind, b))));
++        }
++        let first = Some((ShotKind::Placed(1), a));
++        assert!(dialogue_cut(first, Some((ShotKind::Placed(2), b))));
++        let wrap = ([0.0; 3], [0.0, 360.0, 0.0], DIALOG_FOV);
++        assert!(!dialogue_cut(first, Some((ShotKind::Placed(2), wrap))));
++    }
++}
+diff --git a/crates/game_render/src/odyssey.wesl b/crates/game_render/src/odyssey.wesl
+index 993050df0317f68e09ba11d4bd376405db9b81cf..b3eecbf1284b2141dde52dd797adf824681e1b56 100644
+--- a/crates/game_render/src/odyssey.wesl
++++ b/crates/game_render/src/odyssey.wesl
+@@ -1216,7 +1216,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+             from_probes = true;
+         } else if hybrid_probe {
+             let probe_n = select(vec3<f32>(0.0), normal, has_normal);
+-            indirect_raw = probe_indirect_linear(owner, probe_n);
++            indirect_raw = probe_indirect_linear(owner, probe_n, in.world_position.xyz);
+ @if(RAY_QUERIES || COMPUTE_SHADOW_RAYS) {
+             if want_char_ddgi {
+                 let gi_strength = ddgi.header.bounce_params.z;
+diff --git a/crates/game_render/src/odyssey_bindings.wesl b/crates/game_render/src/odyssey_bindings.wesl
+index a4715148ace380be991337a4785274732d552c76..0921fde12ca9cc55b79c80c92427518ecf8a4b3c 100644
+--- a/crates/game_render/src/odyssey_bindings.wesl
++++ b/crates/game_render/src/odyssey_bindings.wesl
+@@ -217,6 +217,9 @@ struct ProbeList {
+     // toward it, and w how many radians it spans across its half. The w
+     // part is 0 for a model with none (`room_light_of`).
+     room_lights: array<vec4<f32>, 1024>,
++    // Matches the two trailing fields in light_probes::ProbeList.
++    talk_points: array<vec4<f32>, 2>,
++    talk_probes: array<GpuProbe, 2>,
+ }
+ 
+ // `probe_list.mode` under `KJK_MODEL_LIGHT` (`light_probes::Term`): every
+diff --git a/crates/game_render/src/odyssey_probes.wesl b/crates/game_render/src/odyssey_probes.wesl
+index c35014f4f6e155f55537d1c203b2c191a461d1a8..3c43dc182550b5af47d5c5f593928c72cb8bc363 100644
+--- a/crates/game_render/src/odyssey_probes.wesl
++++ b/crates/game_render/src/odyssey_probes.wesl
+@@ -95,8 +95,28 @@ fn probe_is_character(owner: u32) -> bool {
+ 
+ // Phase 3 linear HDR indirect probe irradiance of model `owner` along `normal`
+ // (without tone-curve compression; no live direct sun baked in).
+-fn probe_indirect_linear(owner: u32, normal: vec3<f32>) -> vec3<f32> {
+-    let light = probe_list.entries[min(owner, PROBE_SLOTS - 1u)].light;
++fn probe_indirect_linear(owner: u32, normal: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
++    let body = indirect_axes(probe_list.entries[min(owner, PROBE_SLOTS - 1u)].light, normal);
++    let key = f32(owner + 1u);
++    let a = probe_list.talk_points[0];
++    let b = probe_list.talk_points[1];
++    if a.w != key && b.w != key {
++        return body;
++    }
++    let slot = select(1u, 0u, a.w == key);
++    let delta = world - select(b.xyz, a.xyz, a.w == key);
++    // Fade at the neck and outside the face. Keep raised hands and
++    // equipment far from the head on their original body lighting.
++    let vertical = smoothstep(-0.24, -0.05, delta.y) * (1.0 - smoothstep(0.22, 0.32, delta.y));
++    let weight = vertical * (1.0 - smoothstep(0.145, 0.255, length(delta.xz)));
++    if weight <= 0.0 {
++        return body;
++    }
++    let head = indirect_axes(probe_list.talk_probes[min(slot, 1u)].light, normal);
++    return mix(body, head, weight);
++}
++
++fn indirect_axes(light: array<vec4<f32>, 6>, normal: vec3<f32>) -> vec3<f32> {
+     if dot(normal, normal) < 1e-8 {
+         let mean = (light[0].rgb + light[1].rgb + light[2].rgb + light[3].rgb + light[4].rgb + light[5].rgb) / 6.0;
+         return max(mean, vec3<f32>(0.0));
+diff --git a/crates/game_render/src/shaders.rs b/crates/game_render/src/shaders.rs
+index 6c3f6caf6dfa86d73b362a86440ea7cd7efe4b90..7cbdbdaaf640ebe8703352321ea4dc73bbaebe8e 100644
+--- a/crates/game_render/src/shaders.rs
++++ b/crates/game_render/src/shaders.rs
+@@ -32,6 +32,7 @@ const MAIN_CLAMPED: &[&str] = &[
+     "animated[",
+     "ray_numbers[",
+     "probe_list.entries[",
++    "probe_list.talk_probes[",
+     "probe_list.room_lights[",
+     "ddgi.probes[",
+     "ddgi.dyn_irrad[",
+@@ -282,7 +283,7 @@ fn mismatched_lengths() -> Vec<String> {
+     let source = &main_source();
+     let prepass = &ODYSSEY_PREPASS.text();
+     let shadow_rays = &SHADOW_RAYS.text();
+-    let wanted: [(&str, Option<usize>, usize); 49] = [
++    let wanted: [(&str, Option<usize>, usize); 53] = [
+         ("CASTERS", wgsl_const(source, "CASTERS"), shadows::CASTERS),
+         (
+             "NEAR_BOXES",
+@@ -393,6 +394,26 @@ fn mismatched_lengths() -> Vec<String> {
+             wgsl_array(source, "room_lights"),
+             kjk_game::light_probes::PROBE_SLOTS,
+         ),
++        (
++            "talk_points",
++            wgsl_array(source, "talk_points"),
++            kjk_game::light_probes::TALK_SLOTS,
++        ),
++        (
++            "talk_probes",
++            wgsl_array(source, "talk_probes"),
++            kjk_game::light_probes::TALK_SLOTS,
++        ),
++        (
++            "shadow_rays talk_points",
++            wgsl_array(shadow_rays, "talk_points"),
++            kjk_game::light_probes::TALK_SLOTS,
++        ),
++        (
++            "shadow_rays talk_probes",
++            wgsl_array(shadow_rays, "talk_probes"),
++            kjk_game::light_probes::TALK_SLOTS,
++        ),
+         (
+             "shadow_rays CASTERS",
+             wgsl_const(shadow_rays, "CASTERS"),
+diff --git a/crates/game_render/src/shadow_rays.wesl b/crates/game_render/src/shadow_rays.wesl
+index eaf0215ead3d1ff322dd3b5d55cdc0aed90f0584..9032a11d26bc6d7ac35610e7d14813bd7024cea8 100644
+--- a/crates/game_render/src/shadow_rays.wesl
++++ b/crates/game_render/src/shadow_rays.wesl
+@@ -212,6 +212,9 @@ struct ProbeList {
+     sun2_colour: vec4<f32>,
+     entries: array<GpuProbe, 1024>,
+     room_lights: array<vec4<f32>, 1024>,
++    // Match the trailing dialogue fields. Shadows only read the body.
++    talk_points: array<vec4<f32>, 2>,
++    talk_probes: array<GpuProbe, 2>,
+ }
+ 
+ // Must match `odyssey_bindings.wesl` and `rt_gi.rs` (`origin_blocks` for World Streaming).

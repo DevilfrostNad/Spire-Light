@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spire Light · Непрямой свет</title>
+<style>
+:root{color-scheme:dark;--bg:#08111e;--card:#111e2d;--ink:#f4f4ef;--muted:#aec1d6;--line:#314152;--gold:#ffcf88;--sky:#9bd5ed;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 75% 0%,#1a2c44 0,transparent 58%),var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{width:min(1010px,93%);margin:auto;padding:21px 0}
+header,.brand,.row,.controls,.modes,.caps,.stats,.scale,.sub{display:flex;align-items:center}
+header,.controls,.row,.caps,.scale,.sub{justify-content:space-between}
+header{padding-bottom:16px;border-bottom:1px solid var(--line);gap:10px}
+.brand{font-size:19px;color:var(--ink);letter-spacing:-.03em;gap:11px}
+.brand svg{height:27px;width:29px;color:var(--gold)}
+.tag,.index,.num,output,.label{font:13px var(--mono);letter-spacing:.025em;font-variant-numeric:tabular-nums}
+.tag,.label{color:var(--muted);font-size:12px}
+h1{font-size:clamp(26px,3.8vw,40px);font-weight:620;letter-spacing:-.04em;margin:19px 0 7px;line-height:1.13}
+p{margin:0;color:var(--muted)}
+.intro{max-width:855px;font-size:15px}
+.modes{gap:4px;padding:4px;background:#070e19;border-radius:11px;border:1px solid var(--line)}
+button,input{font:inherit;accent-color:var(--gold)}
+button{cursor:pointer;background:transparent;color:#d4dfeb;border:1px solid transparent;border-radius:7px;min-width:0;font-size:13px;font-weight:550;padding:8px 13px;min-height:38px}
+button:hover:enabled{color:white;border-color:#a59274}
+button[aria-pressed=true]{border-color:#e1ad62;color:var(--gold);background:#352c23}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.controls{margin:20px 0;gap:20px;align-items:center}
+.slider{flex:1;max-width:495px}
+.slider label{font-size:14px;font-weight:570}
+#height{width:100%;margin:1px 0 0;display:block;cursor:pointer;height:25px}
+output{color:var(--gold);font-size:15px}
+.muted{opacity:.55}
+.muted #height{cursor:default}
+#reset{color:var(--gold);padding:4px 8px;min-height:32px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.panel{min-width:0;overflow:hidden;border:1px solid var(--line);background:#101b28;border-radius:15px}
+.caps{padding:13px 18px;gap:8px}
+h2{font-size:18px;font-weight:620;margin:0;letter-spacing:-.02em}
+.index{color:var(--muted)}
+.panel:last-child .index,.panel:last-child .num{color:var(--gold)}
+.scene{position:relative;background:#0c1622;isolation:isolate;overflow:hidden}
+canvas{display:block;width:100%;height:auto;aspect-ratio:6/5}
+.marker,.horizon,.neck{position:absolute;pointer-events:none}
+.marker{left:50%;right:3.5%;display:flex;gap:0;align-items:center;transform:translateY(-50%);z-index:3}
+.marker:before{content:"";flex-shrink:0;display:block;width:7px;height:7px;border-radius:50%;background:var(--sky);box-shadow:0 0 0 2px #122639,0 0 0 3px #a8d7e8;transform:translateX(-50%)}
+.marker.face:before{background:var(--gold);box-shadow:0 0 0 2px #262420,0 0 0 3px #f4cf97}
+.marker:after{content:"";height:1px;flex-grow:1;background:linear-gradient(to right,#cfdef6b0,#cfdef659)}
+.marker span{order:1;padding:3px 6px;font-size:12px;font-weight:550;background:#0b1521eb;color:var(--sky);border-radius:4px}
+.face span{color:var(--gold)}
+.horizon{left:0;right:0;border-top:1px dashed #ffd899b0;z-index:1}
+.horizon:before{content:"";position:absolute;top:-5px;left:0;border-left:8px solid var(--gold);border-top:5px solid transparent;border-bottom:5px solid transparent}
+.neck{border-left:1px solid #fff9;border-block:1px solid #fff9;width:4%;left:37%;z-index:2}
+.neck span{position:absolute;right:calc(100% + 6px);top:50%;transform:translateY(-50%);font-size:12px;color:#e3e9ee}
+.stats{border-top:1px solid #213344;padding:12px 0 14px}
+.stats div{text-align:center;width:33.33%;display:grid;gap:4px}
+.stats div+div{border-left:1px solid var(--line)}
+.num{font-size:17px}
+.panel p{font-size:13px;margin:0 18px 14px}
+.sub{margin:14px 0 17px;gap:12px}
+.sub label{display:flex;gap:7px;align-items:center;flex-shrink:0;cursor:pointer;font-size:13px;color:var(--muted)}
+.sub input{width:16px;height:16px;margin:0}
+#explanation{color:#e1e9f2;font-size:14px}
+footer{padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+[hidden],.clean .marker,.clean .neck,.clean .horizon{display:none!important}
+@media(max-width:850px){
+ main{padding-top:15px}.controls{display:grid;grid-template-columns:1fr auto;gap:13px;margin:15px 0}.slider{max-width:none;grid-column:span 2;grid-row:2}.modes{justify-self:start}
+ .caps{padding:11px 12px}.panel p{font-size:12px;margin:0 12px 12px}.pair{gap:10px}h2{font-size:16px}.marker span,.neck span{font-size:10px}
+}
+@media(max-width:610px){
+ main{width:94%}header{padding-bottom:11px}.brand{font-size:17px;gap:7px}.brand svg{height:22px;width:23px}
+ h1{font-size:25px;margin-top:15px}.intro,#explanation{font-size:13px}.tag{font-size:10px}
+ .controls{gap:9px 3px}button{padding:6px 8px;font-size:12px;min-height:36px}.modes{gap:1px;padding:2px}.slider label{font-size:13px}
+ .caps{padding:9px 5px;text-align:center;justify-content:center}.panel{border-radius:10px}.index{display:none}.pair{gap:7px}
+ h2{font-size:14px}.stats{padding:9px 0}.num{font-size:14px}.label{font-size:10px}.panel p{margin:0 8px 10px;font-size:11px}
+ .sub{align-items:flex-start;flex-direction:column;gap:9px;margin:12px 0}
+ .marker:before{height:4px;width:4px;box-shadow:0 0 0 1px #13273c,0 0 0 2px #a8d7e8}
+ .marker.face:before{box-shadow:0 0 0 1px #25211e,0 0 0 2px #f4cf97}
+ .marker span{font-size:9px;padding:1px 3px}.neck span{font-size:9px;right:calc(100% + 3px)}.horizon:before{top:-3px;border-width:3px 0 3px 5px}
+}
+@media(max-width:410px){
+ .controls{grid-template-columns:1fr auto}button{padding:6px 5px;font-size:11px}#reset{font-size:11px;padding:4px 1px}.tag{font-size:9px}.modes{justify-self:stretch}.modes button{flex:1;white-space:nowrap}
+ .num{font-size:12px}.label{font-size:9px}.caps h2{font-size:13px}.pair{gap:5px}
+ .marker span{font-size:8px}.neck span{display:none}.panel p{line-height:1.4}.intro{font-size:12px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 32 30" aria-hidden="true"><path d="M1 27 14 2h5L6 27zm9 0L21 6h5L15 27zm9 0 9-17 3 5-6 12z" fill="currentColor"/></svg><strong>Spire Light</strong></div>
+<span class="tag">0.3.0　/　МОДЕЛЬ ОСВЕЩЕНИЯ</span>
+</header>
+<h1>Как свет доходит до лица</h1>
+<p class="intro">Проба показывает, сколько отражённого света приходит в конкретную точку. Подними границу тени и сравни, как освещается один и тот же манекен.</p>
+<div class="controls">
+<div class="modes" role="group" aria-label="Распределение света">
+<button id="split" aria-pressed="true">Свет и тень</button>
+<button id="uniform" aria-pressed="false">Ровный свет</button>
+<button id="missing" aria-pressed="false">Без проб</button>
+</div>
+<div class="slider" id="slider">
+<div class="row"><label for="height">Высота границы тени</label><output id="value" for="height"></output></div>
+<input type="range" min="112" max="184" step="1" value="147" id="height">
+</div>
+<button id="reset">Сбросить</button>
+</div>
+<div class="pair" id="pair">
+<section class="panel">
+<div class="caps"><h2>Проба у груди</h2><span class="index">01</span></div>
+<div class="scene">
+<canvas id="before" width="600" height="500" aria-label="Бюст с одной пробой непрямого света у груди"></canvas>
+<div class="horizon" id="lineA"></div>
+<div class="marker" id="torsoA"><span>Грудь</span></div>
+</div>
+<div class="stats" aria-label="Уровень непрямого света по одной пробе">
+<div><span class="label">Грудь</span><strong class="num" id="a0"></strong></div>
+<div><span class="label">Шея</span><strong class="num" id="a1"></strong></div>
+<div><span class="label">Лицо</span><strong class="num" id="a2"></strong></div>
+</div>
+<p>На всём бюсте действует одно значение непрямого света, измеренное у груди.</p>
+</section>
+<section class="panel">
+<div class="caps"><h2>Пробы у груди и лица</h2><span class="index">02</span></div>
+<div class="scene">
+<canvas id="after" width="600" height="500" aria-label="Бюст с пробами у груди и лица и плавным переходом на шее"></canvas>
+<div class="horizon" id="lineB"></div>
+<div class="marker face" id="faceB"><span>Лицо</span></div>
+<div class="marker" id="torsoB"><span>Грудь</span></div>
+<div class="neck" id="neck"><span>Переход</span></div>
+</div>
+<div class="stats" aria-label="Уровень непрямого света по двум пробам">
+<div><span class="label">Грудь</span><strong class="num" id="b0"></strong></div>
+<div><span class="label">Шея</span><strong class="num" id="b1"></strong></div>
+<div><span class="label">Лицо</span><strong class="num" id="b2"></strong></div>
+</div>
+<p>Лицо получает свет из своей точки. Между плечами и подбородком два значения плавно смешиваются.</p>
+</section>
+</div>
+<div class="sub">
+<p id="explanation" aria-live="polite"></p>
+<label><input type="checkbox" checked id="marks">Показать отметки</label>
+</div>
+<footer>Это интерактивная схема. Размеры манекена и освещение условны. Проценты показывают уровень непрямого света относительно заданного максимума. Прямой свет одинаков на обеих моделях. Игровые ресурсы и данные замеров здесь не используются.</footer>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const clamp=x=>Math.min(1,Math.max(0,x));
+function smooth(a,b,x){const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
+const mix=(a,b,t)=>a+(b-a)*t;
+const BODY=1.30,HEAD=1.64,START=HEAD-.24,END=HEAD-.05,NECK=(START+END)/2;
+const LOW=1.005,HIGH=1.845;
+const percent=y=>100*(HIGH-y)/(HIGH-LOW)+'%';
+
+// Model hook: y is height in metres; the two inputs are normalised
+// irradiance (or null for a missing sample). The return value is scalar.
+function indirectAt(y,chest,face,split,radius=0){
+ if(chest==null)return 0;
+ if(!split||face==null)return chest;
+ const d=y-HEAD;
+ const weight=smooth(-.24,-.05,d)*(1-smooth(.22,.32,d))*(1-smooth(.145,.255,radius));
+ return mix(chest,face,weight);
+}
+function sampleAt(y,mode,boundary){
+ if(mode==='missing')return null;
+ if(mode==='uniform')return .54;
+ return mix(.10,.94,smooth(boundary-.085,boundary+.085,y));
+}
+
+// Analytic orthographic surface. All geometry is defined here in metres.
+// Cache the normals and the common key light once. Only the light field changes.
+const width=600,height=500,step=(HIGH-LOW)/height;
+const field=new Float32Array(width*height).fill(-1);
+const direct=new Float32Array(field.length),fill=new Float32Array(field.length),radius=new Float32Array(field.length);
+const sq=x=>x*x;
+function bump(x,y,w,h){return Math.exp(-sq(x/w)-sq(y/h))}
+function section(x,w,d,offset){
+ return x<w?offset+d*Math.sqrt(1-sq(x/w)):-1;
+}
+function surface(x,y){
+ let z=-1;
+ if(y>1.055&&y<1.574){
+  const shoulder=.198+.084*smooth(1.055,1.255,y)-.012*smooth(1.25,1.32,y);
+  const w=mix(shoulder,.068,smooth(1.298,1.479,y));
+  const d=.142-.014*smooth(1.20,1.355,y)-.072*smooth(1.347,1.478,y);
+  const torso=section(x,w,d,-.032);
+  if(torso>-.5){
+   const clavicle=1.327+.024*Math.sin(x*11)-.065*smooth(.16,.27,x);
+   const neckLine=.058-.034*smooth(1.36,1.49,y);
+   z=torso+.007*bump(x-.11,y-clavicle,.092,.012)
+    +.006*bump(x-neckLine,y-1.421,.011,.058)-.009*bump(x,y-1.33,.034,.027)
+    +.014*bump(x-.112,y-1.221,.084,.085)-.007*bump(x,y-1.21,.01,.095);
+  }
+ }
+ if(y>1.505&&y<1.777){
+  const top=Math.max(0,(y-1.652)/.125);
+  const chin=Math.max(0,(1.585-y)/.08);
+  const round=Math.sqrt(Math.max(0,1-top*top-chin*chin));
+  const w=(.094-.012*smooth(1.635,1.553,y))*round;
+  const cheek=section(x,w,.109*round,.042*smooth(1.63,1.508,y));
+  if(cheek>-.5){
+   const brow=.011*bump(x-.038,y-1.663+.15*(x-.038),.033,.01);
+   const eyes=-.013*bump(x-.038,y-1.639,.025,.014);
+   const eyelid=.004*bump(x-.038,y-1.636,.017,.007);
+   const bridge=.020*bump(x,y-1.624,.013,.043)+.019*bump(x,y-1.602,.015,.013);
+   const jaw=.004*bump(x,y-1.535,.023,.013);
+   const mouth=.005*bump(x,y-1.568,.026,.008)-.003*bump(x,y-1.571,.022,.0026);
+   z=Math.max(z,cheek+brow+eyes+eyelid+bridge+jaw+mouth+.005*bump(x-.049,y-1.608,.024,.021));
+  }
+  const ear=1-sq((x-.093)/.014)-sq((y-1.618)/.035);
+  if(ear>0)z=Math.max(z,-.009+.021*Math.sqrt(ear)-.006*bump(x-.096,y-1.62,.007,.018));
+ }
+ return z;
+}
+function prepare(){
+ for(let row=0;row<height;row++){
+  const y=HIGH-(row+.5)*step;
+  for(let col=0;col<width;col++){
+   field[row*width+col]=surface(Math.abs(col+.5-width/2)*step,y);
+  }
+ }
+ for(let i=0;i<field.length;i++){
+  const z=field[i];if(z===-1)continue;
+  const x=(i%width+.5-width/2)*step,y=HIGH-(Math.floor(i/width)+.5)*step;
+  radius[i]=Math.hypot(x,z);
+  const gx=(Math.max(field[i-1],z-.006)-Math.max(field[i+1],z-.006))/(2*step);
+  const gy=(Math.max(field[i+width],z-.006)-Math.max(field[i-width],z-.006))/(2*step);
+  const nz=1/Math.sqrt(1+gx*gx+gy*gy),nx=gx*nz,ny=gy*nz;
+  const occlusion=1-.29*bump(x,y-1.493,.058,.038)-.11*bump(Math.abs(x)-.038,y-1.639,.029,.019);
+  const key=Math.max(0,-.55*nx+.65*ny+.524*nz);
+  const rim=Math.max(0,.93*nx+.3*ny-.17*nz);
+  const spec=Math.max(0,-.315*nx+.373*ny+.872*nz);
+  direct[i]=(.017+.107*key+.11*rim**3+.035*spec**18)*occlusion;
+  fill[i]=(.145+.42*nz+.15*ny+.082*nx)*occlusion;
+ }
+}
+const lookup=new Uint8ClampedArray(8193);
+for(let i=0;i<lookup.length;i++){
+ const c=i/8192;
+ lookup[i]=255*(c<=.0031308?12.92*c:1.055*c**(1/2.4)-.055);
+}
+const encode=x=>lookup[Math.round(8192*clamp(x))];
+const panels=['before','after'].map(key=>{
+ const ctx=byId(key).getContext('2d',{alpha:false});
+ return {ctx,image:ctx.createImageData(width,height)};
+});
+function paint(split,mode,boundary,chest,face){
+ const {ctx,image}=panels[+split],dst=image.data;
+ let p=0;
+ for(let row=0;row<height;row++){
+  const y=HIGH-(row+.5)*step;
+
+  const band=sampleAt(y,mode,boundary)??0;
+  for(let col=0;col<width;col++,p++){
+   const j=p*4;
+   if(field[p]===-1){
+    const glow=Math.max(0,1-sq((col-width/2)/350)-sq((row-190)/390));
+    const grid=col%60===0||row%60===0?3:0;
+    const floor=1-.58*Math.max(0,1-sq((col-width/2)/175)-sq((row-471)/15));
+    dst[j]=floor*(10+25*band+9*glow+grid);
+    dst[j+1]=floor*(21+17*band+13*glow+grid);
+    dst[j+2]=floor*(35+10*band+17*glow+grid);
+   }else{
+    const base=direct[p],light=fill[p]*indirectAt(y,chest,face,split,radius[p]);
+    dst[j]=encode(base*.68+1.12*light);
+    dst[j+1]=encode(base*.87+.88*light);
+    dst[j+2]=encode(base*1.17+.56*light);
+   }
+   dst[j+3]=255;
+  }
+ }
+ ctx.putImageData(image,0,0);
+ for(const [i,y] of [BODY,NECK,HEAD].entries()){
+  byId((split?'b':'a')+i).textContent=Math.round(100*indirectAt(y,chest,face,split))+' %';
+ }
+}
+let mode='split',queued=false;
+const range=byId('height');
+function update(){
+ queued=false;
+ const boundary=+range.value/100;
+ const chest=sampleAt(BODY,mode,boundary),face=sampleAt(HEAD,mode,boundary);
+ byId('value').textContent=mode==='split'?boundary.toFixed(2).replace('.',',')+' м':'—';
+ for(const key of ['lineA','lineB']){
+  byId(key).style.top=percent(boundary);byId(key).hidden=mode!=='split';
+ }
+ for(const key of ['torsoA','torsoB','faceB','neck'])byId(key).hidden=mode==='missing';
+ for(const key of ['split','uniform','missing'])byId(key).setAttribute('aria-pressed',String(key===mode));
+ range.disabled=mode!=='split';
+ byId('slider').classList.toggle('muted',range.disabled);
+ paint(false,mode,boundary,chest,face);
+ paint(true,mode,boundary,chest,face);
+ const diff=Math.round(100*face)-Math.round(100*chest);
+ byId('explanation').textContent=mode==='missing'?'Без проб обе модели получают только одинаковый прямой свет.':
+ mode==='uniform'?'Обе точки получают одинаковый свет. Дополнительная проба ничего не меняет.':
+ diff===0?(chest>.5?'Обе точки выше границы тени. Подними её до уровня шеи.':'Обе точки в тени. Опусти границу до уровня шеи.'):
+ 'Граница отмечена пунктиром. Разница непрямого света на лице составляет '+diff+' п. п.';
+}
+function change(){
+ if(!queued){queued=true;requestAnimationFrame(update)}
+}
+for(const key of ['split','uniform','missing'])byId(key).onclick=()=>{mode=key;change()};
+byId('marks').onchange=()=>byId('pair').classList.toggle('clean',!byId('marks').checked);
+range.oninput=change;
+byId('reset').onclick=()=>{
+ mode='split';range.value=147;byId('marks').checked=true;byId('marks').onchange();change();
+};
+byId('torsoA').style.top=byId('torsoB').style.top=percent(BODY);
+byId('faceB').style.top=percent(HEAD);
+byId('neck').style.top=percent(END);
+byId('neck').style.height=100*(END-START)/(HIGH-LOW)+'%';
+prepare();
+update();
+</script>
+</body>
+</html>
