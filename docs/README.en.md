@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>ENDAR SPIRE</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>ALPHA 0.1.0</strong>
+  <strong>ENDAR SPIRE</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>ALPHA 0.2.0</strong>
 </p>
 <p align="center">
   <a href="../README.md">Русский</a>　·　<a href="#installation">Installation</a>　·　<a href="../LORE.md">Art direction (RU)</a>　·　<a href="../source/README.md">Build guide (RU)</a>
@@ -17,31 +17,35 @@ Both sections keep the original models, markings and colour textures. The [art d
 
 | Build | Features | ZIP size |
 | :--- | :--- | ---: |
-| **[↓ Full](https://github.com/DevilfrostNad/Spire-Light/raw/main/dist/0.1.0/Spire-Light-Full-0.1.0.zip)** | 57 maps up to 1024 × 1024. Deck parallax, clear coat on painted surfaces and volumetric haze. | 12.6 MiB |
-| **[↓ Lite](https://github.com/DevilfrostNad/Spire-Light/raw/main/dist/0.1.0/Spire-Light-Lite-0.1.0.zip)** | 55 maps up to 512 × 512. Surface detail, highlights and panel glow without parallax, clear coat or extra haze. | 3.7 MiB |
+| **[↓ Full](../dist/0.2.0/Spire-Light-Full-0.2.0.zip?raw=true)** | 57 maps up to 1024 × 1024. Deck parallax, clear coat on painted surfaces and volumetric haze. | 13.9 MiB |
+| **[↓ Lite](../dist/0.2.0/Spire-Light-Lite-0.2.0.zip?raw=true)** | 55 maps up to 512 × 512. Surface detail, highlights and panel glow without parallax, clear coat or extra haze. | 3.9 MiB |
 
-[All files](../dist/0.1.0/) · [SHA-256 checksums](../dist/0.1.0/SHA256SUMS)
+[All 0.2.0 files](../dist/0.2.0/) · [SHA-256 checksums](../dist/0.2.0/SHA256SUMS) · [0.1.0 archive](../dist/0.1.0/)
 
 > **Alpha status.** Both packages were rebuilt from source and matched their checksums. In-game testing and performance measurements are still pending. The cover is an artistic illustration.
 
 ## Installation
 
 1. Install your copy of **KOTOR I** and the [KJK engine](https://github.com/kjk-engine/kjk). Download one ZIP above.
-2. In the KJK launcher, choose your KOTOR I profile. Select **Mods → Add** and choose the ZIP without extracting it. Enable one build at a time.
+2. In the KJK launcher, choose your KOTOR I profile. Disable 0.1.0 if installed. Select **Mods → Add** and choose the ZIP without extracting it. Enable one build at a time.
 3. Set **Lighting → Enhanced** and enable **PBR**. The **Medium** preset is a good starting point.
 4. Launch the game through KJK. Load a save aboard the Endar Spire or start a new game.
 
 For haze in **Full**, set **Volumetrics** to Low or High and select TAA or FSR. Try **SSR → Half** for reflections on painted floors. To uninstall, disable the mod in your profile and restart the game.
 
-## One deck plate, two light angles
+## What changed in 0.2.0
 
-![Deck plate lit from the upper left and lower right, followed by its normal and height maps](assets/deck.png)
+![Deck, door, metalness masks and the three instrument lighting patterns](assets/materials-v02.png)
 
-*From left to right — upper-left light, lower-right light, normal map and height map. The material viewer renders the Full build’s `lhr_flr01` on a neutral surface.*
+*Full samples from the viewer. The top row shows a deck plate, a door and two metalness masks. White marks exposed metal. The bottom row shows three emission maps at 4× gain for visibility, then the third panel under neutral lighting.*
 
-[**↓ Download the interactive material viewer**](https://github.com/DevilfrostNad/Spire-Light/raw/main/dist/0.1.0/Spire-Light-Materials.html) · HTML, 14.7 MiB · Russian interface
+- **Instruments.** The share of pixels with added emission fell from 94% to 30–36% across the three Full maps. Each pattern leaves the centre clear for the original graphics. Alignment still needs checking on the bridge.
+- **Doors and decks.** Painted panels, bare metal guides and matte seals have distinct finishes. Roughness no longer extends past the ends of grooves. Both areas use less bloom.
+- **Lite.** Downsampling adjusts roughness for fine changes in surface angle and averages emission in linear light.
 
-Save the HTML file and open it locally in a browser. Drag a finger or mouse over any of eight samples to move the light. You can also inspect roughness, metalness, emission and height separately. The viewer works offline without game files.
+[**↓ Download the interactive material viewer**](../dist/0.2.0/Spire-Light-Materials.html?raw=true) · HTML, 5.9 MiB · Russian interface
+
+Save the HTML file and open it locally in a modern browser. Choose any of the 25 materials, drag to move the light, then switch between Full and Lite at the same angle. The offline preview shows the maps on a neutral surface. The actual result depends on KJK and the game textures.
 
 <details>
 <summary><strong>Compatibility and troubleshooting</strong></summary>
@@ -53,6 +57,8 @@ KJK uses the last matching `looks` file in the load order. If an effect is missi
 </details>
 
 ## Help test the mod
+
+The [capture script](../testing/scenes/README.md) targets the hall and bridge in the first section. Check the second section manually. The [dialogue camera experiment](../experimental/dialogue/README.md) requires a custom KJK build and is separate from both ZIPs.
 
 A pair of screenshots from the same camera position with the mod off and on is especially helpful. If you see misaligned seams, blown-out displays or frame drops, [open an issue](https://github.com/DevilfrostNad/Spire-Light/issues/new) with the location, KJK version, Full or Lite build, GPU and graphics settings.
 
