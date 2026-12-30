@@ -32,6 +32,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
+      - name: Check that the release links have a Steam guide and screenshots
+        run: |
+          foreach ($file in 'docs/preview-1.4-3.md','docs/assets/launcher-v14p3.png','docs/assets/playtime-v14p3.png') {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
+          }
       - name: Test the local TGA and TPC mask editor
         run: node --test installer/tools/test-mask.cjs
       - name: Verify the packager and embed the pinned Spire Light engine
