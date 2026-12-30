@@ -36,6 +36,10 @@ func (s session) verifyModels() error {
 // Locally imported models live in User. Only replace a previous, unchanged
 // package that the launcher itself assembled. The source remains untouched.
 func (s *session) changeModels(inputs map[string]string, progress func(string)) error {
+	return s.buildModels(inputs, characters.Options{}, progress)
+}
+
+func (s *session) buildModels(inputs map[string]string, options characters.Options, progress func(string)) error {
 	if err := s.ready(); err != nil {
 		return err
 	}
@@ -57,7 +61,7 @@ func (s *session) changeModels(inputs map[string]string, progress func(string)) 
 		if err := os.MkdirAll(filepath.Dir(out), 0755); err != nil {
 			return err
 		}
-		if err := characters.Build(inputs, out, progress); err != nil {
+		if err := characters.BuildWithOptions(inputs, out, options, progress); err != nil {
 			return err
 		}
 		p.ModelFiles, err = inventory(out)

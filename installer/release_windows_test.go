@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"spirelight/characters"
 	"spirelight/lighting"
 	"spirelight/mods"
 	"strings"
@@ -48,6 +49,22 @@ func TestPackagedPlayer(t *testing.T) {
 	state.p.Haze = false
 	state.settings["game.combat_mode"] = classic
 	ctx := context.Background()
+
+	// Verify a generated speech profile and the four KJK material maps
+	// with the production CLI, then restore the setup's character pack.
+	testOK(t, state.buildModels(portraitInputs(t), characters.Options{FacialAnimation: true}, nil))
+	testOK(t, state.prepare(ctx))
+	testOK(t, state.verifyModels())
+	if p := state.portraitPlan(); !p.head || !p.uniform || p.maps != 4 {
+		t.Fatal(p)
+	}
+	result, err := state.command(ctx, "mod", "list", "--game", "k1", "--json").Output()
+	testOK(t, err)
+	if !strings.Contains(string(result), "spire-light-characters") {
+		t.Fatalf("missing portrait pack %s", result)
+	}
+	testOK(t, state.changeModels(nil, nil))
+	testOK(t, state.prepare(ctx))
 
 	// Run the actual profile checker against a synthetic K1R installation.
 	state.p.K1RPath = restorationCopy(t)

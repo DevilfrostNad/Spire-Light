@@ -21,6 +21,7 @@ type entry struct {
 	source, family, parent string
 	size                   int64
 	open                   func() (io.ReadCloser, error)
+	shape                  textureShape
 }
 
 func regular(info os.FileInfo) bool {

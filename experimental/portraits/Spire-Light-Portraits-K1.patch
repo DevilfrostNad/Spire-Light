@@ -1,0 +1,195 @@
+diff --git a/crates/game/src/gui_scene.rs b/crates/game/src/gui_scene.rs
+index 0429692..aa3e78b 100644
+--- a/crates/game/src/gui_scene.rs
++++ b/crates/game/src/gui_scene.rs
+@@ -2424,7 +2424,7 @@ fn probe_member_stripped_textures() -> Result<String, String> {
+     };
+     let models = vec![
+         Placed {
+-            envmap: Some(viewer::WornEnvMap(Some("cm_baremetal".into()))),
++            envmap: Some(viewer::WornEnvMap(Some("cm_baremetal".into()), false)),
+             ..Placed::at(body_ir, [0.0; 3])
+         },
+         Placed {
+diff --git a/crates/game/src/play.rs b/crates/game/src/play.rs
+index c6d15f6..ea3729f 100644
+--- a/crates/game/src/play.rs
++++ b/crates/game/src/play.rs
+@@ -1847,7 +1847,11 @@ pub(crate) fn dress(
+     // What the engine plays on a player (`acting::clips`: a mine's disarm).
+     let acted = viewer::scripted_clips(cache, resolver, false, &body)?;
+     let loose = crate::loose_parts::worn((cache, made), resolver, (&body, Some(head_name)))?;
+-    let envmap = Some(viewer::WornEnvMap(wear.envmap.resolve(area_envmap)));
++    let envmap = Some(viewer::WornEnvMap::for_actor(
++        wear.envmap.resolve(area_envmap),
++        resolver.game,
++        false,
++    ));
+     let mut models = vec![Placed {
+         envmap: envmap.clone(),
+         ..Placed::at(body, at)
+diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
+index 793a72c..09c08e1 100644
+--- a/crates/game/src/viewer/spire_models.rs
++++ b/crates/game/src/viewer/spire_models.rs
+@@ -71,6 +71,29 @@ fn clothes(name: &str) -> bool {
+     )
+ }
+ 
++// Only a resolved model/diffuse pair on a worn, skinned mesh. Reuse the
++// geometry exclusions even when geometric refinement itself is disabled.
++pub(super) fn portrait(ir: &ModelIr, part: &MeshIr) -> u32 {
++    let Some(texture) = part.texture.as_deref() else {
++        return 0;
++    };
++    if !part.skinned || part.skin.is_none() {
++        return 0;
++    }
++    let pair = |model: &str, diffuse: &str| {
++        ir.name.eq_ignore_ascii_case(model) && texture.eq_ignore_ascii_case(diffuse)
++    };
++    if pair("n_traskh", "n_traskh") && category(&ir.nodes, part, true) == Some(Part::Face) {
++        return 1;
++    }
++    if (pair("n_repsold", "n_repsold01") || pair("n_repsold_f", "n_repsold_f01"))
++        && category(&ir.nodes, part, false) == Some(Part::Cloth)
++    {
++        return 2;
++    }
++    0
++}
++
+ fn category(nodes: &[NodeIr], mesh: &MeshIr, head: bool) -> Option<Part> {
+     let name = nodes.get(mesh.node)?.name.to_ascii_lowercase();
+     if mesh.dangly.is_some()
+diff --git a/crates/game/src/viewer.rs b/crates/game/src/viewer.rs
+index bc540f2..6aa5df0 100644
+--- a/crates/game/src/viewer.rs
++++ b/crates/game/src/viewer.rs
+@@ -107,7 +107,24 @@ pub struct Placed {
+ /// gives none. Their textures' alpha is that map's mask, never drawn
+ /// see-through (`crate::surface::worn_surface`).
+ #[derive(Debug, Clone, PartialEq, Eq)]
+-pub struct WornEnvMap(pub Option<String>);
++pub struct WornEnvMap(pub Option<String>, pub(crate) bool);
++
++impl WornEnvMap {
++    // Stamp the game on the worn instance, not on the shared model or its texture.
++    pub(crate) fn for_actor(name: Option<String>, game: Game, hologram: bool) -> Self {
++        static ENABLED: LazyLock<bool> =
++            LazyLock::new(|| std::env::var("KJK_SPIRE_PORTRAITS").as_deref() == Ok("on"));
++        Self(name, game == Game::Kotor1 && !hologram && *ENABLED)
++    }
++
++    pub fn spire_portrait(&self, ir: &ModelIr, part: &MeshIr) -> u32 {
++        if self.1 {
++            spire_models::portrait(ir, part)
++        } else {
++            0
++        }
++    }
++}
+ 
+ impl WornEnvMap {
+     /// The cube map's name, where there is one.
+@@ -6291,8 +6308,10 @@ impl CreatureLoad {
+             ..Placed::at(ir, position)
+         };
+         // Its body and head take its env map, its weapons do not.
+-        let envmap = Some(WornEnvMap(
++        let envmap = Some(WornEnvMap::for_actor(
+             look.envmap.resolve(self.default_envmap.as_deref()),
++            resolver.game,
++            look.hologram,
+         ));
+         models.push(Placed {
+             clip: idle.clone(),
+diff --git a/crates/game_render/src/material.rs b/crates/game_render/src/material.rs
+index 1ec07ea..f7e87b8 100644
+--- a/crates/game_render/src/material.rs
++++ b/crates/game_render/src/material.rs
+@@ -1588,6 +1588,18 @@ impl OdysseyMaterial {
+         self
+     }
+ 
++    // ambient.rgb stays untouched. The unused w lane is normally 1.
++    // Keep an authored map authoritative even during a plain substitute.
++    pub(crate) fn spire_portrait(mut self, class: u32) -> Self {
++        if class != 0
++            && self.pbr_rm.is_none()
++            && matches!(self.surface, Surface::Opaque | Surface::OpaqueEnvMasked)
++        {
++            self.params.ambient.w = 1.0 + class as f32;
++        }
++        self
++    }
++
+     /// Attaches a companion PBR roughness/metalness/cavity texture (`_rm`).
+     pub fn pbr_rm(mut self, map: Option<Handle<Image>>) -> OdysseyMaterial {
+         self.pbr_rm = map;
+diff --git a/crates/game_render/src/odyssey_material_maps.wesl b/crates/game_render/src/odyssey_material_maps.wesl
+index eaeb611..8716b61 100644
+--- a/crates/game_render/src/odyssey_material_maps.wesl
++++ b/crates/game_render/src/odyssey_material_maps.wesl
+@@ -40,6 +40,18 @@ struct PbrProps {
+     shiny: f32,
+ }
+ 
++// Only called from the Enhanced PBR path. Use the existing GGX lights,
++// normals and visibility. Keep the environment mask and cavity intact.
++fn spire_portrait(p: PbrProps, tag: f32, authored: bool) -> PbrProps {
++    if !authored && tag == 2.0 {
++        return PbrProps(0.60, 0.0, vec3<f32>(0.028), p.cavity, p.shiny);
++    }
++    if !authored && tag == 3.0 {
++        return PbrProps(0.89, 0.0, vec3<f32>(0.035), p.cavity, p.shiny);
++    }
++    return p;
++}
++
+ fn derive_pbr(base_rgb: vec3<f32>, texel_a: f32, rm_texel: vec4<f32>) -> PbrProps {
+     let has_env = (params.flags & ENVMAP) != 0u;
+     let shiny = select(0.0, clamp(1.0 - texel_a, 0.0, 1.0), has_env);
+@@ -61,7 +73,8 @@ fn derive_pbr(base_rgb: vec3<f32>, texel_a: f32, rm_texel: vec4<f32>) -> PbrProp
+     if metalness > 0.001 {
+         f0 = mix(vec3<f32>(0.04), decode_22(base_rgb), metalness);
+     }
+-    return PbrProps(roughness, metalness, f0, cavity, shiny);
++    let derived = PbrProps(roughness, metalness, f0, cavity, shiny);
++    return spire_portrait(derived, params.ambient.w, (params.flags & HAS_PBR_RM) != 0u);
+ }
+ 
+ fn compute_shading_normal(
+diff --git a/crates/game_render/src/spawn.rs b/crates/game_render/src/spawn.rs
+index 87789e4..3c5c9f0 100644
+--- a/crates/game_render/src/spawn.rs
++++ b/crates/game_render/src/spawn.rs
+@@ -2354,6 +2354,20 @@ impl<'t> Spawner<'t> {
+         // A prop's glow that stands in for the room's light
+         // (`Placed::room_glow`) takes a material of its own too.
+         bits[10] |= u32::from(placed.room_glow) << 6;
++        // The key must separate otherwise identical meshes sharing an atlas.
++        let portrait = if !is_room
++            && texture.is_some()
++            && lightmap.is_none()
++            && matches!(enhanced_surface, Surface::Opaque | Surface::OpaqueEnvMasked)
++        {
++            placed
++                .envmap
++                .as_ref()
++                .map_or(0, |worn| worn.spire_portrait(&placed.ir, part))
++        } else {
++            0
++        };
++        bits[10] |= portrait << 8;
+         let enhanced_cutout_can_rescale = enhanced_surface == Surface::Cutout
+             && kjk_game::render_options::alpha_mip_coverage_enabled()
+             && texture
+@@ -2501,6 +2515,7 @@ impl<'t> Spawner<'t> {
+                         rm_handle.is_some(),
+                     ))
+                     .pbr_rm(rm_handle)
++                    .spire_portrait(portrait)
+                     .maps(maps)
+                     .dir_lightmap(dir_handle)
+                     .water_if(water_opt.map(|(alpha, bump)| (handle(bump), alpha)))

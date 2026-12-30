@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.zip binary
 dist/**/*.html binary
+# Empty diff context lines contain a single space.
+experimental/portraits/*.patch whitespace=-blank-at-eol

@@ -1,5 +1,6 @@
 """Offline regression tests. All bytes originate in fixture.py."""
 from contextlib import redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -153,6 +154,65 @@ class Pack(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.compare(self.override, self.dest, lines.append)
 
+    def test_companions(self):
+        src = self.files["redrob"] / "Override"
+        stem = "n_repsold_fh01"
+        (src / (stem + "_rm.tpc")).write_bytes(struct.pack("<IfHHBB114x16x", 16, 1., 4, 4, 4, 1))
+        with self.assertRaisesRegex(ValueError, "базовая"):
+            self.build("redrob")
+        (src / (stem + ".tga")).write_bytes(fixture.tga())
+        (src / (stem + "_rm.txi")).write_bytes(b"mipmap 1")
+        (src / (stem + "_h.tpc")).write_bytes(fixture.tpc())
+        (src / (stem + "_e.tga")).write_bytes(fixture.tga())
+        normal = src / (stem + "_n.tpc")
+        normal.write_bytes(struct.pack("<IfHHBB114x4x", 0, 1., 2, 2, 1, 1))
+        with self.assertRaisesRegex(ValueError, "цветовые"):
+            self.build("redrob")
+        normal.write_bytes(fixture.tpc())
+        self.build("redrob")
+        app.verify(self.dest)
+        self.assertEqual(len(list(self.override.glob(stem + "*"))), 6)
+
+    def add_profiles(self):
+        folder = self.dest / "models"
+        folder.mkdir()
+        report = self.dest / app.REPORT
+        doc = json.loads(report.read_text(encoding="utf-8"))
+        for stem in app.HEADS:
+            owner = next((r for r in doc["files"] if r["name"] == stem + ".mdl"), None)
+            if owner:
+                name = f"models/{stem}.toml"
+                (self.dest / name).write_bytes(app.FACIAL_SETTINGS)
+                doc["files"].append(dict(name=name, family=owner["family"], source=owner["source"],
+                                         generated=True, size=len(app.FACIAL_SETTINGS),
+                                         sha256=hashlib.sha256(app.FACIAL_SETTINGS).hexdigest()))
+        report.write_text(json.dumps(doc), encoding="utf-8")
+        return folder
+
+    def test_verify_generated_profiles(self):
+        self.build("trask")
+        folder = self.add_profiles()
+        app.verify(self.dest)
+        profile = folder / "n_traskh.toml"
+        profile.write_bytes(b"[speech]\ncoarticulation = false\n")
+        with self.assertRaisesRegex(ValueError, "изменился"):
+            app.verify(self.dest)
+        profile.write_bytes(app.FACIAL_SETTINGS)
+        report = self.dest / app.REPORT
+        doc = json.loads(report.read_text(encoding="utf-8"))
+        for key, value in (("source", "party"), ("name", "models/../mod.toml"), ("sha256", "0" * 64)):
+            with self.subTest(key=key):
+                row = doc["files"][-1]
+                original, row[key] = row[key], value
+                report.write_text(json.dumps(doc), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "профиль"):
+                    app.verify(self.dest)
+                row[key] = original
+        report.write_text(json.dumps(doc), encoding="utf-8")
+        profile.rename(folder / "p_carthh.toml")
+        with self.assertRaisesRegex(ValueError, "состав"):
+            app.verify(self.dest)
+
     def test_extra_or_changed_resource(self):
         self.build("jc")
         f = self.override / "spare.2da"
@@ -171,6 +231,7 @@ class Pack(unittest.TestCase):
 
     def test_install_checks_kjk_and_revision(self):
         self.build()
+        self.add_profiles()
         exe = self.home / "kjk.exe"
         exe.touch(mode=0o755)
         inspect = dict(game="k1", id=app.MOD_ID)

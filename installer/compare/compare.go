@@ -1,0 +1,319 @@
+// Package compare photographs Trask's KOTOR I appearance using the local
+// player build of KJK. It never uses the active mod profile or a saved game.
+package compare
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// All paths are absolute. The launcher verifies Exe before calling Run.
+// Root is Spire Light's install folder. Pack names the enabled character
+// pack or is empty for a geometry-only test. Settings is never modified.
+type Config struct {
+	Root, Exe, K1, K2, Pack string
+	Settings                map[string]string
+	Geometry                bool
+}
+
+const (
+	module  = "end_m01aa"
+	size    = "1280x720"
+	settle  = "wait world; tick 375; anim 3; "
+	probe   = settle + "wait 1500ms; wait 60f; dump start; quit"
+	profile = `schema_version = 1
+name = "Spire Light Portrait"
+game = "k1"
+[[layers]]
+kind = "install"
+name = "install"
+[[layers]]
+kind = "override"
+name = "override"
+enabled = false
+[[layers]]
+kind = "workshop"
+name = "workshop"
+enabled = false
+`
+	layer = `[[layers]]
+kind = "mod_folder"
+name = "spire_characters"
+path = "assets"
+enabled = true
+`
+)
+
+// Classic mode's camera rig can override --camera side. Measure the actual
+// position in a script-free run, then use an absolute console camera for
+// both shots. KJK PARITY-FIXES.md gives head_g's height as 1.63 metres.
+// Game coordinates: positive yaw from +X, negative pitch looks down.
+func portraitScript(anchor state) string {
+	yaw := anchor.view[1] + 15
+	rad := yaw * math.Pi / 180
+	return settle + fmt.Sprintf("camera %.6f %.6f %.6f %.6f -4 36; wait 1500ms; wait 60f; dump start; screenshot portrait; dump end; quit",
+		anchor.soles[0]+1.05*math.Cos(rad), anchor.soles[1]+1.05*math.Sin(rad), anchor.soles[2]+1.63, yaw+180)
+}
+
+// Run returns the absolute path to a standalone HTML comparison. Only
+// completed comparisons are kept. Both sessions use private writable data.
+func Run(ctx context.Context, cfg Config, progress func(int, string)) (path string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	if progress == nil {
+		progress = func(int, string) {}
+	}
+	defer func() {
+		if err != nil && ctx.Err() != nil {
+			if errors.Is(ctx.Err(), context.Canceled) {
+				err = fmt.Errorf("Сравнение отменено. %w", ctx.Err())
+			} else {
+				err = fmt.Errorf("Время ожидания снимков истекло. %w", ctx.Err())
+			}
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	progress(0, "Проверка моделей Траска")
+	out, err := cfg.validate()
+	if err != nil {
+		return "", err
+	}
+	temp, err := os.MkdirTemp(out, ".capture-")
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if e := os.RemoveAll(temp); e != nil {
+			err = errors.Join(err, fmt.Errorf("Не удалось удалить временные данные сравнения. %w", e))
+		}
+	}()
+	calibration, before, after := filepath.Join(temp, "calibration"), filepath.Join(temp, "before"), filepath.Join(temp, "after")
+	for _, work := range []string{calibration, before, after} {
+		if err := os.Mkdir(work, 0700); err != nil {
+			return "", err
+		}
+	}
+	pack, err := preparePack(ctx, cfg.Pack, after)
+	if err != nil {
+		return "", err
+	}
+	if !pack && !cfg.Geometry {
+		return "", errors.New("Для сравнения включите сглаживание моделей или добавьте лицо Траска либо мужскую форму Республики.")
+	}
+	settings, err := cfg.settings()
+	if err != nil {
+		return "", err
+	}
+	progress(10, "Эндар Спайр · настройка камеры")
+	anchor, err := cfg.capture(ctx, calibration, settings, false, false, probe)
+	if err != nil {
+		return "", err
+	}
+	script := portraitScript(anchor.state)
+	progress(35, "Эндар Спайр · исходная внешность")
+	left, err := cfg.capture(ctx, before, settings, false, false, script)
+	if err != nil {
+		return "", err
+	}
+	progress(65, "Эндар Спайр · внешность со Spire Light")
+	right, err := cfg.capture(ctx, after, settings, pack, cfg.Geometry, script)
+	if err != nil {
+		return "", err
+	}
+	progress(90, "Сверка кадров и положения персонажа")
+	if anchor.state != left.state || left.state != right.state {
+		return "", errors.New("Положение персонажа или состояние игры различается. Повторите сравнение.")
+	}
+	if !pack && !right.smoothed {
+		return "", errors.New("KJK не подтвердил сглаживание модели Траска. Добавьте лицо Траска или форму Республики.")
+	}
+	if left.pixels == right.pixels {
+		return "", errors.New("Кадры в области портрета совпадают. Проверьте комплект персонажей и сглаживание.")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if _, err = check(out, true); err != nil {
+		return "", err
+	}
+	folder, err := os.MkdirTemp(out, "Trask-"+time.Now().Format("20060102-150405")+"-")
+	if err != nil {
+		return "", err
+	}
+	path = filepath.Join(folder, "index.html")
+	data := page(left.png, right.png, pack, cfg.Geometry, right.smoothed)
+	if err = write(path, data); err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return "", errors.Join(err, os.RemoveAll(folder))
+	}
+	progress(100, "Сравнение готово")
+	return path, nil
+}
+
+func (cfg Config) settings() ([]byte, error) {
+	values := map[string]string{"display.revision": "1"}
+	for k, v := range cfg.Settings {
+		if strings.HasPrefix(k, "display.") {
+			values[k] = v
+		}
+	}
+	// No external lightmap cache or combat install is needed for the portrait.
+	values["display.lighting"] = "enhanced"
+	values["display.preset"] = "custom"
+	values["display.pbr"] = "true"
+	values["display.size"] = size
+	values["display.mode"] = "window"
+	values["display.vsync"] = "false"
+	values["display.frame_gen"] = "off"
+	values["display.frame_limit"] = "0"
+	values["game.combat_mode"] = "kjk.kotor.classic_rtwp"
+	values["game.autosave"] = "false"
+	values["feedback.tutorials"] = "false"
+	return json.Marshal(values)
+}
+
+func (cfg Config) environment(work string, geometry bool) []string {
+	var env []string
+	for _, pair := range os.Environ() {
+		k, _, _ := strings.Cut(pair, "=")
+		if strings.HasPrefix(strings.ToUpper(k), "KJK_") || strings.EqualFold(k, "RUST_LOG") {
+			continue
+		}
+		env = append(env, pair)
+	}
+	models := "off"
+	if geometry {
+		models = "on"
+	}
+	return append(env,
+		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
+		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
+		"KJK_KOTOR1="+cfg.K1, "KJK_KOTOR2="+cfg.K2, "KJK_SPIRE_MODELS="+models,
+		"KJK_NO_JA=1", "KJK_MUTE=1", "KJK_MOVIES=0", "KJK_UNCAPPED=1", "KJK_NO_SPLASH=1", "RUST_LOG=info")
+}
+
+// Keep only bounded startup diagnostics, never print the log or its paths.
+type startupLog struct{ data bytes.Buffer }
+
+func (l *startupLog) Write(p []byte) (int, error) {
+	l.data.Write(p[:min(len(p), (2<<20)-l.data.Len())])
+	return len(p), nil
+}
+
+var vertices = regexp.MustCompile(`(?i)Spire Light n_repsold/n_traskh added vertices: face=(\d+) hair=(\d+) cloth=(\d+)\b`)
+
+func (cfg Config) capture(ctx context.Context, work string, settings []byte, pack, geometry bool, script string) (shot, error) {
+	var result shot
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	for _, name := range []string{"home", "saves", "store"} {
+		if err := os.Mkdir(filepath.Join(work, name), 0700); err != nil {
+			return result, err
+		}
+	}
+	profilePath := filepath.Join(work, "profile.toml")
+	contents := profile
+	if pack {
+		contents += layer
+	}
+	if err := write(profilePath, []byte(contents)); err != nil {
+		return result, err
+	}
+	if err := write(filepath.Join(work, "settings.json"), settings); err != nil {
+		return result, err
+	}
+	// --walk prevents the opening conversation from replacing the camera.
+	// --moves fixes the controlled model's heading even without a keyboard.
+	cmd := exec.CommandContext(ctx, cfg.Exe, "--profile", profilePath, "--lighting", "enhanced", "play", "--stage", module,
+		"--body", "n_repsold", "--head", "n_traskh", "--walk", "--moves", "12s yaw 0",
+		"--headless", "--size", size, "--cmds", script)
+	cmd.Dir = work
+	cmd.Env = cfg.environment(work, geometry)
+	cmd.WaitDelay = 2 * time.Second
+	var log startupLog
+	cmd.Stderr, cmd.Stdout = &log, &log
+	hideConsole(cmd)
+	if err := cmd.Run(); err != nil {
+		return result, fmt.Errorf("KJK не смог сделать снимок на «Эндар Спайр». %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
+	folder, err := runFolder(work)
+	if err != nil {
+		return result, err
+	}
+	journal, err := read(filepath.Join(folder, "kjk.log"), 32<<20)
+	if err != nil && !os.IsNotExist(err) {
+		return result, err
+	}
+	for _, data := range [][]byte{journal, log.data.Bytes()} {
+		if bytes.Contains(data, []byte("The game starts without it.")) || bytes.Contains(data, []byte("its mods are left out")) {
+			return result, errors.New("KJK пропустил профиль или слой моделей. Сравнение остановлено.")
+		}
+		for _, match := range vertices.FindAllSubmatch(data, -1) {
+			if !geometry {
+				return result, errors.New("KJK применил сглаживание к исходной модели.")
+			}
+			for _, n := range match[1:] {
+				if string(n) != "0" {
+					result.smoothed = true
+				}
+			}
+		}
+	}
+	if script == probe {
+		result.state, err = readState(filepath.Join(folder, "start.json"))
+		return result, err
+	}
+	if err := result.load(folder); err != nil {
+		return shot{}, err
+	}
+	return result, nil
+}
+
+// Player builds use KJK_HOME/logs, checks builds use cwd/kjk-artifacts/runs.
+func runFolder(work string) (string, error) {
+	var found string
+	for _, where := range []string{"home/logs", "kjk-artifacts/runs"} {
+		dir := filepath.Join(work, where)
+		if _, err := check(dir, true); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return "", err
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return "", err
+		}
+		for _, e := range entries {
+			path := filepath.Join(dir, e.Name())
+			if _, err := check(path, true); err != nil {
+				return "", err
+			}
+			if found != "" {
+				return "", errors.New("KJK создал несколько папок снимков.")
+			}
+			found = path
+		}
+	}
+	if found == "" {
+		return "", errors.New("KJK не оставил снимок. Проверьте установку движка.")
+	}
+	return found, nil
+}

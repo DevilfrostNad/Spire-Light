@@ -47,7 +47,9 @@ func family(name, stem string, providers ...string) rule {
 	if name == "player_head" {
 		textureVariant = `(d[1-3]?)?`
 	}
-	pattern := "^" + stem + `(\.(mdl|mdx)|` + textureVariant + `(_?(b|n|bump))?\.(tga|tpc|txi))$`
+	// Capture the model stem separately from texture variants (e.g. H04,
+	// or dark-side stages d1–d3). Legacy bump names remain ordinary resrefs.
+	pattern := "^(" + stem + `)(\.(mdl|mdx)|` + textureVariant + `(_?(b|n|bump)|_rm|_h|_e)?\.(tga|tpc|txi))$`
 	return rule{name, regexp.MustCompile(pattern), providers}
 }
 
@@ -65,8 +67,13 @@ var rules = []rule{
 }
 
 func classify(key, parent, name string) string {
+	// KJK's mod_only_texture resolves companion names in full. Only the
+	// base resref is limited to 16 characters, not the appended suffix.
 	if len(name) > 16+4 {
-		return ""
+		base, ok := companionBase(strings.TrimSuffix(name, path.Ext(name)))
+		if !ok || len(base) > 16 {
+			return ""
+		}
 	}
 	for _, folder := range strings.Split(parent, "/") {
 		switch folder {
@@ -92,11 +99,27 @@ func classify(key, parent, name string) string {
 
 type entries map[string]*entry
 
-func (files entries) texture(stem string) bool {
-	return files[stem+".tpc"] != nil || files[stem+".tga"] != nil
+func companionBase(stem string) (string, bool) {
+	for _, suffix := range []string{"_n", "_rm", "_e", "_h"} {
+		if base, ok := strings.CutSuffix(stem, suffix); ok {
+			return base, true
+		}
+	}
+	return "", false
 }
 
-func (files entries) validate(key, family string) error {
+func (files entries) image(stem string) *entry {
+	if file := files[stem+".tpc"]; file != nil {
+		return file
+	}
+	return files[stem+".tga"]
+}
+
+func (files entries) texture(stem string) bool {
+	return files.image(stem) != nil
+}
+
+func (files entries) validate(key string, family rule) error {
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		ext := path.Ext(name)
 		stem := strings.TrimSuffix(name, ext)
@@ -111,8 +134,20 @@ func (files entries) validate(key, family string) error {
 				return fmt.Errorf("Выберите один вариант текстуры %s — TGA или TPC.", stem)
 			}
 		case ".txi":
-			if !files.texture(stem) {
-				return fmt.Errorf("У файла TXI %s нет соответствующей текстуры.", name)
+			if image := files.image(stem); image == nil || image.parent != files[name].parent {
+				return fmt.Errorf("У файла TXI %s нет соответствующей текстуры в той же папке.", name)
+			}
+		}
+		if base, ok := companionBase(stem); ok {
+			// This group already belongs to one source. Require an exact
+			// texture variant and, if supplied, its own model from that set.
+			parent := files[name].parent
+			if image := files.image(base); image == nil || image.parent != parent {
+				return fmt.Errorf("Для карты %s нужна базовая текстура %s.tga или %s.tpc в той же папке.", name, base, base)
+			}
+			model := family.match.FindStringSubmatch(name)[1]
+			if mdl := files[model+".mdl"]; mdl != nil && mdl.parent != parent {
+				return fmt.Errorf("Карта %s и модель %s лежат в разных папках. Выберите один вариант.", name, model)
 			}
 		}
 	}
@@ -125,7 +160,7 @@ func (files entries) validate(key, family string) error {
 		return fmt.Errorf("Для Дорака нужна пара N_DorakH.mdl и N_DorakH.mdx.")
 	case key == "carth" && (files["p_carthh.mdl"] == nil || !files.texture("p_carthh01")):
 		return fmt.Errorf("Для Карта нужны P_CarthH.mdl, P_CarthH.mdx и текстура P_CarthH01.")
-	case key == "party" && family == "bastila_head" && (files["p_bastilah.mdl"] == nil || !files.texture("p_bastilah04")):
+	case key == "party" && family.name == "bastila_head" && (files["p_bastilah.mdl"] == nil || !files.texture("p_bastilah04")):
 		return fmt.Errorf("Для Бастилы выберите модель и текстуру P_BastilaH04 из одного комплекта.")
 	}
 	return nil
@@ -154,7 +189,7 @@ func (available inventory) choose(catalog map[string]Source, progress func(strin
 				d.Excluded[key] = slices.Sorted(maps.Keys(files))
 				continue
 			}
-			if err := files.validate(key, r.name); err != nil {
+			if err := files.validate(key, r); err != nil {
 				return nil, nil, err
 			}
 			maps.Copy(selected, files)

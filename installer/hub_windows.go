@@ -40,6 +40,7 @@ const (
 	downloads
 	nexus
 	restoration
+	portraits
 )
 
 type hub struct {
@@ -58,6 +59,7 @@ type hub struct {
 	cursor               int
 	versions             updateReport
 	checking             bool
+	faceMotion           bool
 }
 
 func newHub(s session, demo bool) *hub {
@@ -171,7 +173,7 @@ func (h *hub) draw(item *drawItem) {
 		if section == downloads {
 			section = localize
 		}
-		if section == models || section == catalog || section == nexus || section == restoration {
+		if section == models || section == catalog || section == nexus || section == restoration || section == portraits {
 			section = addons
 		}
 		if section == h.nav[btn] {
@@ -259,7 +261,7 @@ func (h *hub) layout() {
 		b := h.btn(-1, "", label, 14, 122+j*51, 200, 45, "nav", func() { h.show(j) })
 		h.nav[b] = j
 	}
-	h.txt(-1, "", "Spire Light  "+version, 28, 581, 190, 25, 16, snow, true)
+	h.txt(-1, "", "Spire Light  1.4 P1", 28, 581, 190, 25, 16, snow, true)
 	h.txt(-1, "", "KJK  0.26.1   /   x64", 28, 610, 188, 23, 14, soft, false)
 	h.launch = h.btn(-1, "", "Играть", 748, 581, 203, 52, "play", h.playGame)
 	h.cancelButton = h.btn(-1, "", "Отменить", 748, 581, 203, 52, "warn", func() {
@@ -290,6 +292,7 @@ func (h *hub) layout() {
 	h.downloadsPage()
 	h.nexusPage()
 	h.restorationPage()
+	h.portraitPage()
 }
 func (h *hub) message(t string) { set(h.status, t) }
 func (h *hub) show(page int) {
@@ -339,6 +342,7 @@ func (h *hub) refresh() {
 		h.put(row.key, row.label(opts[row.key]))
 	}
 	h.refreshMods()
+	h.refreshPortrait()
 	h.refreshUpdates()
 	for _, b := range h.all {
 		if _, ok := h.types[b]; ok {

@@ -47,11 +47,24 @@ type binaryInfo struct {
 	size              int64
 }
 
-// Newer compares stable X.Y.Z versions, accepting an optional "v" prefix.
-// Invalid versions and prereleases do not prompt upgrades.
+// Only an installed preview can be compared with its future stable release.
+// A preview is never a download candidate, even if a remote tag or its flags
+// are malformed.
+var preview = regexp.MustCompile(`^([0-9.]+)-preview\.[1-9][0-9]{0,5}$`)
+
+func installedVersion(current string) (string, bool) {
+	current = strings.TrimPrefix(current, "v")
+	if m := preview.FindStringSubmatch(current); m != nil {
+		return m[1], true
+	}
+	return current, false
+}
+
+// Newer only accepts a stable X.Y.Z as the available version.
 func Newer(available, current string) bool {
 	a := stable.FindStringSubmatch(strings.TrimPrefix(available, "v"))
-	b := stable.FindStringSubmatch(strings.TrimPrefix(current, "v"))
+	base, testing := installedVersion(current)
+	b := stable.FindStringSubmatch(base)
 	if a == nil || b == nil {
 		return false
 	}
@@ -62,7 +75,7 @@ func Newer(available, current string) bool {
 			return x > y
 		}
 	}
-	return false
+	return testing
 }
 
 // A standalone line in the release notes may describe the bundled versions:
@@ -107,7 +120,8 @@ func parse(data []byte, repo, current string) (Release, error) {
 		return Release{}, errRelease
 	}
 	version := info.Tag[1:]
-	if !stable.MatchString(version) || !stable.MatchString(strings.TrimPrefix(current, "v")) {
+	base, testing := installedVersion(current)
+	if !stable.MatchString(version) || !stable.MatchString(base) || testing && repo != spire {
 		return Release{}, errRelease
 	}
 	r := Release{Tag: info.Tag, Version: version, URL: "https://github.com/" + repo + "/releases/tag/" + info.Tag, Newer: Newer(version, current)}

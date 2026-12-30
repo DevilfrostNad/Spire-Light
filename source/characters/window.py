@@ -42,7 +42,7 @@ def _worker(events, action, sources, out, selected):
 class Window:
     def __init__(self, root):
         self.root = root
-        root.title("Spire Light 0.8.0   /   Модели персонажей")
+        root.title(f"Spire Light {integrate.KIT_VERSION}   /   Модели персонажей")
         root.configure(bg=BG)
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.active = False
@@ -96,7 +96,7 @@ class Window:
     def layout(self):
         top = tk.Frame(self.body, bg=BG)
         top.grid(row=0, sticky="ew")
-        self.label(top, "SPIRE LIGHT   /   0.8.0", GOLD, self.accent).pack(side="left")
+        self.label(top, f"SPIRE LIGHT   /   {integrate.KIT_VERSION}", GOLD, self.accent).pack(side="left")
         self.label(top, "KOTOR I     ·     KJK 0.26.1", MUTED, self.small).pack(side="right")
         heading = tk.Frame(self.body, bg=BG)
         heading.grid(row=1, sticky="ew", pady=(2, 0))

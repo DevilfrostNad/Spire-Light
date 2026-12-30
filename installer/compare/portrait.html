@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Траск Ульго · Spire Light</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e8f0fa;background:radial-gradient(ellipse at 30% 0,#172d44,#081320 70%);font:16px/1.5 "Segoe UI",sans-serif;min-height:100vh}
+main{width:min(94vw,1280px,142vh);margin:auto;padding:3vh 0}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem}
+small{font-size:.83rem;color:#adc2d8}strong{font-size:.85rem;color:#f1ce88;text-transform:uppercase;letter-spacing:.14em}
+h1{font-size:clamp(1.45rem,3vw,2.1rem);margin:.35rem 0 0;letter-spacing:-.02em}
+p{margin:.16rem 0;color:#c6d6e5}nav{gap:.35rem}
+button{color:#dfebf7;background:#132638;padding:.52rem .9rem;border:1px solid #36526c;border-radius:6px;cursor:pointer;font:inherit}
+button:hover,button[aria-pressed=true]{color:#ffdc95;border-color:#deb974;background:#27303a}
+figure{--cut:50%;position:relative;margin:1.15rem 0;overflow:hidden;border-radius:.65rem;box-shadow:0 12px 40px #0005,0 0 0 1px #4c6275;background:#000;aspect-ratio:16/9}
+figure:focus-within,button:focus-visible{outline:2px solid #ffdc95;outline-offset:4px}
+img,input{display:block;width:100%;height:100%;position:absolute;inset:0;margin:0}
+#before{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+i{position:absolute;background:#ffdc95;top:0;bottom:0;left:var(--cut);width:2px;transform:translateX(-50%);box-shadow:0 0 8px #000}
+i:after{content:"‹ ›";display:grid;place-items:center;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);height:2.5rem;width:2.5rem;color:#132638;background:#ffdc95;border-radius:50%;font:bold 1.45rem/1 "Segoe UI",sans-serif}
+input{cursor:ew-resize;opacity:0;touch-action:pan-y}
+footer{align-items:flex-start;font-size:.95rem}footer div+div{text-align:right}
+@media(max-width:680px){footer div+div{text-align:left}nav{margin-top:.7rem}}
+</style>
+<main>
+<header>
+<div><strong>✦ Spire Light · Эндар Спайр</strong><h1>Траск Ульго</h1></div>
+<nav aria-label="Режим сравнения">
+<button value="100">До</button><button value="50" aria-pressed="true">50 / 50</button><button value="0">После</button>
+</nav>
+</header>
+<figure>
+<img src="data:image/png;base64,{{after}}" alt="Внешность со Spire Light">
+<img id="before" src="data:image/png;base64,{{before}}" alt="Исходная внешность">
+<i aria-hidden="true"></i>
+<input type="range" min="0" max="100" value="50" aria-label="Доля исходного кадра">
+</figure>
+<footer>
+<div><strong>До</strong><p>Исходная модель KOTOR I</p></div>
+<div><strong>После</strong><p>{{changes}}</p></div>
+</footer>
+<p><small>Потяните разделитель или используйте стрелки на клавиатуре. Оба кадра сняты в KJK при 1280 × 720 с улучшенным освещением и PBR.</small></p>
+</main>
+<script>
+const slider=document.querySelector('input'),buttons=document.querySelectorAll('button');
+function show(value){
+ slider.value=value;
+ slider.parentElement.style.setProperty('--cut',value+'%');
+ for(const b of buttons)b.setAttribute('aria-pressed',String(b.value===value));
+}
+slider.oninput=()=>show(slider.value);
+for(const b of buttons)b.onclick=()=>show(b.value);
+</script>
+</html>

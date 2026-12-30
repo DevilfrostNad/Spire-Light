@@ -17,7 +17,10 @@ import sys
 import tempfile
 import zipfile
 
+# Keep the KJK pack version shared with the launcher. The standalone
+# Python kit ships independently of that local pack format.
 VERSION = "0.8.0"
+KIT_VERSION = "0.8.1"
 MOD_ID = "spire-light-characters"
 DS = "https://deadlystream.com/files/file/"
 SOURCES = {
@@ -69,6 +72,10 @@ MAX_ENTRIES = 100_000
 CHUNK = 1 << 20
 REPORT = "spire-manifest.json"
 CREDITS = "CREDITS.txt"
+MAP_SUFFIXES = ("_n", "_rm", "_e", "_h")
+HEADS = ("n_traskh", "p_bastilah", "p_carthh")
+# The only generated KJK sidecar accepted by --verify and --install.
+FACIAL_SETTINGS = b"# Spire Light\n[speech]\ncoarticulation = true\n\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n"
 
 
 def require(ok, message):
@@ -79,6 +86,9 @@ def require(ok, message):
 def classify(source, name):
     """Match complete K1 resource names. Ignore scripts, portraits and tables."""
     stem, _, ext = name.rpartition(".")
+    companion = ext in ("tga", "tpc", "txi") and stem.endswith(MAP_SUFFIXES)
+    if companion:
+        stem = stem.rpartition("_")[0]
     if ext not in EXT or not re.fullmatch(r"[a-z0-9_]{1,16}", stem):
         return None
     for family, (pattern, providers) in RULES.items():
@@ -86,10 +96,10 @@ def classify(source, name):
             continue
         if ext in ("mdl", "mdx"):
             suffix = ""
-        elif family == "player_head":
-            suffix = r"(?:d[1-3]?)?(?:_?b|_?n|_?bump)?"
         else:
-            suffix = r"(?:\d{2})?(?:_?b|_?n|_?bump)?"
+            suffix = r"(?:d[1-3]?)?" if family == "player_head" else r"(?:\d{2})?"
+            if not companion:
+                suffix += r"(?:_?b|n|_?bump)?"
         if re.fullmatch(pattern + suffix, stem):
             return family
     return None
@@ -183,6 +193,18 @@ def validate_group(files, key, family):
     txi = {n[:-4] for n in names if n.endswith(".txi")}
     require(not tpc & tga, "Выбери один формат TPC или TGA для " + ", ".join(sorted(tpc & tga)))
     require(txi <= tpc | tga, "TXI без своей текстуры. " + ", ".join(sorted(txi - (tpc | tga))))
+    images = {n[:-4]: f for n, f in files.items() if n.endswith((".tga", ".tpc"))}
+    for stem in txi:
+        require(files[stem + ".txi"].parent == images[stem].parent,
+                f"TXI и текстура {stem} должны лежать рядом.")
+    for stem, image in images.items():
+        if stem.endswith(MAP_SUFFIXES):
+            base = stem.rpartition("_")[0]
+            require(base in images and images[base].parent == image.parent,
+                    f"Для карты {stem} нужна базовая текстура {base} в той же папке.")
+            model = re.match(RULES[family][0], base).group()
+            require(model not in models or files[model + ".mdl"].parent == image.parent,
+                    f"Карта {stem} и модель {model} должны лежать рядом.")
     if key == "jc":
         require({"n_repsold", "n_repsold_f"} <= models and "n_repsold_f01" in tga | tpc,
                 "Для формы JC выбери весь Override с обеими моделями и текстурой N_RepSold_F01.")
@@ -262,7 +284,7 @@ def check_header(name, head, size, sizes):
         require(size <= 1 << 20 and not head.startswith((b"MZ", b"\x7fELF")), invalid)
 
 
-def transfer(entry, dest, sizes):
+def transfer(entry, dest, sizes, shapes):
     digest = hashlib.sha256()
     total = 0
     with ExitStack() as stack:
@@ -271,6 +293,13 @@ def transfer(entry, dest, sizes):
         for block in iter(lambda: src.read(CHUNK), b""):
             if not total:
                 check_header(entry.name, block, entry.size, sizes)
+                if entry.name.endswith(".tpc"):
+                    w, h, fmt = struct.unpack_from("<HHB", block, 8)
+                    shapes[entry.name[:-4]] = (w, h, fmt == 1, h == 6 * w)
+                elif entry.name.endswith(".tga"):
+                    w, h, depth = struct.unpack_from("<HHB", block, 12)
+                    kind = block[2] & ~8
+                    shapes[entry.name[:-4]] = (w, h, kind == 3 or (kind == 2 and depth == 8), False)
             total += len(block)
             require(total <= entry.size, f"Размер изменился. {entry.name}")
             digest.update(block)
@@ -279,6 +308,16 @@ def transfer(entry, dest, sizes):
     require(total == entry.size, f"Недостаточно данных. {entry.name}")
     return dict(name=entry.name, source=entry.source, family=entry.family,
                 size=total, sha256=digest.hexdigest())
+
+
+def validate_maps(shapes):
+    for stem, (w, h, grey, cube) in shapes.items():
+        if stem.endswith(MAP_SUFFIXES):
+            base = stem.rpartition("_")[0]
+            bw, bh, _, bcube = shapes[base]
+            require(not (cube or bcube) and w * bh == h * bw,
+                    f"Проверь пропорции и формат карты {stem} для текстуры {base}.")
+            require(not (grey and stem.endswith(("_n", "_rm"))), f"Для карты {stem} нужны цветовые каналы.")
 
 
 def credits(providers):
@@ -322,7 +361,9 @@ def build(sources, out, dry_run=False, progress=print):
             tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=dest.parent, prefix=".spire-")))
             root = tmp / "pack"
             (root / "Override").mkdir(parents=True)
-        rows = [transfer(selected[n], root / "Override" if root else None, sizes) for n in sorted(sizes)]
+        shapes = {}
+        rows = [transfer(selected[n], root / "Override" if root else None, sizes, shapes) for n in sorted(sizes)]
+        validate_maps(shapes)
         if dry_run:
             return "Проверка пройдена. " + summary
         manifest = dict(schema=1, version=VERSION, game="k1", sources={k: SOURCES[k] for k in used},
@@ -335,13 +376,35 @@ def build(sources, out, dry_run=False, progress=print):
         return f"Готово. {summary}\n{dest}"
 
 
+def verify_profiles(folder, profiles, selected):
+    require(folder.is_dir() and not link(folder), "Нет папки профилей мимики.")
+    expected = {}
+    for stem in HEADS:
+        mdl = selected.get(stem + ".mdl")
+        if mdl:  # choose has already checked the MDX and its owner.
+            name = f"models/{stem}.toml"
+            expected[name] = dict(name=name, source=mdl.source, family=mdl.family, generated=True,
+                                  size=len(FACIAL_SETTINGS), sha256=hashlib.sha256(FACIAL_SETTINGS).hexdigest())
+    require(expected and len(expected) == len(profiles)
+            and {"models/" + p.name for p in folder.iterdir()} == set(expected),
+            "Неверный состав профилей мимики.")
+    for row in profiles:
+        name = row.get("name")
+        require(isinstance(name, str) and expected.pop(name, None) == row, "Неверный профиль мимики.")
+        file = folder.parent / name
+        require(not link(file) and file.is_file() and file.stat().st_size == len(FACIAL_SETTINGS)
+                and file.read_bytes() == FACIAL_SETTINGS, f"Профиль мимики изменился. {name}")
+
+
 def verify(out, progress=print):
     out = Path(out).expanduser()
     require(out.is_dir() and not link(out), "Выбери собранную папку Spire Light.")
     names = {"mod.toml", REPORT, CREDITS, "Override"}
+    if (out / "models").is_dir():
+        names.add("models")
     require({p.name for p in out.iterdir()} == names and not any(link(p) for p in out.iterdir()),
             "Состав папки изменился. Собери комплект заново.")
-    for name in names - {"Override"}:
+    for name in names - {"Override", "models"}:
         require((out / name).is_file() and (out / name).stat().st_size < 8 << 20, "Проверь служебные файлы.")
     require((out / "mod.toml").read_text(encoding="utf-8") == MOD_TOML, "Другая версия mod.toml.")
     manifest = json.loads((out / REPORT).read_text(encoding="utf-8"))
@@ -352,10 +415,13 @@ def verify(out, progress=print):
     folder = out / "Override"
     require(folder.is_dir(), "Нет папки Override.")
     actual = {f.name: f for f in folder.iterdir()}
-    require(len(rows) == len(actual), "Состав Override изменился.")
+    profiles = [row for row in rows if isinstance(row, dict) and row.get("generated") is True]
+    require(len(rows) == len(actual) + len(profiles), "Состав Override изменился.")
     available = {}
     for row in rows:
         require(isinstance(row, dict), "Неверная запись манифеста.")
+        if row.get("generated") is True:
+            continue
         key, name = row.get("source"), row.get("name")
         require(isinstance(key, str) and key in SOURCES and isinstance(name, str) and name in actual,
                 "Неизвестный источник или файл.")
@@ -370,9 +436,14 @@ def verify(out, progress=print):
             "Список источников изменился. Собери комплект заново.")
     selected, _ = choose(available, progress)
     sizes = {n: f.size for n, f in selected.items()}
-    require(len(sizes) == len(rows), "В комплекте есть конфликтующие ресурсы.")
+    require(len(sizes) + len(profiles) == len(rows), "В комплекте есть конфликтующие ресурсы.")
+    if profiles or "models" in names:
+        verify_profiles(out / "models", profiles, selected)
+    shapes = {}
     for row in rows:
-        require(transfer(selected[row["name"]], None, sizes) == row, f"Файл изменился. {row['name']}")
+        if row.get("generated") is not True:
+            require(transfer(selected[row["name"]], None, sizes, shapes) == row, f"Файл изменился. {row['name']}")
+    validate_maps(shapes)
     return f"Проверено файлов — {len(rows)}."
 
 

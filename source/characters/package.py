@@ -5,12 +5,12 @@ from io import BytesIO
 from pathlib import Path
 import zipfile
 
-from integrate import VERSION
+from integrate import KIT_VERSION as VERSION
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "dist" / VERSION
 KIT = f"Spire-Light-Characters-K1-{VERSION}"
-INTRO = """# Spire Light 0.8.0 · Модели сообщества
+INTRO = """# Spire Light 0.8.1 · Модели сообщества
 
 **Windows** · Установи Python 3.11+ с Tcl/Tk, распакуй весь ZIP и открой **Start-Windows.cmd**. В Linux или macOS запусти `python3 -B source/characters/window.py`.
 

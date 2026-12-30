@@ -1,0 +1,60 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+func (h *hub) portraitPage() {
+	h.head(portraits, "Траск   /   До и после", "Эндар Спайр    ·    Одна камера и одинаковый свет для обоих снимков")
+	h.sub(portraits, "До   ·   Исходные модели KOTOR I в KJK", 157)
+	h.txt(portraits, "", "Основная установка игры без Override, K1R и других дополнений.", 264, 190, 686, 26, 16, soft, false)
+	h.txt(portraits, "portraitPlan", "", 264, 243, 686, 30, 17, ice, true)
+	h.txt(portraits, "portraitMaps", "", 264, 276, 686, 25, 15, soft, false)
+	h.txt(portraits, "", "На кадрах сравнивайте черты лица, линию волос, воротник и ткань.", 264, 337, 686, 25, 16, snow, false)
+	h.txt(portraits, "", "Движение губ и век проверяйте во время разговора в игре.", 264, 366, 686, 25, 16, soft, false)
+	h.txt(portraits, "", "KJK запустится трижды. Отчёт откроется в браузере на этом компьютере.", 264, 417, 686, 24, 15, soft, false)
+	h.txt(portraits, "", "Снимки останутся в User\\Comparisons. Сохранения игры не используются.", 264, 443, 686, 24, 15, soft, false)
+	h.btn(portraits, "", "К выбору моделей", 264, 490, 196, 43, "", func() { h.show(models) })
+	h.btn(portraits, "", "Папка сравнений", 472, 490, 213, 43, "", func() {
+		dir := filepath.Join(h.root, "User", "Comparisons")
+		if err := plain(h.root, "User/Comparisons"); err != nil {
+			h.fail(err)
+			return
+		}
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+			h.message("Сначала создайте сравнение")
+			return
+		}
+		browse(h.hwnd, dir)
+	})
+	h.btn(portraits, "runPortrait", "Сравнить кадры", 697, 490, 253, 43, "accent", h.capturePortrait)
+}
+
+func (h *hub) refreshPortrait() {
+	h.active[h.fields["faceMotion"]] = h.faceMotion
+	h.put("modelNote", choose(h.faceMotion, "Вкл.   ·   Для моделей Траска, Карта и Бастилы", "Выкл.   ·   Нажмите для плавной речи и движения век"))
+	if h.page != portraits {
+		return
+	}
+	p := h.s.portraitPlan()
+	h.put("portraitPlan", p.description())
+	h.put("portraitMaps", fmt.Sprintf("Дополнительных карт материалов — %d. Учитывается выбранный набор моделей.", p.maps))
+	var active uintptr
+	if p.pack != "" || p.geometry {
+		active = 1
+	}
+	enableWin.Call(h.fields["runPortrait"], active)
+}
+
+func (h *hub) capturePortrait() {
+	h.work("Готовим сравнение Траска…", true, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
+		file, err := s.comparePortrait(ctx, report)
+		return func() {
+			h.message("Сравнение готово. Перетащите разделитель.")
+			browse(h.hwnd, file)
+		}, err
+	})
+}

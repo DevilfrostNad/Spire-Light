@@ -4,8 +4,55 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"maps"
 	"path"
+	"slices"
+	"strings"
 )
+
+type textureShape struct {
+	w, h       int
+	grey, cube bool
+}
+
+// Read the layout from the same validated bytes copied into the pack.
+// Compressed TPC dimensions are in pixels, not in 4x4 DXT blocks.
+func shapeOf(name string, head []byte) textureShape {
+	u16 := func(i int) int { return int(binary.LittleEndian.Uint16(head[i:])) }
+	switch path.Ext(name) {
+	case ".tpc":
+		w, h := u16(8), u16(10)
+		return textureShape{w: w, h: h, grey: head[12] == 1, cube: h == 6*w}
+	case ".tga":
+		kind := head[2] &^ 8
+		return textureShape{w: u16(12), h: u16(14), grey: kind == 3 || kind == 2 && head[16] == 8}
+	}
+	return textureShape{}
+}
+
+func (files entries) validateMaps() error {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		shape := files[name].shape
+		stem := strings.TrimSuffix(name, path.Ext(name))
+		base, ok := companionBase(stem)
+		if !ok || shape.w == 0 { // includes TXI files
+			continue
+		}
+		diffuse := files.image(base).shape // exact variant checked by validate
+		if diffuse.cube || shape.cube {
+			return fmt.Errorf("Для карты %s и текстуры %s нужны обычные двумерные изображения.", name, base)
+		}
+		// Lower resolution companions use the same normalized UV coordinates.
+		if shape.w*diffuse.h != shape.h*diffuse.w {
+			return fmt.Errorf("Пропорции карты %s (%d×%d) не совпадают с текстурой %s (%d×%d).",
+				name, shape.w, shape.h, base, diffuse.w, diffuse.h)
+		}
+		if shape.grey && (stem == base+"_n" || stem == base+"_rm") {
+			return fmt.Errorf("Для карты %s нужны цветовые каналы. Выберите RGB, RGBA, DXT1 или DXT5.", name)
+		}
+	}
+	return nil
+}
 
 // Fast K1 header gates matching the 0.8 builder. Actual rendering and
 // complete model decoding remain the domain of the engine.

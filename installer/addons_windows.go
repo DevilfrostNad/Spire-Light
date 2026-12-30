@@ -22,7 +22,8 @@ func (h *hub) modPages() {
 		}
 		h.change(func(s *session) { s.p.Characters = !s.p.Characters })
 	})
-	h.btn(addons, "", "Выбрать модели…", 622, 207, 328, 40, "accent", func() { h.show(models) })
+	h.btn(addons, "", "Выбрать модели…", 622, 207, 185, 40, "accent", func() { h.show(models) })
+	h.btn(addons, "", "До и после", 819, 207, 131, 40, "", func() { h.show(portraits) })
 	h.btn(addons, "", "Каталог модов", 264, 272, 172, 40, "accent", func() { h.show(catalog) })
 	h.btn(addons, "", "Nexus Mods", 448, 272, 144, 40, "accent", func() { h.show(nexus) })
 	h.btn(addons, "", "Из папки…", 622, 272, 153, 40, "", func() {
@@ -62,7 +63,11 @@ func (h *hub) modPages() {
 		})
 		h.btn(models, "", "×", 905, y, 45, 38, "", func() { h.selectInput(src.Key, "") })
 	}
-	h.line(models, "modelNote", "", 445)
+	h.btn(models, "faceMotion", "Мимика при сборке", 264, 444, 199, 36, "", func() {
+		h.faceMotion = !h.faceMotion
+		h.refresh()
+	})
+	h.txt(models, "modelNote", "", 474, 444, 476, 36, 15, soft, false)
 	h.btn(models, "", "Назад", 264, 490, 105, 42, "", func() { h.show(addons) })
 	h.btn(models, "resetModels", "Удалить свой набор", 382, 490, 237, 42, "warn", func() { h.assemble(true) })
 	h.btn(models, "", "Собрать и включить", 633, 490, 317, 42, "accent", func() { h.assemble(false) })
@@ -89,15 +94,17 @@ func (h *hub) assemble(reset bool) {
 	} else if h.s.p.LocalModels && !alert(h.hwnd, "Заменить текущий набор всеми выбранными источниками?", 0x124) {
 		return
 	}
+	opts := characters.Options{FacialAnimation: h.faceMotion}
 	h.work("Проверяем модели…", false, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
-		err := s.changeModels(inputs, func(t string) { report(50, t) })
+		err := s.buildModels(inputs, opts, func(t string) { report(50, t) })
 		return func() {
 			h.s.p = s.p
 			for k := range h.inputs {
 				h.selectInput(k, "")
 			}
+			h.faceMotion = false
 			h.show(addons)
-			h.message(choose(reset, "Локальный набор удалён", "Модели подключены. Сглаживание отключено."))
+			h.message(modelResult(reset, opts.FacialAnimation, s.p.ModelFiles))
 		}, err
 	})
 }
@@ -116,7 +123,6 @@ func (h *hub) refreshMods() {
 		}
 		h.items = rows
 	}
-	h.put("modelNote", choose(h.s.p.LocalModels, "Установлен свой набор. Повторная сборка заменит его целиком.", "Выберите один или несколько источников. Архивы останутся у вас."))
 	allowed := func(k string, ok bool) {
 		var x uintptr
 		if ok {

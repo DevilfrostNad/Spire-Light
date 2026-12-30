@@ -36,7 +36,13 @@ func beginUpgrade(path string, r feed.Release) error {
 	return cmd.Process.Release()
 }
 func (s installer) applyRelease(previous, expected string) error {
-	if !s.data.patched() || !feed.Newer(version, previous) || !strings.HasPrefix(filepath.Base(filepath.Dir(s.self)), feed.TempPrefix) ||
+	// This local executable may itself be a preview during the installer
+	// smoke test. Network upgrades always select stable releases only.
+	target, _, preview := strings.Cut(version, "-preview.")
+	if preview && strings.Contains(previous, "-preview.") {
+		return fmt.Errorf("Предварительные версии устанавливаются вручную.")
+	}
+	if !s.data.patched() || !feed.Newer(target, previous) || !strings.HasPrefix(filepath.Base(filepath.Dir(s.self)), feed.TempPrefix) ||
 		filepath.Base(s.self) != "Spire-Light-Setup-"+version+"-x64.exe" {
 		return fmt.Errorf("Обновление не подходит для этой установки.")
 	}

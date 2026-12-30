@@ -23,6 +23,7 @@ SUBJECTS = {
 TICKS = (375, 1000, 2000)
 MODES = ("off", "on")
 SWITCH = "KJK_SPIRE_MODELS"
+FACIAL_SETTINGS = b"# Spire Light\n[speech]\ncoarticulation = true\n\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n"
 SETTINGS = {
     "display.grass": "true",
     "display.mode": "window", "display.size": "1280x720", "display.vsync": "false",
@@ -74,12 +75,19 @@ def ordinary(path, *, folder=False):
     return st.st_size
 
 
+def resource_path(name):
+    return Path(name) if name.startswith("models/") else Path("Override") / name
+
+
 def verify_files(root, files):
-    ordinary(root, folder=True)
-    require({p.name for p in root.iterdir()} == set(files),
-            "Состав Override не совпадает с манифестом.")
+    ordinary(root / "Override", folder=True)
+    actual = {p.name for p in (root / "Override").iterdir()}
+    if "models" in {p.name for p in root.iterdir()}:
+        ordinary(root / "models", folder=True)
+        actual.update("models/" + p.name for p in (root / "models").iterdir())
+    require(actual == set(files), "Состав ресурсов не совпадает с манифестом.")
     for name, row in files.items():
-        path = root / name
+        path = root / resource_path(name)
         require(ordinary(path) > 0 and digest(path) == row["sha256"],
                 f"Неверная контрольная сумма или пустой файл {name}.")
 
@@ -99,19 +107,26 @@ def manifest(pack):
                                                for k in ("name", "sha256", "source")),
                 "В манифесте не хватает полей файла.")
         name = entry["name"]
-        require(re.fullmatch(r"[a-z0-9_]+[.](?:mdl|mdx|tga|tpc|txi)", name)
+        profile = (re.fullmatch(r"models/(?:n_traskh|p_carthh|p_bastilah)[.]toml", name)
+                   and entry.get("generated") is True
+                   and entry["sha256"] == hashlib.sha256(FACIAL_SETTINGS).hexdigest())
+        require((profile or re.fullmatch(r"[a-z0-9_]+[.](?:mdl|mdx|tga|tpc|txi)", name))
                 and name not in files and re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]),
                 f"Недопустимый ресурс, повтор или неверный SHA-256 в манифесте. {name}")
         files[name] = {k: entry[k] for k in ("source", "sha256")}
     for name, row in files.items():
         stem, ext = name.rsplit(".", 1)
+        if ext == "toml":
+            model = stem.removeprefix("models/") + ".mdl"
+            require(model in files and files[model]["source"] == row["source"],
+                    f"Для профиля {name} нужна модель из того же источника.")
         if ext in ("mdl", "mdx"):
             other = stem + (".mdx" if ext == "mdl" else ".mdl")
             require(other in files and files[other]["source"] == row["source"],
                     f"Отсутствует пара MDL/MDX одного автора для {name}.")
         if ext == "tga":
             require(stem + ".tpc" not in files, f"Две текстуры с именем {stem}.")
-    verify_files(pack / "Override", files)
+    verify_files(pack, files)
     return hashlib.sha256(raw).hexdigest(), files
 
 
@@ -122,10 +137,11 @@ def run(cmd, work, game, mode, pack, files):
     profile = PROFILE
     if mode == "on":
         # Load only the declared visual resources, never arbitrary mod scripts.
-        target = work / "assets" / "Override"
-        target.mkdir(parents=True)
+        target = work / "assets"
         for name in files:
-            shutil.copyfile(pack / "Override" / name, target / name)
+            rel = resource_path(name)
+            (target / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(pack / rel, target / rel)
         verify_files(target, files)
         profile += PACK_LAYER
     (work / "profile.toml").write_text(profile, encoding="utf-8")
@@ -267,7 +283,7 @@ def main(args=None):
                 images[f"{tick}-{mode}.png"] = png
             require(binary == digest(exe), "Во время проверки изменился клиент.")
             if mode == "on":
-                verify_files(work / "assets" / "Override", files)
+                verify_files(work / "assets", files)
     require(manifest(pack) == (manifest_sha, files), "За время проверки изменился комплект.")
     different = {tick: images[f"{tick}-off.png"] != images[f"{tick}-on.png"] for tick in TICKS}
     report = dict(module=MODULE, body=body, head=head, subject=a.subject, binary_sha256=binary,

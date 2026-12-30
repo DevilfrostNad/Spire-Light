@@ -31,11 +31,12 @@ assets = true
 `
 
 type asset struct {
-	Name   string `json:"name"`
-	Source string `json:"source"`
-	Family string `json:"family"`
-	Size   int64  `json:"size"`
-	SHA256 string `json:"sha256"`
+	Name      string `json:"name"`
+	Source    string `json:"source"`
+	Family    string `json:"family"`
+	Size      int64  `json:"size"`
+	SHA256    string `json:"sha256"`
+	Generated bool   `json:"generated,omitempty"`
 }
 
 type manifest struct {
@@ -91,6 +92,7 @@ func (files entries) copyOne(folder, name string, buf []byte) (string, error) {
 	if err := checkHeader(name, head, files); err != nil {
 		return "", err
 	}
+	e.shape = shapeOf(name, head)
 	target, err := os.OpenFile(filepath.Join(folder, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return "", err
@@ -132,15 +134,26 @@ func unused(file string) error {
 // destination appears only after every selected file has been copied.
 // Its parent must already exist and the destination itself must be new.
 func Build(inputs map[string]string, out string, progress func(string)) error {
-	return assemble(inputs, out, progress, "")
+	return BuildWithOptions(inputs, out, Options{}, progress)
+}
+
+// Options controls locally generated additions to a character pack.
+type Options struct {
+	FacialAnimation bool
+}
+
+// BuildWithOptions accepts the same inputs as Build. Facial settings are
+// generated only for supported head models selected from those inputs.
+func BuildWithOptions(inputs map[string]string, out string, opts Options, progress func(string)) error {
+	return assemble(inputs, out, progress, "", opts)
 }
 
 // Republic imports only the supported uniform from the author’s release.
 func Republic(zip, out, version string) error {
-	return assemble(map[string]string{"jc": zip}, out, nil, version)
+	return assemble(map[string]string{"jc": zip}, out, nil, version, Options{})
 }
 
-func assemble(inputs map[string]string, out string, progress func(string), jcVersion string) error {
+func assemble(inputs map[string]string, out string, progress func(string), jcVersion string, opts Options) error {
 	if progress == nil {
 		progress = func(string) {}
 	}
@@ -192,7 +205,12 @@ func assemble(inputs map[string]string, out string, progress func(string), jcVer
 	if err != nil {
 		return err
 	}
-	var total int64
+	var profiles []asset
+	if opts.FacialAnimation {
+		profiles = selected.facialProfiles()
+		progress(fmt.Sprintf("Профилей мимики для выбранных моделей — %d.", len(profiles)))
+	}
+	total := int64(len(profiles) * len(facialSettings))
 	models := 0
 	for name, e := range selected {
 		total += e.size
@@ -203,7 +221,7 @@ func assemble(inputs map[string]string, out string, progress func(string), jcVer
 	if total == 0 || total > maxTotal {
 		return errors.New("Размер комплекта должен быть больше нуля и не превышать 6 ГиБ.")
 	}
-	progress(fmt.Sprintf("Моделей — %d, файлов — %d, объём — %.1f МиБ.", models, len(selected), float64(total)/(1<<20)))
+	progress(fmt.Sprintf("Моделей — %d, файлов — %d, объём — %.1f МиБ.", models, len(selected)+len(profiles), float64(total)/(1<<20)))
 	tmp, err := os.MkdirTemp(parent, ".spire-characters-")
 	if err != nil {
 		return err
@@ -230,6 +248,20 @@ func assemble(inputs map[string]string, out string, progress func(string), jcVer
 		}
 		m.Sources[e.source] = nil
 		m.Files = append(m.Files, asset{Name: name, Source: e.source, Family: e.family, Size: e.size, SHA256: sum})
+	}
+	if err := selected.validateMaps(); err != nil {
+		return err
+	}
+	if len(profiles) != 0 {
+		if err := os.Mkdir(filepath.Join(pack, "models"), 0700); err != nil {
+			return err
+		}
+		for _, profile := range profiles {
+			if err := os.WriteFile(filepath.Join(pack, profile.Name), []byte(facialSettings), 0600); err != nil {
+				return err
+			}
+		}
+		m.Files = append(m.Files, profiles...)
 	}
 	if err := m.metadata(pack, catalog); err != nil {
 		return err
