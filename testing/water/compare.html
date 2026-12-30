@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spire Light · Отражения на воде</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--muted:#b3bebf;--gold:#ffda98;--line:#35424a;--green:#a5e5e3}
+body{margin:0;background:#0d141b;color:#f0f3f5;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,1280px);margin:clamp(15px,3vh,36px) auto 48px}
+header,.pair,.controls,.title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.controls,.title{justify-content:space-between}
+header{margin-bottom:14px}
+small{font-size:12px;letter-spacing:.14em;color:var(--green);font-weight:650}
+h1,h2{margin:0;line-height:1.2;font-size:clamp(24px,3vw,34px);font-weight:650}
+h2{font-size:21px}
+p{margin:10px 0;color:var(--muted)}
+button{cursor:pointer;background:#17232c;color:inherit;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 13px}
+button:hover,button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{color:#102321;background:var(--green);border-color:transparent;font-weight:600}
+.stage{position:relative;overflow:hidden;aspect-ratio:16/9;background:#15212b;--cut:50%;touch-action:pan-y;cursor:ew-resize}
+img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;pointer-events:none}
+#right{clip-path:inset(0 0 0 var(--cut))}
+i{position:absolute;left:var(--cut);top:0;bottom:0;background:var(--gold);width:2px;box-shadow:0 0 5px #000;pointer-events:none}
+i::after{content:"↔";position:absolute;left:1px;top:50%;transform:translate(-50%,-50%);width:32px;text-align:center;line-height:32px;border-radius:50%;background:var(--gold);color:#142329;font:700 19px/32px system-ui}
+.controls{margin:13px 0 9px;flex-wrap:nowrap}
+input{accent-color:var(--gold);min-width:0;flex:1}
+output{color:var(--gold);font-variant-numeric:tabular-nums}
+a{color:var(--green);text-underline-offset:3px}
+#notice{color:var(--gold)}
+.title{border-top:1px solid var(--line);margin-top:24px;padding-top:18px}
+code{font:14px/1.5 ui-monospace,monospace;color:#c7e8ee;overflow-wrap:anywhere}
+#status{color:var(--gold)}
+@media(max-width:620px){button{padding:7px 9px;font-size:14px}.pair,.controls{gap:5px}main{font-size:15px}.stage{margin-inline:-3%}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><small>SPIRE LIGHT　/　KOTOR I</small><h1>Отражения на воде</h1></div>
+<div class="pair" role="group" aria-label="Локация">
+<button id="manaan" type="button" aria-pressed="true">Манаан</button>
+<button id="lehon" type="button" aria-pressed="false">Лехон</button>
+</div>
+<div class="pair" role="group" aria-label="Разрешение отражений">
+<button id="half" type="button" aria-pressed="true">SSR Half</button>
+<button id="full" type="button" aria-pressed="false">SSR Full</button>
+</div>
+</header>
+<div id="stage" class="stage">
+<img id="left" alt="Штатные отражения">
+<img id="right" alt="Отражения с патчем">
+<i aria-hidden="true"></i>
+</div>
+<div class="controls">
+<button id="allLeft" type="button">Только Off</button>
+<input id="position" type="range" min="0" max="100" value="50" aria-label="Положение границы кадров">
+<button id="allRight" type="button">Только On</button>
+</div>
+<div class="controls">
+<button id="reset" type="button">Пополам</button>
+<output id="share" for="position"></output>
+</div>
+<p id="notice" role="status" hidden>Не удалось открыть снимок. Открой compare.html рядом с восемью PNG.</p>
+<p>Перетащи границу или выбери ползунок и нажимай стрелки. Слева штатные отражения, справа включён патч. Сравни изломы отражений у берега и объектов над водой.</p>
+<div class="title"><h2 id="scene">Параметры съёмки</h2><a href="report.json">Отчёт JSON</a></div>
+<p><code id="pose"></code></p>
+<p id="status" role="status"></p>
+<p>Оригиналы 1280 × 720　<a id="off">Off</a>　·　<a id="on">On</a></p>
+<p>Совпадение симуляции и камеры проверено до сохранения. Наличие карты берега в модуле не гарантирует, что в кадре видны отражения. Разница между файлами сама по себе не доказывает улучшение.</p>
+</main>
+<script>
+'use strict';
+const data=/*REPORT*/null;
+const el=id=>document.getElementById(id);
+const stage=el('stage'),slider=el('position');
+const places={manaan:'Манаан',lehon:'Лехон'}, tiers={half:'Half',full:'Full'};
+let place='manaan',tier='half';
+function split(x) {
+ const n=Math.max(0,Math.min(100,Math.round(x)));
+ stage.style.setProperty('--cut',n+'%');
+ slider.value=n;
+ el('share').textContent='Off '+n+'%　·　On '+(100-n)+'%';
+}
+function select() {
+ const key=place+'-'+tier;
+ for(const id of [...Object.keys(places), ...Object.keys(tiers)]) el(id).setAttribute('aria-pressed',String(id===place||id===tier));
+ el('notice').hidden=true;
+ for(const [side,mode] of [['left','off'],['right','on']]) {
+   const image=el(side);
+   image.onerror=()=>el('notice').hidden=false;
+   image.src=key+'-'+mode+'.png';
+   el(mode).href=key+'-'+mode+'.png';
+ }
+ el('scene').textContent=places[place]+'　·　SSR '+tiers[tier];
+ if(data) {
+   const info=data[key];
+   el('pose').textContent='camera '+info.camera.map(x=>+x.toFixed(5)).join(' ');
+   el('status').textContent=(info.sdf?'Карта берега загружена. ':'Загрузка карты берега не подтверждена. ')+(info.identical?'Снимки совпали побайтно.':'');
+ }
+}
+for(const id of Object.keys(places)) el(id).onclick=()=>{place=id;select()};
+for(const id of Object.keys(tiers)) el(id).onclick=()=>{tier=id;select()};
+function move(e){
+ const rect=stage.getBoundingClientRect();
+ split(100*(e.clientX-rect.left)/rect.width);
+}
+stage.onpointerdown=e=>{if(e.isPrimary){stage.setPointerCapture(e.pointerId);move(e)}};
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))move(e)};
+slider.oninput=()=>split(+slider.value);
+el('allLeft').onclick=()=>split(100);
+el('allRight').onclick=()=>split(0);
+el('reset').onclick=()=>split(50);
+select();
+split(50);
+</script>
+</body>
+</html>

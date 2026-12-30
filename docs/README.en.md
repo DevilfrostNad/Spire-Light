@@ -3,13 +3,25 @@
 </p>
 
 <p align="center">
-  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>DANTOOINE 0.4.0</strong>
+  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>MANAAN AND LEHON 0.5.0</strong>
 </p>
 <p align="center">
   <a href="../README.md">Русский</a>　·　<a href="#downloads">Endar Spire</a>　·　<a href="#dialogue-lighting--030-experiment">Dialogue</a>　·　<a href="../LORE.md">Art direction (RU)</a>　·　<a href="../source/README.md">Build guide (RU)</a>
 </p>
 
-**Spire Light** improves the graphics of the first *Star Wars: Knights of the Old Republic* in KJK. This version focuses on the open ground outside the Enclave on Dantooine. The original plant placement, paths, architecture and colours stay in place. [Art direction (RU)](../LORE.md).
+**Spire Light** improves the graphics of the first *Star Wars: Knights of the Old Republic* in KJK while preserving the original [art direction (RU)](../LORE.md). The **Mods** menu supports [Endar Spire](#downloads) and [Dantooine Haze](#dantooine--040).
+
+## Manaan and Lehon · 0.5.0
+
+**[↓ KJK patches and tools](../dist/0.5.0/Spire-Light-Water-K1-0.5.0.zip?raw=true)** · [Build and uninstall (RU)](../experimental/water/README.md) · [↓ Interactive model](../dist/0.5.0/Spire-Light-Water.html?raw=true) · [SHA-256](../dist/0.5.0/SHA256SUMS)
+
+Watch the reflections of the pillars on Manaan and the shoreline on Lehon. Specular highlights and screen-space reflections now follow the same large waves. Reflections keep a quarter of the fine ripple detail, while highlights retain all of it. Water colour, shoreline geometry and foam thresholds stay intact.
+
+![Two wave models with the same reflected pillar and highlight](assets/water-v05.png)
+
+*Illustration from the interactive model. The ring marks the point where the angle between the two surface normals is measured. Pause the waves and move the marker to sample another point.*
+
+**0.5.0 requires rebuilding KJK 0.26.1.** In the ZIP, choose `water` for ocean reflections or `all` to include Dantooine grass, dialogue lighting and camera cuts. Enable Enhanced, Modern Water and SSR Half or Full. See the [technical checks (RU)](../experimental/water/VALIDATION.md) and [capture tool (RU)](../testing/water/README.md). In-game testing and frame rate measurements are pending.
 
 ## Dantooine · 0.4.0
 
@@ -27,7 +39,7 @@ Soft haze begins at 32 m of view depth and picks up light from the distant scene
 
 The separate patch needs a custom KJK build. It aligns static fog blending on grass and terrain. In **Lite**, roughly a quarter of the tufts fade out by 45 m. **Full** assigns a further quarter to the 60 m range. All remaining tufts fade out by 30 m. Wind still ends at 15 m. Use `KJK_SPIRE_GRASS=off`, `lite` (default) or `full` before launch. The Haze mod works independently.
 
-**Alpha status.** Patch application and reversal were tested alone and alongside the 0.3.0 dialogue patch. The tools compare Haze on a stock client and grass profiles on a patched one. Tests used a simulated KJK process. Rust compilation, shader execution and performance measurements on hardware remain unverified.
+**Alpha status.** Patch application and reversal were tested alone and alongside the 0.3.0 dialogue patch. The tools compare Haze on a stock client and grass profiles on a patched one. Tests used a simulated KJK process. [Combined patch checks (RU)](../experimental/water/VALIDATION.md).
 
 ## Dialogue lighting · 0.3.0 experiment
 
@@ -39,7 +51,7 @@ The separate patch needs a custom KJK build. It aligns static fog blending on gr
 
 The combined patch samples indirect light at the heads of up to two nearby K1 dialogue participants and blends it across the neck. Rooms without suitable hybrid probes retain the body reading. The previous camera cut fix is included.
 
-The [Taris cantina comparison tool](../testing/taris/README.md) captures the same line and simulation tick twice, with the feature off and on. It writes a local split view. Patch application and reversal were verified against KJK 0.26.1. Rust compilation, shader validation on hardware and in-game tests are pending.
+The [Taris cantina comparison tool](../testing/taris/README.md) captures the same line and simulation tick twice, with the feature off and on. It writes a local split view. Patch application and reversal were verified against KJK 0.26.1. [Combined patch checks (RU)](../experimental/water/VALIDATION.md).
 
 ## Downloads
 

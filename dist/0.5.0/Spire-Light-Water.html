@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spire Light · Волны и отражения</title>
+<style>
+:root{color-scheme:dark;--base:#08111e;--ink:#f4f4ef;--muted:#b2c4d7;--line:#304258;--gold:#ffcf88;--sky:#9bd5ed;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 75% 0%,#1a2c44 0,transparent 58%),var(--base);color:var(--ink);font:15px/1.48 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{width:min(1098px,93%);margin:auto;padding:21px 0}
+header,.brand,.row,.top,.controls,.actions,.caps,.stats,.sub,.key,.reading{display:flex;align-items:center}
+header,.top,.controls,.row,.caps,.sub,.reading,.stats{justify-content:space-between}
+header{padding-bottom:15px;border-bottom:1px solid var(--line);gap:10px}
+.brand{font-size:19px;color:var(--ink);letter-spacing:-.03em;gap:11px}
+.brand svg{height:27px;width:29px;color:var(--gold)}
+.tag,.num,output,.index{font:13px var(--mono);letter-spacing:.015em;font-variant-numeric:tabular-nums}
+.tag,.index{color:var(--muted);font-size:12px}
+h1{font-size:clamp(26px,3.8vw,39px);line-height:1.13;font-weight:630;letter-spacing:-.04em;margin:0}
+p{margin:0;color:var(--muted)}
+.top{gap:20px;margin:17px 0 0}
+.intro{font-size:14px;margin-top:8px;max-width:920px}
+.hint{font-size:13px;margin:5px 0 0;color:var(--gold)}
+.actions{gap:6px}
+button,input{font:inherit;accent-color:var(--gold)}
+button{cursor:pointer;background:#162436;color:#d4dfeb;border:1px solid var(--line);border-radius:8px;min-width:0;font-size:13px;font-weight:550;padding:8px 14px;min-height:40px;white-space:nowrap}
+button:hover:enabled{color:white;border-color:#a59274}
+button[aria-pressed=true],#play{border-color:#e1ad62;color:var(--gold);background:#352c23}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.controls{margin:18px 0;gap:30px}
+.slider{flex:1}
+.slider label{font-size:14px;font-weight:570}
+.slider input{width:100%;margin:1px 0 0;display:block;cursor:pointer;height:25px}
+output{color:var(--gold);font-size:15px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.panel{min-width:0;border:1px solid var(--line);background:#101b28;border-radius:14px;overflow:hidden}
+.caps{padding:11px 16px;gap:8px}
+h2{font-size:17px;font-weight:620;margin:0;letter-spacing:-.02em}
+.scene{position:relative;background:#0c1622;overflow:hidden;cursor:crosshair}
+canvas{display:block;width:100%;height:auto;aspect-ratio:5/3;touch-action:pan-y}
+.mark{position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:16px;height:16px;border:1.5px solid white;box-shadow:0 0 0 1px #163447, inset 0 0 0 1px #163447;border-radius:50%;display:grid;place-items:center}
+.mark:after{content:"";height:4px;width:4px;background:white;border-radius:50%;box-shadow:0 0 0 1px #163447}
+.stats{border-top:1px solid #213344;padding:10px 16px;font-size:13px;color:var(--muted);gap:8px}
+.num{font-size:17px;font-weight:600}
+.panel .num,.panel h2{color:var(--sky)}
+.panel:last-child .num,.panel:last-child h2{color:var(--gold)}
+.sub{gap:14px;margin:14px 0 16px}
+.sub p{font-size:14px;color:#e1e9f2}
+.markControl{display:flex;gap:7px;align-items:center;flex-shrink:0;cursor:pointer;font-size:13px;color:var(--muted)}
+.markControl input{width:16px;height:16px;margin:0}
+details{border-block:1px solid var(--line);padding:13px 0}
+summary{font-weight:550;cursor:pointer;font-size:14px}
+details p{font-size:13px;margin:9px 0 3px}
+footer{padding-top:13px;font-size:12px;color:var(--muted)}
+[hidden],.clean .mark{display:none!important}
+@media(max-width:850px){
+ main{padding-top:15px}.controls{gap:16px;margin:15px 0}.caps{padding:10px 12px}.pair{gap:10px}
+ h2{font-size:16px}.panel .index{font-size:11px}.stats{padding:9px 12px}.num{font-size:15px}
+}
+@media(max-width:680px){
+ main{width:94%;max-width:526px;padding:12px 0}header{padding-bottom:10px}.brand{font-size:16px;gap:7px}.brand svg{height:22px;width:22px}
+ .top{margin:12px 0 0;gap:8px}.actions{gap:4px}h1{font-size:23px}
+ .intro,.sub p{font-size:13px}.hint{font-size:12px}.tag{font-size:10px}.controls{gap:12px;margin:11px 0}.slider{min-width:0}
+ .slider label{font-size:12px}output{font-size:13px}
+ button{padding:6px 9px;min-height:36px;font-size:12px}
+ .caps{padding:7px 12px}.panel{border-radius:10px}.panel .index{display:block;font-size:11px}
+ .pair{grid-template-columns:1fr;gap:9px}h2{font-size:15px}.stats{padding:6px 12px;font-size:12px}.num{font-size:14px}
+ .sub{align-items:flex-start;flex-direction:column;gap:6px;margin:11px 0}
+}
+@media(max-width:460px){
+ .tag{font-size:9px}.intro{font-size:12px}.caps h2{font-size:14px}.top{flex-wrap:wrap}
+ .num{font-size:13px}h1{font-size:21px}.controls{gap:12px}.slider .row{flex-wrap:wrap;gap:4px}
+ .markControl{font-size:11px;gap:4px}.markControl input{width:15px;height:15px}
+ button{padding:6px 7px;font-size:11px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 32 30" aria-hidden="true"><path d="M1 27 14 2h5L6 27zm9 0L21 6h5L15 27zm9 0 9-17 3 5-6 12z" fill="currentColor"/></svg><strong>Spire Light</strong></div>
+<span class="tag">ИЛЛЮСТРАЦИЯ &nbsp; / &nbsp; 0.5.0</span>
+</header>
+<div class="top">
+<h1>Волны и отражения</h1>
+<div class="actions"><button id="play">Пауза</button><button id="step" title="Остановить и перейти вперёд на 0,1 секунды">+0,1 с</button><button id="reset" title="Восстановить начальный кадр, ветер и долю ряби 25 %">Сбросить</button></div>
+</div>
+<p class="intro">Сравни изломы отражения опоры и солнечные блики. На обоих полях волны одинаковы. Меняется только расчёт наклона воды для отражения опоры.</p>
+<p class="hint">В Spire Light остаётся 25 % мелкой ряби. Подними долю до 100 %, чтобы сравнить с волной без фильтра.</p>
+<div class="controls">
+<div class="slider"><div class="row"><label for="wind">Ветер</label><output id="windValue" for="wind"></output></div><input type="range" min="0" max="359" step="1" value="172" id="wind"></div>
+<div class="slider"><div class="row"><label for="filter">Доля ряби</label><output id="filterValue" for="filter"></output></div><input type="range" min="0" max="100" step="1" value="25" id="filter"></div>
+<label class="markControl"><input type="checkbox" checked id="marks">Отметка</label>
+</div>
+<div class="pair" id="pair">
+<section class="panel">
+<div class="caps"><h2>Раздельный расчёт</h2><span class="index">KJK</span></div>
+<div class="scene">
+<canvas id="before" width="540" height="324" aria-label="Два масштаба волн для отражения"></canvas>
+<span class="mark" id="mA"></span>
+</div>
+<div class="stats"><span>Угол между нормалями</span><strong class="num" id="angleA"></strong></div>
+</section>
+<section class="panel">
+<div class="caps"><h2>Общая волна</h2><span class="index">Spire Light</span></div>
+<div class="scene">
+<canvas id="after" width="540" height="324" aria-label="Согласование наклона воды в отражении и блике"></canvas>
+<span class="mark" id="mB"></span>
+</div>
+<div class="stats"><span>Угол между нормалями</span><strong class="num" id="angleB"></strong></div>
+</section>
+</div>
+<div class="sub"><p id="note">Коснись воды под опорой, чтобы сравнить углы в одной точке. Чем ближе угол к нулю, тем точнее совпадают наклоны для блика и отражения.</p><span id="time" class="tag"></span></div>
+<details>
+<summary>Как устроена иллюстрация</summary>
+<p>Нормаль — направление, перпендикулярное воде в выбранной точке. На первом поле отражение опирается на две группы волн с ослаблением до 62 %. Блик учитывает ещё и мелкую рябь с порывами ветра.</p>
+<p>На втором поле обе нормали учитывают одни и те же порывы ветра и три группы волн. Ползунок меняет только долю третьей группы в отражении опоры. При 0 % остаются крупные и средние волны, при 100 % нормали совпадают. Более слабая рябь может уменьшить дрожание отражения.</p>
+<p>При 0° ветер направлен вправо, при 90° — к горизонту. «Сбросить» возвращает исходный кадр и 25 % ряби. Ползунки доступны только в этой схеме.</p>
+<p>Здесь волны заданы синусоидами. Луч отражения проверяется на пересечение с опорой. В игре отражения рассчитываются по изображению на экране (SSR). В открытой воде этой схемы нет скал, прибоя или пены.</p>
+</details>
+<footer>Самостоятельная техническая иллюстрация. Волны, небо и опора построены математически, без игровых ресурсов. Это не кадр из игры и не замер производительности.</footer>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const wind=byId('wind'),filter=byId('filter'),marks=byId('marks');
+const W=540,H=324,F=390,horizon=85,eye=1.14,postZ=6.9,postX=-.73,postWidth=.463,postHeight=2.42;
+const postBase=horizon+eye/postZ*F;
+const clamp=t=>Math.max(0,Math.min(1,t));
+const mix=(a,b,t)=>a+(b-a)*t;
+const sq=x=>x*x;
+function smooth(a,b,x){const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
+const panels=['before','after'].map(key=>{
+ const canvas=byId(key),ctx=canvas.getContext('2d',{alpha:false});
+ return {canvas,ctx,img:ctx.createImageData(W,H)};
+});
+
+// Camera looking down +Z from a fixed height above Y = 0. The upright
+// marker occupies a thin plane at postZ. Pixel centres use the same
+// pinhole projection for the marker itself and for both reflected rays.
+const sunX=.068,sunY=.117;
+const base=new Uint8ClampedArray(W*H*4);
+const postW=96,postH=300,post=new Uint8ClampedArray(postW*postH*3);
+for(let y=0;y<postH;y++)for(let x=0;x<postW;x++){
+ const d=3*(y*postW+x),u=(x+.5)/postW*2-1,v=(y+.5)/postH;
+ const stripe=v>.15&&v<.18||v>.81&&v<.84;
+ const rim=v<.085||v>.95||Math.abs(v-.5)<.042;
+ const lit=v>.864&&v<.914||v>.473&&v<.493;
+ const glint=Math.max(0,1-sq((u-.83)/.18));
+ const fac=.12+.45*(1+u)+.25*glint;
+ const seam=Math.abs(u+.5)<.035||Math.abs(u-.49)<.035;
+ const bright=lit?1:stripe?.72:seam?.10:rim?.27:.64;
+ const intensity=(.35+.65*fac)*bright;
+ post[d]=lit?255:24+intensity*190+glint*52;
+ post[d+1]=lit?186+40*fac:34+intensity*205+glint*28;
+ post[d+2]=lit?71+64*fac:47+intensity*211+glint*9;
+}
+function postIndex(x,y){
+ return 3*(Math.min(postH-1,Math.floor(postH*y/postHeight))*postW+Math.min(postW-1,Math.floor((x/postWidth+1)*postW*.5)));
+}
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+ const j=4*(y*W+x),u=(x+.5-W*.5)/F,v=(y+.5-horizon)/F;
+ const px=postZ*u-postX,py=eye-postZ*v;
+ if(Math.abs(px)<postWidth&&py>=0&&py<postHeight){
+  const k=postIndex(px,py);
+  base[j]=post[k];base[j+1]=post[k+1];base[j+2]=post[k+2];
+ }else if(y<horizon){
+  const d2=sq(u-sunX)+sq(v+sunY);
+  const a=1/(1+8*sq(u-sunX));
+  const shine=.1/(.045+25*d2),disk=1-smooth(.029,.032,Math.sqrt(d2));
+  const alt=Math.pow(1-y/horizon,.67);
+  base[j]=mix(174+83*a,61+65*a,alt)+104*shine+118*disk;
+  base[j+1]=mix(203+18*a,120+29*a,alt)+56*shine+126*disk;
+  base[j+2]=mix(219-46*a,156+5*a,alt)+6*shine+142*disk;
+ }else continue;
+ base[j+3]=255;
+}
+const sine=Float32Array.from({length:8192},(_,i)=>Math.sin(i*Math.PI/4096));
+const unit=4096/Math.PI;
+const sinPhase=p=>sine[(p|0)&8191];
+// Three groups of analytic waves, with short waves travelling fastest
+// in phase and long waves travelling fastest in metres per second.
+const waves=[
+ [3.77,-.32,.224,1.1],[2.65,.37,.136,3.8],[2.03,-.89,.072,2.7],
+ [1.32,.43,.168,4.2],[.86,-.57,.108,5.3],[.58,.78,.083,1.7],
+ [.36,-.21,.114,2.8],[.23,.72,.097,3.2],[.16,-.71,.095,6.1]
+].map(([length,turn,amplitude,phase])=>({
+ k:2*Math.PI/length,turn,amplitude,phase,ax:0,az:0,step:0,start:0
+}));
+function coefficients(angle,t){
+ for(const w of waves){
+  const ax=Math.cos(angle+w.turn),az=Math.sin(angle+w.turn);
+  w.ax=1.53*ax*w.amplitude;w.az=1.53*az*w.amplitude;
+  w.kx=w.k*ax*unit;w.kz=w.k*az*unit;
+  w.phaseAt=(w.phase-t*Math.sqrt(9.81*w.k)*.36)*unit;
+ }
+}
+// Dot product of normalised (-slopeX, 1, -slopeZ) vectors.
+function difference(a,b,c,d){
+ const cos=(1+a*c+b*d)/Math.sqrt((1+a*a+b*b)*(1+c*c+d*d));
+ return Math.acos(Math.min(1,Math.max(-1,cos)))*180/Math.PI;
+}
+// The main water has its own normals. Only this extra reflection ray
+// changes between the two panels. Environment and glints stay identical.
+function reflected(dst,j,u,v,z,sx,sz,r,g,b){
+ const scale=2*(v+u*sx+sz)/(1+sx*sx+sz*sz);
+ const dz=1-scale*sz;
+ const reach=(postZ-z)/dz;
+ const hitX=u*z+(u-scale*sx)*reach-postX;
+ const hitY=(scale-v)*reach;
+ if(Math.abs(hitX)<postWidth&&hitY>=0&&hitY<postHeight&&reach>=0){
+  const k=postIndex(hitX,hitY);
+  const spec=.70-.41*v;
+  r=mix(r,post[k]*.94,spec);g=mix(g,post[k+1]*.92,spec);b=mix(b,post[k+2]*.94,spec);
+ }
+ dst[j]=r;dst[j+1]=g;dst[j+2]=b;dst[j+3]=255;
+}
+
+// Flat open water. Shore and cliff contributions are zero in this diagram.
+function baseline(c1,c2){return .62*(.24*c1+.26*c2)}
+function shared(c1,c2,c3,windRaw,windPatch,fineFade,amount){
+ return c1*.24*(.65+.50*windRaw)+c2*.26*windPatch+c3*.19*windPatch*fineFade*amount;
+}
+// Slope of normalize(mix(up, normalize(-x,1,-z),0.96)) on a flat plane.
+function normFactor(x,z){return .96/(.96+.04*Math.sqrt(1+x*x+z*z))}
+const startTime=2.7;
+let clock=startTime, sampleX=232,sampleY=191;
+function draw(){
+ const dir=+wind.value*Math.PI/180,t=clock,amount=+filter.value/100;
+ const a=panels[0].img.data,b=panels[1].img.data;
+ coefficients(dir,t);
+ a.set(base);b.set(base);
+ let beforeAngle=0,afterAngle=0;
+ for(let y=horizon;y<H;y++){
+  const v=(y+.5-horizon)/F,z=eye/v,dx=z/F;
+  for(const w of waves){
+   w.step=dx*w.kx;
+   w.start=z*w.kz+(.5-W*.5)*w.step+w.phaseAt;
+  }
+  const near=1-smooth(18,60,z);
+  const mid=1-smooth(9,24,z);
+  const fine=1-smooth(4.5,12,z); // Suppress sub-pixel waves in the synthetic inputs.
+  const fineFade=1-smooth(18,140,z);
+  const [w0,w1,w2,w3,w4,w5,w6,w7,w8]=waves;
+  const gust0=unit*(z*.54-t*.67),gustStep=unit*dx*.87;
+  for(let x=0;x<W;x++){
+   const j=4*(y*W+x);
+   if(base[j+3]===255)continue;
+   const u=(x+.5-W*.5)/F;
+   const c0=sinPhase(w0.start+x*w0.step)*near,c1=sinPhase(w1.start+x*w1.step)*near,c2=sinPhase(w2.start+x*w2.step)*near;
+   const c3=sinPhase(w3.start+x*w3.step)*mid,c4=sinPhase(w4.start+x*w4.step)*mid,c5=sinPhase(w5.start+x*w5.step)*mid;
+   const c6=sinPhase(w6.start+x*w6.step)*fine,c7=sinPhase(w7.start+x*w7.step)*fine,c8=sinPhase(w8.start+x*w8.step)*fine;
+   const ax=w0.ax*c0+w1.ax*c1+w2.ax*c2,az=w0.az*c0+w1.az*c1+w2.az*c2;
+   const bx=w3.ax*c3+w4.ax*c4+w5.ax*c5,bz=w3.az*c3+w4.az*c4+w5.az*c5;
+   const cx=w6.ax*c6+w7.ax*c7+w8.ax*c8,cz=w6.az*c6+w7.az*c7+w8.az*c8;
+   const gust=.54+.29*sinPhase(gust0+(x-W*.5)*gustStep);
+   const patch=.38+smooth(.18,.82,gust);
+   const rawX=shared(ax,bx,cx,gust,patch,fineFade,1),rawZ=shared(az,bz,cz,gust,patch,fineFade,1);
+   const factor=normFactor(rawX,rawZ);
+   const sx=rawX*factor,sz=rawZ*factor;
+   const nd=v+sx*u+sz,k=2*nd/(1+sx*sx+sz*sz),inv=1/(1-k*sz);
+   const rx=(u-k*sx)*inv,ry=(k-v)*inv;
+   const solar=sq(rx-sunX)+sq(ry-sunY);
+   const rim=1/(1+31*sq(rx-sunX));
+   const gloss=1/(1+720*solar),shine=1/(1+30*solar);
+   const glaze=1/(1+12*Math.abs(ry));
+   const fresnel=clamp(1-nd/Math.sqrt(1+u*u+v*v));
+   const light=fresnel*fresnel+clamp(.17+.5*sz+.34*sx);
+   const transmission=clamp(1.7*v);
+   const spec=gloss*gloss*450+shine*65;
+   const r=7+light*(17+glaze*(74+99*rim))+spec;
+   const g=56+transmission*24+light*(37+glaze*(67+29*rim))+spec*.84;
+   const blue=79+transmission*12+light*(46+glaze*(65-13*rim))+spec*.51;
+   if(z<=postZ){
+    const oldX=baseline(ax,bx),oldZ=baseline(az,bz);
+    const refX=shared(ax,bx,cx,gust,patch,fineFade,amount),refZ=shared(az,bz,cz,gust,patch,fineFade,amount);
+    const refFactor=normFactor(refX,refZ);
+    const newX=refX*refFactor,newZ=refZ*refFactor;
+    if(x===sampleX&&y===sampleY){
+     beforeAngle=difference(sx,sz,oldX,oldZ);afterAngle=difference(sx,sz,newX,newZ);
+    }
+    reflected(a,j,u,v,z,oldX,oldZ,r,g,blue);
+    reflected(b,j,u,v,z,newX,newZ,r,g,blue);
+   }else{
+    a[j]=b[j]=r;a[j+1]=b[j+1]=g;a[j+2]=b[j+2]=blue;a[j+3]=b[j+3]=255;
+   }
+  }
+ }
+ for(const p of panels)p.ctx.putImageData(p.img,0,0);
+ byId('angleA').textContent=beforeAngle.toFixed(2).replace('.',',')+'°';
+ byId('angleB').textContent=afterAngle.toFixed(2).replace('.',',')+'°';
+ byId('time').textContent=t.toFixed(1).replace('.',',')+' с';
+}
+function refresh(){
+ byId('windValue').textContent=wind.value+'°';
+ byId('filterValue').textContent=filter.value+' %';
+ byId('pair').classList.toggle('clean',!marks.checked);
+ for(const id of ['mA','mB']){
+  byId(id).style.left=(100*(sampleX+.5)/W)+'%';
+  byId(id).style.top=(100*(sampleY+.5)/H)+'%';
+ }
+ draw();
+}
+let running=false,request=0,previous=null;
+function tick(now){
+ if(!running)return;
+ if(previous===null)previous=now;
+ if(now-previous>=32){
+  clock+=Math.min(.10,(now-previous)/1000);
+  previous=now;draw();
+ }
+ request=requestAnimationFrame(tick);
+}
+function play(run){
+ if(request)cancelAnimationFrame(request);
+ running=run;previous=null;request=run?requestAnimationFrame(tick):0;
+ byId('play').textContent=run?'Пауза':'Пуск';
+}
+for(const {canvas} of panels){
+ function point(ev){
+  const rect=canvas.getBoundingClientRect();
+  sampleX=Math.min(W-1,Math.max(0,Math.floor((ev.clientX-rect.left)*W/rect.width)));
+  sampleY=Math.min(H-1,Math.max(Math.ceil(postBase)+1,Math.floor((ev.clientY-rect.top)*H/rect.height)));
+  marks.checked=true;refresh();
+ }
+ canvas.onpointerdown=ev=>{if(ev.isPrimary){canvas.setPointerCapture(ev.pointerId);point(ev)}};
+ canvas.onpointermove=ev=>{if(canvas.hasPointerCapture(ev.pointerId))point(ev)};
+}
+wind.oninput=filter.oninput=marks.onchange=refresh;
+byId('play').onclick=()=>play(!running);
+byId('step').onclick=()=>{play(false);clock+=.1;draw()};
+byId('reset').onclick=()=>{
+ wind.value=172;filter.value=25;clock=startTime;previous=null;sampleX=232;sampleY=191;marks.checked=true;refresh();
+};
+refresh();
+play(!(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches));
+</script>
+</body>
+</html>

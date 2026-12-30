@@ -1,0 +1,564 @@
+diff --git a/crates/game_render/src/odyssey.wesl b/crates/game_render/src/odyssey.wesl
+index 993050df0317f68e09ba11d4bd376405db9b81cf..a55e859b490e58230aa77264dc3ee59bd074c15a 100644
+--- a/crates/game_render/src/odyssey.wesl
++++ b/crates/game_render/src/odyssey.wesl
+@@ -77,7 +77,7 @@ import kjk::odyssey_brdf::{ggx_spec, pbr_specular_scale};
+ import kjk::odyssey_contact_shadow::{screen_contact_shadow};
+ import kjk::odyssey_water::{water_shine};
+ @if(WATER_SURFACE) import kjk::odyssey_water::{
+-    sample_cellular_foam, sample_water_sdf, shore_coast_warp_m, water_caustics, water_modern,
++    sample_cellular_foam, sample_water_sdf, shore_coast_warp_m, spire_ocean_time, water_caustics, water_modern,
+     water_modern_core
+ };
+ import kjk::odyssey_lightmap::{sample_lightmap_bicubic};
+@@ -90,6 +90,7 @@ import kjk::odyssey_lightmap::{sample_lightmap_bicubic};
+ // The normal the surface is shaded with, for the reflections
+ // (`detail_normals.rs`). Zero where the surface has none.
+ var<private> detail_normal: vec3<f32>;
++var<private> spire_ocean: bool;
+ }
+ 
+ @if(WET_SURFACE) {
+@@ -1915,6 +1916,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+     let modern_water = (water && enhanced && (lights.enhanced & MODERN_WATER_BIT) != 0u) || opaque_water;
+     var water_alpha = 1.0;
+     var water_foam = 0.0;
++    var ocean_n = vec3<f32>(0.0);
+     if water || opaque_water {
+         if modern_water {
+             let lit_base = select(base.rgb, lighting * base.rgb, opaque_water && (params.flags & HAS_LIGHTMAP) != 0u);
+@@ -1922,6 +1924,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+             colour = w_res.rgb;
+             water_alpha = w_res.alpha;
+             water_foam = w_res.foam;
++            ocean_n = w_res.ocean_n;
+         } else {
+             let shine = water_shine(in, uv);
+             colour = shine.rgb;
+@@ -2338,8 +2341,8 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                 shore_edge_fade = smoothstep(0.01, 0.16, in.world_position.y - sdf.water_y);
+                 // Dry-sand early-out: above wet sand rim (`high_water_m - 0.35 = -2.35`), skip all wave/foam/caustics work.
+                 if sdf.shore_dist >= -2.45 {
+-                    let warp_m = shore_coast_warp_m(in.world_position.xz, globals.time);
+-                    let phase_0 = fract(warp_m * 0.135 + globals.time * 0.111);
++                    let warp_m = shore_coast_warp_m(in.world_position.xz, spire_ocean_time());
++                    let phase_0 = fract(warp_m * 0.135 + spire_ocean_time() * 0.111);
+                     let swash_up = smoothstep(0.04, 0.36, phase_0);
+                     let swash_back = 1.0 - smoothstep(0.38, 0.94, phase_0);
+                     let swash_prog = pow(max(swash_up * swash_back, 0.0), 0.80);
+@@ -2399,7 +2402,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                             let caus_vis = smoothstep(0.02, 0.18, swash_depth) * exp(-swash_depth * 0.95);
+                             var lit_wet_sand = wet_sand_lin;
+                             if caus_vis > 0.005 && cam_dist_s < 48.0 {
+-                                let caus_s = water_caustics(in.world_position.xz, globals.time);
++                                let caus_s = water_caustics(in.world_position.xz, spire_ocean_time());
+                                 lit_wet_sand = lit_wet_sand + vec3<f32>(0.72, 0.96, 1.00) * (caus_s * caus_vis * 0.18 * shore_amb);
+                             }
+                             let shallow_water_col = mix(
+@@ -2412,7 +2415,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                             shore_out_lin = mix(shore_out_lin, shore_w.rgb, sea_tex_blend * smoothstep(0.0, 0.15, water_cover));
+                         }
+                         if lip_band > 0.002 {
+-                            let cf_swash = sample_cellular_foam(in.world_position.xz, sdf.shore_dir, 0.80, globals.time, cam_dist_s);
++                            let cf_swash = sample_cellular_foam(in.world_position.xz, sdf.shore_dir, 0.80, spire_ocean_time(), cam_dist_s);
+                             swash_lip_foam = lip_band * smoothstep(0.18, 0.62, cf_swash.x * 0.68 + cf_swash.z * 0.45) * (0.55 + 0.45 * swash_up) * shore_active;
+                             shore_out_lin = mix(shore_out_lin, shore_w.foam_col, swash_lip_foam);
+                         }
+@@ -2504,6 +2507,13 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+     {
+         if opaque_water {
+             alpha = select(17.0, 1.0, water_foam > 0.48 || shore_foam > 0.48);
++@if(WATER_SURFACE && DETAIL_NORMAL) {
++            // Keep the stock ocean tag and both foam exclusions.
++            if alpha == 17.0 && ocean_n.y > 0.25 {
++                detail_normal = ocean_n;
++                spire_ocean = true;
++            }
++}
+         } else if pbr_on && !is_room_emissive {
+             var ssr_refl = 0.0;
+ @if(WET_SURFACE) {
+@@ -2659,6 +2669,13 @@ fn encode_detail_normal() -> vec2<f32> {
+     }
+     let p = n.xz / sum;
+     if n.y >= 0.0 {
++        if spire_ocean {
++            // Reserve |x| > 1 for ocean. Offset by the next half-float after
++            // 1, so a flat wave cannot round back to an ordinary normal.
++            // Scaling first keeps the small slopes useful in RG16Float.
++            let bias = select(-1.0009765625, 1.0009765625, p.x >= 0.0);
++            return vec2<f32>(p.x * 16.0 + bias, p.y);
++        }
+         return p;
+     }
+     let side = select(vec2<f32>(-1.0), vec2<f32>(1.0), p >= vec2<f32>(0.0));
+diff --git a/crates/game_render/src/odyssey_water.wesl b/crates/game_render/src/odyssey_water.wesl
+index 29333a04a912b2c119230ffc0cd28765c87189df..b555df40bfe51fc96ac3eea5f31c81225132ca7a 100644
+--- a/crates/game_render/src/odyssey_water.wesl
++++ b/crates/game_render/src/odyssey_water.wesl
+@@ -8,7 +8,7 @@ import kjk::tone::{decode, encode, decode_22, encode_22};
+ @if(DEPTH_PREPASS) import bevy_pbr::render::mesh_view_bindings::depth_prepass_texture;
+ @if(MODERN_WATER && VIEW_TRANSMISSION_TEXTURE) import bevy_pbr::render::mesh_view_bindings::{view_transmission_texture, view_transmission_sampler};
+ import kjk::odyssey_bindings::{
+-    ENVMAP, HAS_BUMPMAP, LUMA, SHORE_WATER, WATER_BUMP, base_sampler, base_texture,
++    ENVMAP, HAS_BUMPMAP, LUMA, SHORE_WATER, SSR_BIT, WATER_BUMP, base_sampler, base_texture,
+     bump_normal_texture, envmap_sampler, envmap_texture, lights, params, probe_list,
+     water_foam_texture, water_sdf_params, water_sdf_sampler, water_sdf_texture,
+     water_spectrum_sampler, water_spectrum_texture
+@@ -50,6 +50,7 @@ fn water_shine(in: VertexOutput, uv: vec2<f32>) -> vec4<f32> {
+ @if(WATER_SURFACE) {
+ struct WaterSample {
+     slope: vec2<f32>,
++    fine: vec2<f32>,
+     height: f32,
+     crest: f32,
+     wind: f32,
+@@ -126,12 +127,13 @@ fn sample_water_spectrum(
+         c3 = sample_water_cascade(coord, 4.1, CASCADE3_CS, vec2<f32>(-0.044, 0.019), t, lod3);
+     }
+ 
++    let fine = c3.xy * (0.19 * wind_patch * fine_fade);
+     let slope = c1.xy * (0.24 * mix(0.65, 1.15, wind_raw))
+         + c2.xy * (0.26 * wind_patch)
+-        + c3.xy * (0.19 * wind_patch * fine_fade);
++        + fine;
+     let height = clamp(c1.z * 0.50 + c2.z * 0.34 + c3.z * 0.16, 0.0, 1.0);
+     let crest = clamp(c1.w * 0.45 + c2.w * 0.40 + c3.w * 0.15, 0.0, 1.0);
+-    return WaterSample(slope, height, crest, wind_patch);
++    return WaterSample(slope, fine, height, crest, wind_patch);
+ }
+ 
+ // Bevy binds the transmission texture only for a camera with
+@@ -272,6 +274,20 @@ struct WaterShade {
+     alpha: f32,
+     foam: f32,
+     foam_col: vec3<f32>,
++    ocean_n: vec3<f32>,
++}
++
++// Keep the full wind, shoaling and cliff terms. Removing three quarters
++// of the finest cascade and bump detail limits subpixel glitter on SSR.
++// Both offsets entered raw_water_n with a minus sign.
++fn spire_filtered_normal(geom: vec3<f32>, raw_n: vec3<f32>, bump: vec3<f32>, fine: vec2<f32>) -> vec3<f32> {
++    let softened = raw_n + 0.75 * (bump + vec3<f32>(fine.x, 0.0, fine.y));
++    return safe_normalize(mix(geom, safe_normalize(softened, geom), 0.96), geom);
++}
++
++// Only the optional paired screenshot mode holds the water clock.
++fn spire_ocean_time() -> f32 {
++    return select(globals.time, 3.0, water_sdf_params.extra.w > 0.5);
+ }
+ 
+ // Phase 5 Modern Water shader: supports translucent refractive pools/rivers (`WATER`),
+@@ -292,6 +308,7 @@ fn water_modern_core(
+     has_pre_warp: bool,
+     pre_warp_m: f32,
+ ) -> WaterShade {
++    let water_time = select(globals.time, spire_ocean_time(), is_opaque_water);
+     let raw_has_n = dot(in.world_normal, in.world_normal) > 1e-8;
+     let geom_n = select(vec3<f32>(0.0, 1.0, 0.0), normalize(in.world_normal), raw_has_n);
+     let is_shore_mat = (params.flags & SHORE_WATER) != 0u;
+@@ -304,7 +321,7 @@ fn water_modern_core(
+     var bump_offset = vec3<f32>(0.0);
+     if !is_opaque_water || (params.flags & HAS_BUMPMAP) != 0u {
+         let uv2 = vec2<f32>(uv.x * 0.8 - uv.y * 0.6, uv.x * 0.6 + uv.y * 0.8) * 1.65
+-            + vec2<f32>(-globals.time * 0.006, globals.time * 0.005);
++            + vec2<f32>(-water_time * 0.006, water_time * 0.005);
+         var h1_u = 0.0;
+         var h1_v = 0.0;
+         var h2_u = 0.0;
+@@ -319,7 +336,7 @@ fn water_modern_core(
+             h2_v = textureSampleLevel(base_texture, base_sampler, uv2 + vec2<f32>(0.0, tex_step.y), 0.0).r - h2;
+         } else {
+             let tex_step = 1.0 / max(vec2<f32>(textureDimensions(bump_normal_texture, 0)), vec2<f32>(1.0));
+-            let uv_b = uv + vec2<f32>(globals.time * 0.005, -globals.time * 0.003);
++            let uv_b = uv + vec2<f32>(water_time * 0.005, -water_time * 0.003);
+             let h1 = textureSampleLevel(bump_normal_texture, base_sampler, uv_b, 0.0).r;
+             h1_u = textureSampleLevel(bump_normal_texture, base_sampler, uv_b + vec2<f32>(tex_step.x, 0.0), 0.0).r - h1;
+             h1_v = textureSampleLevel(bump_normal_texture, base_sampler, uv_b + vec2<f32>(0.0, tex_step.y), 0.0).r - h1;
+@@ -340,7 +357,7 @@ fn water_modern_core(
+     let view_vec = view.world_position - in.world_position.xyz;
+     let cam_dist = length(view_vec);
+     let v_dir = view_vec / max(cam_dist, 1e-4);
+-    let ws = sample_water_spectrum(in.world_position.xz, globals.time, cam_dist, is_opaque_water);
++    let ws = sample_water_spectrum(in.world_position.xz, water_time, cam_dist, is_opaque_water);
+ 
+     var shore_slope = vec2<f32>(0.0);
+     var cliff_slope = vec2<f32>(0.0);
+@@ -361,13 +378,13 @@ fn water_modern_core(
+             if near_shore || near_cliff {
+                 var warp_m = pre_warp_m;
+                 if !has_pre_warp {
+-                    warp_m = shore_coast_warp_m(in.world_position.xz, globals.time);
++                    warp_m = shore_coast_warp_m(in.world_position.xz, water_time);
+                 }
+ 
+                 // 1. Shoaling 3D shore waves rolling steadily from the bay onto the beach (`~9.0 s` period).
+                 if near_shore {
+                     let d_shoal = sdf.shore_dist + warp_m + 1.55 * sqrt(max(sdf.shore_dist + 0.5, 0.0));
+-                    let wave_u = fract(d_shoal * 0.135 + globals.time * 0.111);
++                    let wave_u = fract(d_shoal * 0.135 + water_time * 0.111);
+                     let front_tilt = smoothstep(0.0, 0.16, wave_u) * (1.0 - smoothstep(0.16, 0.34, wave_u));
+                     let back_tilt = smoothstep(0.28, 0.55, wave_u) * (1.0 - smoothstep(0.55, 0.96, wave_u));
+                     let shoal_amp = (1.0 - smoothstep(2.4, 17.5, sdf.shore_dist)) * smoothstep(-1.8, 0.4, sdf.shore_dist);
+@@ -381,7 +398,7 @@ fn water_modern_core(
+                             * (1.0 - smoothstep(1.5, 6.5, sdf.shore_dist))
+                             * smoothstep(-1.8, -0.1, sdf.shore_dist);
+                         if bore_env > 0.005 {
+-                            let cf = sample_cellular_foam(in.world_position.xz, sdf.shore_dir, 0.95, globals.time, cam_dist);
++                            let cf = sample_cellular_foam(in.world_position.xz, sdf.shore_dir, 0.95, water_time, cam_dist);
+                             let bore_core = smoothstep(0.35, 0.82, bore_env)
+                                 * smoothstep(0.12, 0.52, cf.z + bore_env * 0.52);
+                             let bore_lace = smoothstep(0.05, 0.50, bore_env)
+@@ -394,13 +411,13 @@ fn water_modern_core(
+                 // 2. Cliff, boulder, seawall, and crashed starship hull impact waves & waterline collar.
+                 if near_cliff {
+                     let cliff_near = 1.0 - smoothstep(0.15, 4.8, sdf.cliff_dist);
+-                    let lap_phase = sdf.cliff_dist * 2.1 - globals.time * 0.92 + warp_m * 0.65;
++                    let lap_phase = sdf.cliff_dist * 2.1 - water_time * 0.92 + warp_m * 0.65;
+                     cliff_slope = sdf.cliff_away * (cos(lap_phase) * 0.24 * cliff_near);
+ 
+-                    let cf_c = sample_cellular_foam(in.world_position.xz, sdf.cliff_away, 0.52, globals.time, cam_dist);
++                    let cf_c = sample_cellular_foam(in.world_position.xz, sdf.cliff_away, 0.52, water_time, cam_dist);
+                     let collar = (1.0 - smoothstep(0.08, 1.15, sdf.cliff_dist))
+                         * smoothstep(0.15, 0.54, cf_c.z + 0.36 * (1.0 - smoothstep(0.0, 0.55, sdf.cliff_dist)));
+-                    let c_u = fract(globals.time * 0.133 - sdf.cliff_dist * 0.24 + warp_m * 0.18);
++                    let c_u = fract(water_time * 0.133 - sdf.cliff_dist * 0.24 + warp_m * 0.18);
+                     let c_wave = smoothstep(0.0, 0.15, c_u) * (1.0 - smoothstep(0.18, 0.62, c_u));
+                     let c_ring = c_wave * (1.0 - smoothstep(0.25, 4.2, sdf.cliff_dist))
+                         * smoothstep(0.24, 0.66, cf_c.x * 0.62 + cf_c.y * 0.52) * 0.88;
+@@ -418,7 +435,7 @@ fn water_modern_core(
+ 
+     if !is_opaque_water && waterfall_t > 0.001 {
+         let wf_coord = vec2<f32>(in.world_position.x + in.world_position.z, in.world_position.y) * 1.65;
+-        let cf_wf = sample_cellular_foam(wf_coord, vec2<f32>(0.0, -1.0), 1.85, globals.time, cam_dist);
++        let cf_wf = sample_cellular_foam(wf_coord, vec2<f32>(0.0, -1.0), 1.85, water_time, cam_dist);
+         let streaks = clamp(cf_wf.x * 0.52 + cf_wf.y * 0.48 + cf_wf.z * 0.35, 0.0, 1.0);
+         let wf_foam = waterfall_t * clamp(0.16 + smoothstep(0.28, 0.80, streaks) * 0.58, 0.0, 0.78);
+         foam = max(foam, wf_foam);
+@@ -487,7 +504,7 @@ fn water_modern_core(
+                 * smoothstep(0.0, 0.04, water_depth)
+                 * (1.0 - waterfall_t);
+             if edge_band > 0.005 {
+-                let cf_pool = sample_cellular_foam(in.world_position.xz, vec2<f32>(0.6, 0.8), 0.35, globals.time, cam_dist);
++                let cf_pool = sample_cellular_foam(in.world_position.xz, vec2<f32>(0.6, 0.8), 0.35, water_time, cam_dist);
+                 foam = clamp(max(foam, edge_band * smoothstep(0.24, 0.68, cf_pool.x * 0.65 + cf_pool.y * 0.55) * 0.82), 0.0, 0.90);
+             }
+ 
+@@ -518,7 +535,7 @@ fn water_modern_core(
+             var under_lin = select(decode_22(max(raw_under, vec3<f32>(0.0))), raw_under, linear_output);
+             let caus_mask = smoothstep(0.02, 0.16, use_depth) * exp(-use_depth * 0.50) * (1.0 - waterfall_t);
+             if caus_mask > 0.005 && cam_dist < 48.0 {
+-                let caus = water_caustics(in.world_position.xz + ws.slope * 0.32, globals.time);
++                let caus = water_caustics(in.world_position.xz + ws.slope * 0.32, water_time);
+                 under_lin = under_lin + vec3<f32>(0.72, 0.94, 1.00) * (caus * caus_mask * 0.24 * max(water_amb, 0.45));
+             }
+             // A vertical waterfall is a thin curtain rather than a deep basin, so
+@@ -596,7 +613,7 @@ fn water_modern_core(
+         var obs_caus = 0.0;
+         let caus_fade = 1.0 - smoothstep(24.0, 48.0, cam_dist);
+         if caus_fade > 0.005 {
+-            obs_caus = water_caustics(in.world_position.xz, globals.time) * shallow_t * 0.14 * max(water_amb, 0.45) * caus_fade;
++            obs_caus = water_caustics(in.world_position.xz, water_time) * shallow_t * 0.14 * max(water_amb, 0.45) * caus_fade;
+         }
+         ocean_body = mix(ocean_body, shelf_turq, shallow_t * 0.45) + vec3<f32>(0.72, 0.96, 1.00) * obs_caus;
+     }
+@@ -624,19 +641,27 @@ fn water_modern_core(
+         out_lin = encode_22(clamp(out_lin, vec3<f32>(0.0), vec3<f32>(1.0)));
+     }
+     if is_opaque_water {
+-        return WaterShade(out_lin, 1.0, foam, foam_lit);
++        var ocean_n = vec3<f32>(0.0);
++@if(DETAIL_NORMAL) {
++        if linear_output && !is_shore_mat && normal.y > 0.85 && foam <= 0.48
++            && (lights.enhanced & SSR_BIT) != 0u && water_sdf_params.extra.z > 0.5
++        {
++            ocean_n = spire_filtered_normal(normal, raw_water_n, bump_offset, ws.fine);
++        }
++}
++        return WaterShade(out_lin, 1.0, foam, foam_lit, ocean_n);
+     }
+     if has_refraction {
+         let pool_alpha = clamp(max(shore_alpha, foam * 0.88), 0.0, 1.0);
+         let wf_alpha = clamp(mix(params.tint.a * 0.85, 0.88, foam), 0.28, 0.90);
+         let final_alpha = mix(pool_alpha, wf_alpha, waterfall_t);
+-        return WaterShade(out_lin, final_alpha, foam, foam_lit);
++        return WaterShade(out_lin, final_alpha, foam, foam_lit, vec3<f32>(0.0));
+     }
+     let base_alpha = clamp(max(params.tint.a * 0.75, mix(0.28, 0.90, deep)), 0.0, 0.96);
+     let pool_legacy_alpha = clamp(max(base_alpha * env_a, fresnel * 0.92) + foam * 0.6, 0.0, 0.98) * shore_alpha;
+     let wf_legacy_alpha = clamp(mix(params.tint.a * 0.82, 0.86, foam), 0.25, 0.88);
+     let final_alpha = mix(pool_legacy_alpha, wf_legacy_alpha, waterfall_t);
+-    return WaterShade(out_lin, final_alpha, foam, foam_lit);
++    return WaterShade(out_lin, final_alpha, foam, foam_lit, vec3<f32>(0.0));
+ }
+ 
+ fn water_modern(
+diff --git a/crates/game_render/src/spawn.rs b/crates/game_render/src/spawn.rs
+index 9f13874e27c27c30426325f3b9ce3684a1c8f755..87789e4c2d043eb0df09db1a7affef8fa22969c2 100644
+--- a/crates/game_render/src/spawn.rs
++++ b/crates/game_render/src/spawn.rs
+@@ -21,7 +21,7 @@ use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
+ use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
+ use bevy::prelude::*;
+ use bevy::render::extract_component::ExtractComponentPlugin;
+-use bevy::render::extract_resource::ExtractResourcePlugin;
++use bevy::render::extract_resource::{ExtractResource, ExtractResourcePlugin};
+ use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
+ use bevy::render::storage::ShaderBuffer;
+ use bevy::render::view::{
+@@ -100,6 +100,7 @@ impl Plugin for ScenePlugin {
+         app.add_plugins((
+             ExtractComponentPlugin::<EncodedView>::default(),
+             ExtractResourcePlugin::<RenderOrigin>::default(),
++            ExtractResourcePlugin::<ActiveWaterSdfParams>::default(),
+         ));
+         app.add_message::<CellAdded>()
+             .add_message::<CellRemoved>()
+@@ -4287,9 +4288,64 @@ pub(crate) fn add_spawn_systems(app: &mut App) {
+         );
+ }
+ 
++/// The two unused lanes on the active water SDF. No new GPU buffer.
++/// z = send filtered ocean normals to SSR. w = hold the ocean and SSR clocks
++/// for paired captures, independently of the normal switch.
++fn spire_water_flags(
++    game: Option<vfs::Game>,
++    name: &str,
++    mode: Option<&str>,
++    freeze: Option<&str>,
++) -> (f32, f32) {
++    // play::compose prefixes a body label. A staged module can stand alone.
++    let module = name.rsplit(" in ").next().unwrap_or(name);
++    if game != Some(vfs::Game::Kotor1)
++        || !(module.eq_ignore_ascii_case("manm26aa") || module.eq_ignore_ascii_case("unk_m41aa"))
++    {
++        return (0.0, 0.0);
++    }
++    let enabled = matches!(mode, None | Some("on"));
++    (
++        if enabled { 1.0 } else { 0.0 },
++        if freeze == Some("1") { 1.0 } else { 0.0 },
++    )
++}
++
++#[cfg(test)]
++mod spire_water_tests {
++    use super::spire_water_flags as flags;
++    use vfs::Game;
++
++    #[test]
++    fn only_two_k1_oceans() {
++        let k1 = Some(Game::Kotor1);
++        assert_eq!(flags(k1, "MANM26AA", None, None), (1.0, 0.0));
++        assert_eq!(
++            flags(k1, "play hero in unk_m41aa", Some("on"), None),
++            (1.0, 0.0)
++        );
++        for other in ["manm26ab", "unk_m41ab", "manm26aa in danm13", ""] {
++            assert_eq!(flags(k1, other, Some("on"), Some("1")), (0.0, 0.0));
++        }
++        for other in [None, Some(Game::Kotor2), Some(Game::JediAcademy)] {
++            assert_eq!(flags(other, "manm26aa", Some("on"), Some("1")), (0.0, 0.0));
++        }
++    }
++
++    #[test]
++    fn freeze_is_independent_and_opt_in() {
++        let k1 = Some(Game::Kotor1);
++        assert_eq!(flags(k1, "manm26aa", Some("off"), Some("1")), (0.0, 1.0));
++        assert_eq!(flags(k1, "manm26aa", Some("on"), Some("1")), (1.0, 1.0));
++        assert_eq!(flags(k1, "manm26aa", Some("off"), None), (0.0, 0.0));
++        assert_eq!(flags(k1, "manm26aa", Some("?"), Some("?")), (0.0, 0.0));
++    }
++}
++
+ /// Active shifted `WATER_SDF_PARAMS` mirror so `apply_render_origin_rebase`
+ /// can adjust `bounds.xy` and `info.x` in place without re-rasterizing the SDF.
+-#[derive(Resource, Default, Clone, Copy)]
++#[derive(Resource, ExtractResource, Default, Clone, Copy)]
++#[extract_app(bevy::render::RenderApp)]
+ pub(crate) struct ActiveWaterSdfParams(pub kjk_game::water_sdf::WaterSdfParams);
+ 
+ /// Bundled resources updated atomically by [`apply_render_origin_rebase`].
+@@ -4708,6 +4764,15 @@ pub(crate) fn activate_area(
+             Some((img, params)) => (img.clone(), *params),
+             None => kjk_game::water_sdf::build_area_water_sdf(loaded),
+         };
++        // Set these even for cached and fallback SDFs, and reset on area change.
++        let (send_normal, hold_clock) = spire_water_flags(
++            loaded.game,
++            &loaded.name,
++            std::env::var("KJK_SPIRE_WATER").ok().as_deref(),
++            std::env::var("KJK_SPIRE_WATER_FREEZE").ok().as_deref(),
++        );
++        sdf_params.extra.z = send_normal;
++        sdf_params.extra.w = hold_clock;
+         if sdf_params.info.y > 0.5 && cell_offset_bevy != Vec3::ZERO {
+             sdf_params.bounds.x += cell_offset_bevy.x;
+             sdf_params.bounds.y += cell_offset_bevy.z;
+diff --git a/crates/game_render/src/ssr.rs b/crates/game_render/src/ssr.rs
+index 18df0d65c62b13ffed361bca4a3a8b9d28aa567b..bcc6965d1a5e73fe55cfa1c272ce33ce4f23d362 100644
+--- a/crates/game_render/src/ssr.rs
++++ b/crates/game_render/src/ssr.rs
+@@ -101,6 +101,7 @@ impl Plugin for SsrPlugin {
+     fn build(&self, app: &mut App) {
+         crate::shaders::SSR.load(app);
+         app.add_plugins(ExtractComponentPlugin::<SsrEnabled>::default())
++            .add_systems(Update, spire_water_facts.before(console::ConsoleQueue))
+             .add_systems(
+                 Last,
+                 mark.in_set(DeclarePrepassNeeds)
+@@ -123,6 +124,37 @@ impl Plugin for SsrPlugin {
+     }
+ }
+ 
++/// CPU-side selection, not a count of successful reflection rays.
++fn spire_water_facts(
++    water: Option<Res<crate::spawn::ActiveWaterSdfParams>>,
++    visual: Option<Res<kjk_game::visual_settings::VisualSettings>>,
++    lighting: Option<Res<LightingMode>>,
++    cameras: Query<(), (SceneCamera, With<SsrEnabled>)>,
++    due: Option<Res<console::DumpDue>>,
++    facts: Option<ResMut<console::DumpFacts>>,
++) {
++    if !due.is_some_and(|due| due.0) {
++        return;
++    }
++    let (Some(water), Some(mut facts)) = (water, facts) else {
++        return;
++    };
++    let visual = kjk_game::visual_settings::active(visual.as_deref());
++    let modern = visual.modern_water && lighting.is_some_and(|m| m.enhanced());
++    let ssr = !cameras.is_empty();
++    facts.0.insert(
++        "spire_water".into(),
++        serde_json::json!({
++            "enabled": modern && ssr && water.0.extra.z > 0.5,
++            "frozen": modern && ssr && water.0.extra.w > 0.5,
++            "modern_water": modern,
++            "ssr_active": ssr,
++            "ssr": visual.ssr_quality.name(),
++            "sdf": water.0.info.y > 0.5,
++        }),
++    );
++}
++
+ #[allow(clippy::type_complexity)]
+ fn mark(
+     lighting: Option<Res<LightingMode>>,
+@@ -526,6 +558,7 @@ type SsrRainRes<'w> = (
+     Res<'w, RenderAssets<GpuShaderBuffer>>,
+     Option<Res<'w, crate::rain::RainIntensity>>,
+     Option<Res<'w, crate::rain::RainClock>>,
++    Option<Res<'w, crate::spawn::ActiveWaterSdfParams>>,
+ );
+ 
+ #[allow(clippy::too_many_arguments)]
+@@ -537,7 +570,7 @@ fn pass(
+     frame: Res<FrameCount>,
+     time: Res<Time>,
+     gpu_images: Res<RenderAssets<GpuImage>>,
+-    (shader_buffers, rain, rain_clock): SsrRainRes<'_>,
++    (shader_buffers, rain, rain_clock, ocean): SsrRainRes<'_>,
+     (queries, structures, rt_gi): SsrRtRes<'_>,
+     surroundings: Option<Res<kjk_game::surroundings::AreaSurroundings>>,
+     compiled: Res<kjk_game::pipelines::Compiled>,
+@@ -619,10 +652,13 @@ fn pass(
+         ),
+         None => UVec4::new(0, 0, tex_size.width, tex_size.height),
+     };
++    let spire = ocean.as_deref().map_or(Vec4::ZERO, |water| water.0.extra);
++    let read_ocean = visual.modern_water && spire.z > 0.5;
++    let hold_ocean = visual.modern_water && spire.w > 0.5;
+     let params = SsrParams {
+         bounds,
+         frame_debug: UVec4::new(
+-            frame.0,
++            if hold_ocean { 0 } else { frame.0 },
+             debug_mode(),
+             u32::from(rt_refl_on),
+             rt_debug_mode(),
+@@ -630,12 +666,21 @@ fn pass(
+         wave_time: Vec4::new(
+             // In an area with rain, the animation clock, so `anim` holds
+             // the rain's rings still.
+-            (rain_clock.and_then(|clock| clock.0)).unwrap_or_else(|| time.elapsed_secs()),
++            if hold_ocean {
++                3.0
++            } else {
++                (rain_clock.and_then(|clock| clock.0)).unwrap_or_else(|| time.elapsed_secs())
++            },
+             visual.ssr_strength,
+             if jittered { 1.0 } else { 0.0 },
+             rain.map_or(0.0, |rain| rain.0),
+         ),
+-        surroundings: Vec4::new(surroundings_strength, 0.0, 0.0, 0.0),
++        surroundings: Vec4::new(
++            surroundings_strength,
++            if read_ocean { 1.0 } else { 0.0 },
++            0.0,
++            0.0,
++        ),
+         surroundings_sphere,
+     };
+     let mut param_bytes = [0u8; PARAMS_BYTES];
+diff --git a/crates/game_render/src/ssr.wesl b/crates/game_render/src/ssr.wesl
+index 0c3b9c7ccb7b74e4694323b0ffc3063e89dadb90..f08e594021f3bdd4e09f6c07f80d996232ce1ca5 100644
+--- a/crates/game_render/src/ssr.wesl
++++ b/crates/game_render/src/ssr.wesl
+@@ -23,7 +23,7 @@ struct SsrParams {
+     // reflections under `RAIN_RINGS`.
+     wave_time: vec4<f32>,
+     // x: the share of the area's surroundings a missed reflection takes
+-    // (`surroundings.rs`). yzw: unused.
++    // (`surroundings.rs`). y: read Spire ocean normals. zw: unused.
+     surroundings: vec4<f32>,
+     // xyz: where the surroundings were shot, w: the radius of the sphere a
+     // missed reflection is read on (0 for infinitely far).
+@@ -113,6 +113,23 @@ fn detail_normal_written(e: vec2<f32>) -> bool {
+     return all(abs(e) <= vec2<f32>(1.0));
+ }
+ 
++// Only the opaque ocean writer uses the shifted octahedron. Ordinary
++// detail normals and the clear value (4,4) can never pass both tests.
++fn spire_ocean_normal(encoded: vec2<f32>) -> vec3<f32> {
++    if !(abs(encoded.x) > 1.0 && abs(encoded.y) <= 1.0) {
++        return vec3<f32>(0.0);
++    }
++    let bias = select(-1.0009765625, 1.0009765625, encoded.x >= 0.0);
++    let e = vec2<f32>((encoded.x - bias) * 0.0625, encoded.y);
++    if detail_normal_written(e) {
++        let n = decode_detail_normal(e);
++        if n.y > 0.25 {
++            return n;
++        }
++    }
++    return vec3<f32>(0.0);
++}
++
+ fn detail_normal(pixel: vec2<i32>, fallback: vec3<f32>) -> vec3<f32> {
+     let e = textureLoad(detail_normal_tex, pixel, 0i).rg;
+     if !detail_normal_written(e) {
+@@ -645,9 +662,18 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
+             }
+             return vec4<f32>(sanitize_hdr(src.rgb), 1.0);
+         }
+-        let dw = sample_ssr_water_slope(world_pos.xz, ssr.wave_time.x, cam_dist);
+-        let rip_n = vec3<f32>(surf_n.x - dw.x, surf_n.y, surf_n.z - dw.y);
+-        surf_n = select(surf_n, normalize(rip_n), dot(rip_n, rip_n) > 1e-8);
++        var ocean_n = vec3<f32>(0.0);
++        if ssr.surroundings.y > 0.5 {
++            ocean_n = spire_ocean_normal(textureLoad(detail_normal_tex, pixel_i, 0i).rg);
++        }
++        if ocean_n.y > 0.25 {
++            // The main pass already applied the slope, wind and shore.
++            surf_n = ocean_n;
++        } else {
++            let dw = sample_ssr_water_slope(world_pos.xz, ssr.wave_time.x, cam_dist);
++            let rip_n = vec3<f32>(surf_n.x - dw.x, surf_n.y, surf_n.z - dw.y);
++            surf_n = select(surf_n, normalize(rip_n), dot(rip_n, rip_n) > 1e-8);
++        }
+     }
+ @if(RAIN_RINGS) {
+     // A rain puddle (tagged by `odyssey.wesl`) has its rings in its normal

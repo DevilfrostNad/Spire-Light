@@ -1,0 +1,48 @@
+'use strict';
+// Run the comparison controls without a server or a copy of the game.
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const html=fs.readFileSync(__dirname+'/compare.html','utf8');
+assert(!/https?:\/\/|new WebSocket|fetch\(|innerHTML/.test(html));
+const ids={};
+for(const [,id] of html.matchAll(/ id="(\w+)"/g))ids[id]={setAttribute(k,v){this[k]=v}};
+const stage=ids.stage;
+stage.style={setProperty(k,v){assert.equal(k,'--cut');stage.cut=v}};
+stage.getBoundingClientRect=()=>({left:80,width:800});
+stage.setPointerCapture=id=>stage.pointer=id;
+stage.hasPointerCapture=id=>id===stage.pointer;
+const report={};
+for(const place of ['manaan','lehon'])for(const tier of ['half','full']){
+ report[place+'-'+tier]={camera:[4.1,2.1,3.8,180,-5,75],sdf:place==='manaan',identical:tier==='full'};
+}
+const script=html.split('<script>')[1].split('</script>')[0].replace('/*REPORT*/null',JSON.stringify(report));
+new Function('document',script)({getElementById:name=>ids[name]});
+assert.equal(stage.cut,'50%');
+assert.equal(ids.left.src,'manaan-half-off.png');
+assert.equal(ids.right.src,'manaan-half-on.png');
+assert.equal(ids.pose.textContent,'camera 4.1 2.1 3.8 180 -5 75');
+assert.match(ids.status.textContent,/Карта берега загружена/);
+ids.allLeft.onclick();assert.equal(stage.cut,'100%');
+ids.allRight.onclick();assert.equal(stage.cut,'0%');
+ids.reset.onclick();assert.equal(stage.cut,'50%');
+stage.onpointerdown({isPrimary:true,pointerId:3,clientX:280});
+assert.equal(stage.cut,'25%');
+stage.onpointermove({pointerId:5,clientX:500});assert.equal(stage.cut,'25%');
+stage.onpointermove({pointerId:3,clientX:900});assert.equal(stage.cut,'100%');
+ids.position.value=33;ids.position.oninput();assert.equal(stage.cut,'33%');
+ids.full.onclick();
+assert.equal(ids.right.src,'manaan-full-on.png');
+assert.match(ids.status.textContent,/побайтно/);
+ids.lehon.onclick();
+assert.equal(stage.cut,'33%');
+assert.match(ids.status.textContent,/не подтверждена/);
+assert.equal(ids.left.src,'lehon-full-off.png');
+assert.equal(ids.right.src,'lehon-full-on.png');
+assert.equal(ids.off.href,ids.left.src);
+assert.equal(ids.on.href,ids.right.src);
+assert.equal(ids.full['aria-pressed'],'true');
+assert.equal(ids.manaan['aria-pressed'],'false');
+ids.left.onerror();assert.equal(ids.notice.hidden,false);
+ids.half.onclick();assert.equal(ids.notice.hidden,true);
+assert.equal(ids.left.src,'lehon-half-off.png');
+assert.equal(ids.right.src,'lehon-half-on.png');
+console.log('PASS: all four pairs, reports, buttons, pointer, slider, missing image.');

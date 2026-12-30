@@ -1,5 +1,18 @@
 # Сборка Spire Light
 
+## Манаан и Лехон 0.5.0
+
+Для [пересборки KJK с патчем](../experimental/water/README.md) выбери один из режимов `water` и `all`. Для проверки самого архива нужны только Python 3.11+ и Node.js 18+. Запусти из корня Spire Light
+
+```sh
+python3 -B experimental/water/package.py --verify
+python3 -B -m unittest discover -s testing/water -v
+node experimental/water/test-water.cjs
+node testing/water/test-compare.cjs
+```
+
+Для пересборки ZIP, страницы и контрольных сумм в `dist/0.5.0` выполни `python3 -B experimental/water/package.py`. Версия zlib может влиять на байты ZIP. В архив входят оба патча, проверка и откат, иллюстрация и инструменты для сравнения кадров. [Проверка кода и шейдеров на исходниках KJK](../experimental/water/VALIDATION.md).
+
 ## Дантуин 0.4.0
 
 В корне репозитория запусти команды с Python 3.11+ и Node.js 18+. Первая команда пересобирает оба ZIP, интерактивную схему и контрольные суммы в `dist/0.4.0`. Для проверки опубликованных файлов без перезаписи начни со второй команды.
