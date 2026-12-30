@@ -3,13 +3,33 @@
 </p>
 
 <p align="center">
-  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>COMMUNITY CHARACTERS 0.8.0</strong>
+  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>WINDOWS SETUP 1.0.0</strong>
 </p>
 <p align="center">
   <a href="../README.md">Русский</a>　·　<a href="#downloads">Endar Spire</a>　·　<a href="#dialogue-lighting--030-experiment">Dialogue</a>　·　<a href="../LORE.md">Art direction (RU)</a>　·　<a href="../source/README.md">Build guide (RU)</a>
 </p>
 
-**Spire Light** improves the graphics of the first *Star Wars: Knights of the Old Republic* in KJK while preserving the original [art direction (RU)](../LORE.md). The **Mods** menu supports [Endar Spire](#downloads) and [Dantooine Haze](#dantooine--040).
+**Spire Light** improves the graphics of the first *Star Wars: Knights of the Old Republic* in KJK while preserving the original [art direction (RU)](../LORE.md).
+
+## Windows x64 setup
+
+**[↓ Spire-Light-Setup-1.0.0-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.0.0/Spire-Light-Setup-1.0.0-x64.exe)**　·　[Release and SHA-256](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.0.0)　·　[Illustrated guide (RU)](../installer/README.md)
+
+1. Install both **KOTOR I and KOTOR II**. KJK uses the first game for the campaign and the second for the menus. Jedi Academy is optional.
+2. Open the Russian-language installer. Check both Steam paths and select a preset. The middle button is Balanced. **Установить** installs the package, then **Играть** starts it.
+3. Complete KJK's first import with **Import and play** if prompted. Use the **Spire Light** desktop shortcut for future sessions.
+
+The EXE includes KJK 0.26.1 with all five engine changes, Endar Spire Full and Lite, Dantooine Haze and the character importer. No compiler or Python installation is required. Optional community packs come from their authors. Additional face lighting in dialogue needs compatible KJK Enhanced Lightmaps data.
+
+<p align="center">
+  <a href="../installer/README.md"><img src="assets/setup-v1.png" width="680" alt="Spire Light Windows setup with example library paths and three graphics presets"></a>
+</p>
+
+Run the downloaded installer again to change presets or remove the package. **Обновить установку** updates it and **Удалить** removes it. Game directories are left intact. Saves remain under `%LOCALAPPDATA%\SpireLight\User\saves`. The EXE is unsigned. Windows tests cover installation with synthetic directories. In-game visuals and performance still need testing.
+
+---
+
+The sections below cover individual components and manual setup. Skip these steps if you used the combined installer.
 
 ## Community character packs · 0.8.0
 

@@ -1,0 +1,100 @@
+name: Spire Light · Single-file Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/installer-release.yml']
+permissions:
+  contents: read
+
+concurrency:
+  group: spire-setup-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: '0'
+      ENGINE_SHA256: 'c1a313a446bc1e18f6a770ef34ba9157836697c2f6137f9a640c48d486b5604a'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Verify the packager and embed the pinned Spire Light engine
+        working-directory: installer
+        run: |
+          python -B -m unittest discover -s tools -v
+          if ($LASTEXITCODE) { exit 1 }
+          $zip = "$env:RUNNER_TEMP\engine.zip"
+          Invoke-WebRequest 'https://github.com/DevilfrostNad/Spire-Light/releases/download/spire-engine-1.0.0/Spire-Light-Engine-K1-1.0.0-windows-x64.zip' -OutFile $zip
+          python -B tools/prepare.py --engine $zip --sha256 $env:ENGINE_SHA256
+      - name: Verify the Windows install, active K1 profile, model import, update and removal
+        working-directory: installer
+        env:
+          SPIRE_PACKAGED_TEST: '1'
+          SPIRE_PREVIEW_DIR: ${{ runner.temp }}\preview
+        run: |
+          go run -buildvcs=false ./resources
+          if ($LASTEXITCODE) { exit 1 }
+          go vet ./...
+          if ($LASTEXITCODE) { exit 1 }
+          go test -count=1 -v ./...
+      - name: Exercise the distribution EXE through the Windows interface
+        run: ./installer/tools/build.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: spire-light-setup
+          path: |
+            installer/out/Spire-Light-Setup-1.0.0-x64.exe
+            installer/out/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: spire-light-setup
+      - name: Publish this version once, without replacing existing downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          file=Spire-Light-Setup-1.0.0-x64.exe
+          test -f "$file"
+          sha256sum --check SHA256SUMS
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            echo "v1.0.0 already exists, leaving it untouched."
+            exit 0
+          fi
+          cat > "$RUNNER_TEMP/release.md" <<'NOTES'
+          **Скачайте только [Spire-Light-Setup-1.0.0-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.0.0/Spire-Light-Setup-1.0.0-x64.exe)** для Windows x64. Установщик на русском языке.
+
+          1. Установите KOTOR I и KOTOR II. Для классического режима этих двух игр достаточно.
+          2. Проверьте найденные папки и выберите графику. Начните со сбалансированной.
+          3. Нажмите **Установить → Играть**. При первом запуске дождитесь импорта в KJK. Если он предложит выбор, нажмите **Import and play**. Дальше запускайте игру ярлыком **Spire Light**.
+
+          Внутри уже есть KJK 0.26.1 с пятью правками рендеринга, материалы «Эндар Спайр», дымка Дантуина и сборщик персонажей. Оригинальные игры, сторонние модели и дополнительные карты света KJK в комплект не входят. Для моделей есть ссылки на страницы авторов.
+
+          EXE без цифровой подписи. Контрольная сумма находится в SHA256SUMS. Проверены установка, обновление и удаление в Windows на тестовых каталогах. Качество графики и производительность на реальных игровых данных ещё требуют проверки.
+
+          [Инструкция и удаление](https://github.com/DevilfrostNad/Spire-Light/blob/main/installer/README.md) · [Сообщить о проблеме](https://github.com/DevilfrostNad/Spire-Light/issues)
+          NOTES
+          gh release create v1.0.0 "$file" SHA256SUMS --target "$GITHUB_SHA" --latest \
+            --title "Spire Light 1.0.0 · Единый установщик для Windows x64" \
+            --notes-file "$RUNNER_TEMP/release.md"

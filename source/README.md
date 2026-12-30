@@ -1,5 +1,11 @@
 # Сборка Spire Light
 
+## Единый установщик 1.0.0
+
+[Сборка EXE и проверка интерфейса](../installer/README.md#сборка-для-разработчиков) · [Сборка KJK для Windows x64](../installer/engine/README.md) · [Сценарий выпуска](../.github/workflows/installer-release.yml)
+
+Для игры используй [готовый установщик](../installer/README.md). Отдельные выпуски ниже нужны для ручной сборки и сравнения версий.
+
 ## Модели сообщества 0.8.0
 
 [Установка и выбор источников](characters/README.md) · [Проверка с кодом KJK](characters/VALIDATION.md)
