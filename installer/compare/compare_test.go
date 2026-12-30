@@ -136,11 +136,37 @@ func fake(mode string) int {
 			return 13
 		}
 	}
-	state := `{"facts":{"sim":{"module":"END_M01AA","tick":375,"hash":"01234"},"play":{"soles_m":[3,2,1],"view":[0,0,0]}}}`
+	state := `{"frame":24,"facts":{"sim":{"module":"END_M01AA","tick":375,"hash":"01234aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+	"play":{"soles_m":[3,2,1],"view":[0,0,0]},
+	"scene":{"name":"play n_repsold in end_m01aa"},
+	"rtwp":{"mode":"kjk.kotor.classic_rtwp","me":{"rig":"OdysseyNative"}},
+	"characters":{"roster":[{"id":0,"who":"player 0","alive":true,"legs":"BOTH_STAND1","torso":"BOTH_STAND1","head_pitch":0,"head_yaw":0,"legs_yaw":90}]},
+	"pipelines":{"total":25,"failed":0,"waiting":0},"lighting":{"active":32}}}`
+	if after {
+		for _, invalid := range []struct{ mode, from, to string }{
+			{"turn", `"head_yaw":0`, `"head_yaw":1`},
+			{"noPitch", `"head_pitch":0`, `"head_pitch":null`},
+			{"cold", `"waiting":0`, `"waiting":2`},
+			{"missingShader", `"failed":0`, `"failed":null`},
+			{"light", `"active":32`, `"active":31`},
+			{"dead", `"alive":true`, `"alive":false`},
+			{"brokenHash", "01234", "xyzab"},
+			{"wrongPose", "BOTH_STAND1", "BOTH_RUN1"},
+			{"otherRig", "OdysseyNative", "JaHybrid"},
+			{"noXYZ", "3,2,1", "3,null,1"},
+		} {
+			if mode == invalid.mode {
+				state = strings.Replace(state, invalid.from, invalid.to, 1)
+			}
+		}
+	}
 	if mode == "desync" && after {
 		state = strings.Replace(state, "01234", "51849", 1)
 	}
 	for _, name := range []string{"start.json", "end.json"} {
+		if name == "end.json" && mode != "sameFrame" {
+			state = strings.Replace(state, `"frame":24`, `"frame":25`, 1)
+		}
 		if mode == "move" && name == "end.json" {
 			state = strings.Replace(state, "3,2,1", "3,2,2", 1)
 		}
@@ -274,7 +300,7 @@ func TestRun(t *testing.T) {
 				t.Fatal(entries, path, pct, err)
 			}
 			page, err := os.ReadFile(path)
-			if err != nil || bytes.Count(page, []byte("data:image/png;base64,")) != 2 || bytes.Contains(page, []byte("{{")) || bytes.Contains(page, []byte("http://")) || bytes.Contains(page, []byte("https://")) || bytes.Contains(page, []byte(c.Root)) || !bytes.Contains(page, []byte("slider.oninput")) {
+			if err != nil || bytes.Count(page, []byte("data:image/png;base64,")) != 2 || bytes.Contains(page, []byte("{{")) || bytes.Contains(page, []byte("http://")) || bytes.Contains(page, []byte("https://")) || bytes.Contains(page, []byte(c.Root)) || !bytes.Contains(page, []byte("slider.oninput")) || !bytes.Contains(page, []byte("1 из 253 440")) {
 				t.Fatal("broken comparison", err)
 			}
 			if bytes.Contains(page, []byte("untrusted_mesh")) || bytes.Contains(page, []byte("RGB-маска")) != (mode == "all") ||
@@ -296,7 +322,8 @@ func TestRun(t *testing.T) {
 }
 
 func TestRefusals(t *testing.T) {
-	for _, mode := range []string{"same", "none", "desync", "move", "truncated", "skip", "hang", "missing", "hash", "nohead", "orphan", "modified", "materialsMissing", "materialsEarly", "maskOrphan", "maskConflict",
+	for _, mode := range []string{"turn", "noPitch", "cold", "missingShader", "light", "dead", "brokenHash", "wrongPose", "otherRig", "noXYZ", "sameFrame",
+		"same", "none", "desync", "move", "truncated", "skip", "hang", "missing", "hash", "nohead", "orphan", "modified", "materialsMissing", "materialsEarly", "maskOrphan", "maskConflict",
 		"peopleMissing", "peopleBefore", "unexpectedDetail", "peopleLegacy"} {
 		t.Run(mode, func(t *testing.T) {
 			c := fixture(t, mode)
@@ -384,6 +411,14 @@ func TestLinks(t *testing.T) {
 	}
 	if files, _ := os.ReadDir(target); len(files) > 0 {
 		t.Fatal("wrote through link")
+	}
+}
+
+func TestPortraitDifferenceThreshold(t *testing.T) {
+	a := []byte{0, 0, 0, 255, 1, 1, 1, 255, 90, 90, 90, 255, 20, 20, 20, 255}
+	b := []byte{8, 8, 8, 255, 1, 1, 10, 255, 60, 30, 55, 255, 20, 20, 20, 0}
+	if changedPixels(a, b) != 2 || changedPixels(b, a) != 2 || changedPixels(a, a) != 0 {
+		t.Fatal("expected RGB differences strictly over 8, counted once each")
 	}
 }
 

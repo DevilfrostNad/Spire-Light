@@ -144,8 +144,8 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 		return "", err
 	}
 	progress(90, "Сверка кадров и положения персонажа")
-	if anchor.state != left.state || left.state != right.state {
-		return "", errors.New("Положение персонажа или состояние игры различается. Повторите сравнение.")
+	if anchor.state != left.state || left.state != right.state || left.lights != right.lights {
+		return "", errors.New("Поза, освещение или состояние игры различаются. Повторите сравнение.")
 	}
 	if !pack && !right.smoothed && right.detail == (detail{}) && right.materials == (materials{}) {
 		if cfg.People {
@@ -156,7 +156,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 		}
 		return "", errors.New("KJK не подтвердил сглаживание модели Траска. Добавьте лицо Траска или форму Республики.")
 	}
-	if left.pixels == right.pixels {
+	if bytes.Equal(left.pixels, right.pixels) {
 		return "", errors.New("Кадры в области портрета совпадают. Проверьте комплект персонажей, материалы и настройки моделей.")
 	}
 	if err := ctx.Err(); err != nil {
@@ -170,7 +170,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 		return "", err
 	}
 	path = filepath.Join(folder, "index.html")
-	data := cfg.page(left.png, right, pack)
+	data := cfg.page(left, right, pack)
 	if err = write(path, data); err == nil {
 		err = ctx.Err()
 	}
@@ -324,7 +324,8 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 		}
 	}
 	if script == probe {
-		result.state, err = readState(filepath.Join(folder, "start.json"))
+		frame, err := readState(filepath.Join(folder, "start.json"))
+		result.state = frame.state
 		return result, err
 	}
 	if err := result.load(folder); err != nil {

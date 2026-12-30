@@ -52,7 +52,7 @@ jobs:
           path: ${{ runner.temp }}/preview/*.png
           if-no-files-found: warn
       - name: Test the local mask editor, Taris combat and character movement
-        run: node --test installer/tools/test-mask.cjs testing/taris/test-weapons.cjs testing/taris/test-duel.cjs testing/taris/test-pivot.cjs testing/dantooine/test-gait.cjs
+        run: node --test installer/tools/test-mask.cjs installer/tools/test-portrait.cjs testing/taris/test-weapons.cjs testing/taris/test-duel.cjs testing/taris/test-pivot.cjs testing/dantooine/test-gait.cjs
       - name: Check both presets against the stock KJK CLI
         working-directory: installer
         env:

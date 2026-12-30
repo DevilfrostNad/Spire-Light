@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -86,7 +87,7 @@ func (m materials) report() string {
 }
 
 // Only static labels and newly encoded, base64 PNGs reach the page.
-func (cfg Config) page(before []byte, after shot, pack bool) []byte {
+func (cfg Config) page(before, after shot, pack bool) []byte {
 	var changes, info []string
 	if pack {
 		changes = append(changes, "Комплект персонажей")
@@ -123,7 +124,8 @@ func (cfg Config) page(before []byte, after shot, pack bool) []byte {
 		info = append(info, "На обоих кадрах объединение прозрачных слоёв выключено.")
 	}
 	return []byte(strings.NewReplacer(
-		"{{before}}", base64.StdEncoding.EncodeToString(before),
+		"{{before}}", base64.StdEncoding.EncodeToString(before.png),
+		"{{count}}", strconv.Itoa(changedPixels(before.pixels, after.pixels)),
 		"{{after}}", base64.StdEncoding.EncodeToString(after.png),
 		"{{materials}}", strings.Join(info, " "),
 		"{{changes}}", strings.Join(changes, " · ")).Replace(template))

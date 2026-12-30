@@ -2,7 +2,7 @@ package compare
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"image"
@@ -17,44 +17,118 @@ import (
 type state struct {
 	hash        string
 	soles, view [3]float64
+	pose        [3]float64
 }
 
-func readState(path string) (state, error) {
+type portraitFrame struct {
+	state
+	frame, lights int
+}
+
+// Calibration has a different camera. Check the same subject and pose in
+// all three passes, and compare light counts only for the two fixed shots.
+func readState(path string) (portraitFrame, error) {
 	var dump struct {
+		Frame int
 		Facts struct {
+			Scene struct{ Name string }
+			RTWP  struct {
+				Mode string
+				Me   struct{ Rig string }
+			}
+			Lighting   struct{ Active *int }
+			Characters struct {
+				Roster []struct {
+					ID               *int
+					Who, Legs, Torso string
+					Alive            bool
+					Pitch            *float64 `json:"head_pitch"`
+					Yaw              *float64 `json:"head_yaw"`
+					Facing           *float64 `json:"legs_yaw"`
+				}
+			}
 			Sim struct {
 				Module, Hash string
 				Tick         int
 			}
 			Play struct {
-				Soles []float64 `json:"soles_m"`
-				View  []float64
+				Soles []*float64 `json:"soles_m"`
+				View  []*float64
 			}
-			Pipelines struct{ Failed int }
+			Pipelines struct{ Total, Waiting, Failed *int }
 		}
 	}
 	data, err := read(path, 32<<20)
 	if err != nil {
-		return state{}, err
+		return portraitFrame{}, err
 	}
 	if err := json.Unmarshal(data, &dump); err != nil {
-		return state{}, errors.New("Повреждены данные кадра KJK.")
+		return portraitFrame{}, errors.New("Повреждены данные кадра KJK.")
 	}
 	d := dump.Facts
-	if !strings.EqualFold(d.Sim.Module, module) || d.Sim.Tick != 375 || strings.TrimSpace(d.Sim.Hash) == "" ||
-		len(d.Play.Soles) != 3 || len(d.Play.View) != 3 || d.Pipelines.Failed != 0 {
-		return state{}, errors.New("KJK не подтвердил отрисовку сцены «Эндар Спайр» в нужный момент.")
+	if dump.Frame <= 0 || !strings.EqualFold(d.Sim.Module, module) || d.Sim.Tick != 375 ||
+		len(d.Sim.Hash) != 64 || len(d.Play.Soles) != 3 || len(d.Play.View) != 3 ||
+		d.Scene.Name != "play n_repsold in end_m01aa" || d.RTWP.Mode != "kjk.kotor.classic_rtwp" || d.RTWP.Me.Rig != "OdysseyNative" {
+		return portraitFrame{}, errors.New("KJK не подтвердил сцену «Эндар Спайр» в нужный момент.")
 	}
-	return state{d.Sim.Hash, [3]float64(d.Play.Soles), [3]float64(d.Play.View)}, nil
+	if _, err := hex.DecodeString(d.Sim.Hash); err != nil {
+		return portraitFrame{}, errors.New("Повреждён хеш состояния KJK.")
+	}
+	p := d.Pipelines
+	if p.Total == nil || *p.Total <= 0 || p.Failed == nil || *p.Failed != 0 ||
+		p.Waiting == nil || *p.Waiting != 0 || d.Lighting.Active == nil || *d.Lighting.Active <= 0 {
+		return portraitFrame{}, errors.New("KJK не подтвердил готовность освещения и шейдеров. Повторите сравнение.")
+	}
+	result := portraitFrame{frame: dump.Frame, lights: *d.Lighting.Active}
+	result.hash = d.Sim.Hash
+	for i := range result.soles {
+		if d.Play.Soles[i] == nil || d.Play.View[i] == nil {
+			return portraitFrame{}, errors.New("Не удалось определить положение Траска.")
+		}
+		result.soles[i], result.view[i] = *d.Play.Soles[i], *d.Play.View[i]
+	}
+	found := false
+	for _, c := range d.Characters.Roster {
+		if (c.ID == nil || *c.ID != 0) && c.Who != "player 0" {
+			continue
+		}
+		if found || c.ID == nil || *c.ID != 0 || c.Who != "player 0" || !c.Alive ||
+			c.Legs != "BOTH_STAND1" || c.Torso != "BOTH_STAND1" ||
+			c.Pitch == nil || c.Yaw == nil || c.Facing == nil {
+			return portraitFrame{}, errors.New("KJK не подтвердил позу Траска.")
+		}
+		result.pose = [3]float64{*c.Pitch, *c.Yaw, *c.Facing}
+		found = true
+	}
+	if !found {
+		return portraitFrame{}, errors.New("Траск отсутствует в данных кадра.")
+	}
+	return result, nil
 }
 
 type shot struct {
 	state     state
+	lights    int
 	png       []byte
-	pixels    [sha256.Size]byte
+	pixels    []byte
 	smoothed  bool
 	detail    detail
 	materials materials
+}
+
+// Count a pixel once if any colour channel differs by more than 8/255.
+// A difference can also come from variation across identical captures.
+func changedPixels(a, b []byte) int {
+	changed := 0
+	for i := 0; i < len(a); i += 4 {
+		for c := i; c < i+3; c++ {
+			if d := int(a[c]) - int(b[c]); d > 8 || d < -8 {
+				changed++
+				break
+			}
+		}
+	}
+	return changed
 }
 
 func (s *shot) load(dir string) error {
@@ -66,10 +140,10 @@ func (s *shot) load(dir string) error {
 	if err != nil {
 		return err
 	}
-	if start != end {
-		return errors.New("Персонаж сдвинулся во время съёмки. Повторите сравнение.")
+	if end.frame <= start.frame || start.state != end.state || start.lights != end.lights {
+		return errors.New("Не удалось подтвердить неподвижную позу и освещение во время съёмки. Повторите сравнение.")
 	}
-	s.state = start
+	s.state, s.lights = start.state, start.lights
 	data, err := read(filepath.Join(dir, "portrait.png"), 16<<20)
 	if err != nil {
 		return err
@@ -87,12 +161,12 @@ func (s *shot) load(dir string) error {
 	// Re-encode so no metadata, game paths, or unknown chunks enter the HTML.
 	frame := image.NewRGBA(img.Bounds())
 	draw.Draw(frame, frame.Bounds(), img, image.Point{}, draw.Src)
-	h := sha256.New()
+	s.pixels = make([]byte, 0, 480*528*4)
 	varied := false
 	baseline := frame.RGBAAt(400, 96)
 	for y := 96; y < 624; y++ {
 		row := frame.Pix[frame.PixOffset(400, y):frame.PixOffset(880, y)]
-		h.Write(row)
+		s.pixels = append(s.pixels, row...)
 		for x := 400; !varied && x < 880; x++ {
 			varied = frame.RGBAAt(x, y) != baseline
 		}
@@ -100,7 +174,6 @@ func (s *shot) load(dir string) error {
 	if !varied {
 		return errors.New("Портрет не отрисован. Проверьте драйвер видеокарты.")
 	}
-	copy(s.pixels[:], h.Sum(nil))
 	var out bytes.Buffer
 	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
 	if err := encoder.Encode(&out, frame); err != nil {
