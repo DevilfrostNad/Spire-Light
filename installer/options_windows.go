@@ -356,15 +356,29 @@ func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progre
 	err := s.withCheckedProfile(ctx, func(profile, _ string) error {
 		i := s.effective()
 		var err error
+		exe := filepath.Join(s.root, playerPath)
 		result, err = benchmark.Run(ctx, benchmark.Config{
-			Scene: scene, Exe: filepath.Join(s.root, playerPath), Profile: profile,
+			Scene: scene, Exe: exe, Profile: profile,
 			K1: i.K1, K2: i.K2, Settings: s.settings,
 			Geometry: i.Geometry, Portraits: i.portraits, Detail: i.detail.flag(),
 			Grass: choose(i.Preset == "lite", "lite", "full"),
 		}, progress)
+		// Wait on the worker, including cancellation. Windows may retain
+		// an image lock after cmd.Wait, when no process remains to close.
+		waitForPlayerRelease(exe, running, time.Sleep)
 		return err
 	})
 	return result, err
+}
+
+// This is only a grace period. A later launch still has to pass ready().
+func waitForPlayerRelease(exe string, locked func(string) bool, sleep func(time.Duration)) {
+	for _, ms := range [...]int{25, 50, 100, 200, 400, 600, 800, 1000} {
+		if !locked(exe) {
+			return
+		}
+		sleep(time.Duration(ms) * time.Millisecond)
+	}
 }
 
 func (h *hub) measure() {

@@ -103,6 +103,10 @@ func TestLiveBenchmarkLoop(t *testing.T) {
 			}
 			return nil, nil // avoid modal dialogs in the unattended test
 		})
+		if !h.busy {
+			t.Errorf("run %d refused before launch: %s", n, get(h.status))
+			postMsg.Call(h.hwnd, 0x10, 0, 0)
+		}
 	}
 	run()
 	h.loop()
@@ -115,5 +119,22 @@ func TestLiveBenchmarkLoop(t *testing.T) {
 	}
 	if completed != runs {
 		t.Fatalf("completed %d of %d jobs", completed, runs)
+	}
+}
+
+func TestBenchmarkPlayerRelease(t *testing.T) {
+	for _, busy := range []int{0, 1, 3, 100} {
+		var checks int
+		var delayed time.Duration
+		waitForPlayerRelease("player", func(exe string) bool {
+			if exe != "player" {
+				t.Fatal(exe)
+			}
+			checks++
+			return checks <= busy
+		}, func(d time.Duration) { delayed += d })
+		if checks != min(busy+1, 8) || delayed > 3500*time.Millisecond || (delayed == 0) != (busy == 0) {
+			t.Errorf("busy %d: %d attempts, %s delayed", busy, checks, delayed)
+		}
 	}
 }

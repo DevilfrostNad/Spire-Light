@@ -405,7 +405,9 @@ type job func(context.Context, session, func(int, string)) (func(), error)
 
 func (h *hub) work(title string, canCancel bool, do job) {
 	if err := h.s.ready(); err != nil {
-		h.fail(err)
+		// A lock on the player can outlive a just-cancelled benchmark.
+		// Keep the window responsive and leave retrying to the user.
+		h.message(err.Error())
 		return
 	}
 	h.receiving(true)
