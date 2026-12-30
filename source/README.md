@@ -1,8 +1,8 @@
 # Сборка Spire Light
 
-## Лаунчер и единый установщик 1.4 Preview 2
+## Лаунчер и единый установщик 1.4 Preview 3
 
-[Материалы персонажей в движке](../experimental/portraits/README.md) · [Инструкция для игрока](../docs/preview-1.4-2.md) · [Локальный редактор](../installer/mask-editor.html)
+[Материалы персонажей в движке](../experimental/portraits/README.md) · [Запуск из Steam](../docs/preview-1.4-3.md) · [Материалы в игре](../docs/preview-1.4-2.md) · [Локальный редактор](../installer/mask-editor.html)
 
 [Сборка EXE и проверка интерфейса](../installer/README.md#сборка-для-разработчиков) · [Сборка KJK для Windows x64](../installer/engine/README.md) · [Сценарий выпуска](../.github/workflows/installer-release.yml)
 
