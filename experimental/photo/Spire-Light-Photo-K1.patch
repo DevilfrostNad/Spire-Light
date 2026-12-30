@@ -1,0 +1,201 @@
+diff --git a/crates/game/src/photo_mode.rs b/crates/game/src/photo_mode.rs
+index 02f0b4e..b27836c 100644
+--- a/crates/game/src/photo_mode.rs
++++ b/crates/game/src/photo_mode.rs
+@@ -378,6 +378,8 @@ enum Ask {
+ #[derive(Resource, Default)]
+ pub struct PhotoMode {
+     on: Option<Photo>,
++    /// Manual focus is local to this shot and starts disabled.
++    focus_step: Option<i32>,
+     /// The frame's actions as the keys and pads made them, kept before play
+     /// is given none while photo mode is on (`take_keys`).
+     keys: Actions,
+@@ -614,6 +616,7 @@ pub(crate) struct Controls<'w, 's> {
+     wheel: MessageReader<'w, 's, MouseWheel>,
+     motion: Option<Res<'w, AccumulatedMouseMotion>>,
+     feel: Option<Res<'w, crate::settings::MouseFeel>>,
++    temporal: Option<Res<'w, crate::temporal::Temporal>>,
+     cursors: Query<'w, 's, &'static CursorOptions, With<PrimaryWindow>>,
+     pads: crate::pad::Pads<'w, 's>,
+     time: Res<'w, Time<Real>>,
+@@ -903,6 +906,7 @@ pub(crate) fn photo_keys(
+                     photo.owed = owed.then_some(0.0);
+                 }
+                 photo.on = None;
++                photo.focus_step = None;
+                 photo.shot = Shot::None;
+                 photo.flying = Input::default();
+             }
+@@ -914,6 +918,8 @@ pub(crate) fn photo_keys(
+             "photo".into(),
+             serde_json::json!({
+                 "on": photo.on.is_some(),
++                "focus_m": photo.focus_step.map(focus_distance),
++                "native_size": native(controls.temporal.as_deref()),
+                 "shot": photo.shot(),
+                 "speed": photo.on.map(|on| format!("{:?}", on.speed)),
+                 "hide_own": photo.hides_own(),
+@@ -961,7 +967,35 @@ pub(crate) fn photo_keys(
+     if pressed(Control::HideOwn) {
+         on.hide_own = !on.hide_own;
+     }
+-    if pressed(Control::Screenshot) || controls.clicked() {
++    let tap = |key| {
++        !toggled
++            && controls.keys.as_deref().is_some_and(|k| k.just_pressed(key))
++            && !controls.map.as_deref().is_some_and(|map| {
++                [
++                    Action::Forward,
++                    Action::Backward,
++                    Action::Left,
++                    Action::Right,
++                    Action::Jump,
++                    Action::Crouch,
++                ]
++                .iter()
++                .any(|action| map.input(*action) == Some(crate::settings::Input::Key(key)))
++            })
++    };
++    let full_size = native(controls.temporal.as_deref());
++    if !full_size {
++        photo.focus_step = None;
++    } else if tap(KeyCode::KeyF) {
++        photo.focus_step = if photo.focus_step.is_some() { None } else { Some(0) };
++        touched = true;
++    }
++    if let Some(step) = &mut photo.focus_step {
++        let delta = i32::from(tap(KeyCode::BracketRight)) - i32::from(tap(KeyCode::BracketLeft));
++        *step = (*step + delta).clamp(-8, 16);
++        touched |= delta != 0;
++    }
++    if pressed(Control::Screenshot) || controls.clicked() || tap(KeyCode::Enter) {
+         photo.shot = Shot::Asked;
+     }
+     touched |= CONTROLS.iter().any(|(control, ..)| pressed(*control));
+@@ -977,8 +1011,18 @@ pub(crate) fn photo_keys(
+         None => Coop::Running,
+     });
+     let fade = ((on.idle - LINE_AFTER) / LINE_FADE).clamp(0.0, 1.0);
++    let mut words = line_words(on.speed, state, keys.device);
++    if keys.device == Device::Keys {
++        let hint = match photo.focus_step {
++            Some(step) => format!("   F: focus off   [ ]: {:.2} m", focus_distance(step)),
++            None if full_size => "   F: focus".to_string(),
++            None => "   Focus needs native resolution.".to_string(),
++        };
++        words[0].extend_from_slice(hint.as_bytes());
++        words[1] = b"Esc: leave    Enter or left click: take a screenshot".to_vec();
++    }
+     ui.photo = Some(ui::screens::photo::Lines {
+-        words: line_words(on.speed, state, keys.device),
++        words,
+         alpha: if photo.shot == Shot::None && !photo.quiet {
+             1.0 - fade
+         } else {
+@@ -1040,6 +1084,65 @@ fn bare_shot(
+ #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+ pub(crate) struct PhotoKeys;
+ 
++/// Double distance every four taps. Keep focus in front of the lens,
++/// including at the narrowest field of view.
++fn focus_distance(step: i32) -> f32 {
++    2.0 * 2.0_f32.powf(step.clamp(-8, 16) as f32 * 0.25)
++}
++
++fn native(temporal: Option<&crate::temporal::Temporal>) -> bool {
++    temporal.is_some_and(|t| !matches!(t.used, crate::temporal::Antialias::Upscale(..)))
++}
++
++/// Add a lens only while the free camera is active. The renderer removes
++/// the extracted pass on component removal. Overlays and prewarming
++/// cameras must keep their original projections and textures.
++pub(crate) fn spire_lens(
++    mut commands: Commands,
++    photo: Option<Res<PhotoMode>>,
++    temporal: Option<Res<crate::temporal::Temporal>>,
++    mut cameras: Query<
++        (
++            Entity,
++            &bevy::prelude::Camera,
++            &Projection,
++            Option<&mut bevy_post_process::dof::DepthOfField>,
++        ),
++        crate::lifecycle_view::SceneCamera,
++    >,
++) {
++    use bevy_post_process::dof::{DepthOfField, DepthOfFieldMode};
++    let distance = photo
++        .as_deref()
++        .filter(|p| p.is_on() && native(temporal.as_deref()))
++        .and_then(|p| p.focus_step)
++        .map(focus_distance);
++    for (entity, camera, projection, current) in &mut cameras {
++        let target = distance.filter(|_| {
++            camera.is_active && camera.order == 0 && matches!(projection, Projection::Perspective(_))
++        });
++        match (target, current) {
++            (Some(focal_distance), None) => {
++                commands.entity(entity).insert(DepthOfField {
++                    mode: DepthOfFieldMode::Gaussian,
++                    focal_distance,
++                    sensor_height: 0.024,
++                    aperture_f_stops: 1.8,
++                    max_circle_of_confusion_diameter: 12.0,
++                    max_depth: 120.0,
++                });
++            }
++            (Some(distance), Some(mut lens)) if lens.focal_distance != distance => {
++                lens.focal_distance = distance;
++            }
++            (None, Some(_)) => {
++                commands.entity(entity).remove::<DepthOfField>();
++            }
++            _ => {}
++        }
++    }
++}
++
+ pub struct PhotoModePlugin;
+ 
+ impl Plugin for PhotoModePlugin {
+diff --git a/crates/game/src/rolloff.rs b/crates/game/src/rolloff.rs
+index 33e4607..f66e7ad 100644
+--- a/crates/game/src/rolloff.rs
++++ b/crates/game/src/rolloff.rs
+@@ -245,7 +245,12 @@ impl Plugin for RollOffPlugin {
+                 ExtractComponentPlugin::<DecodeBeforeBloom>::default(),
+                 ExtractComponentPlugin::<ClassicDlssGuard>::default(),
+                 BloomPlugin,
++                bevy_post_process::dof::DepthOfFieldPlugin,
+             ))
++            .add_systems(
++                Last,
++                crate::photo_mode::spire_lens.after(crate::temporal::Applied),
++            )
+             .add_systems(
+                 Last,
+                 (
+diff --git a/crates/game/src/settings.rs b/crates/game/src/settings.rs
+index d1d3132..fe6814b 100644
+--- a/crates/game/src/settings.rs
++++ b/crates/game/src/settings.rs
+@@ -1124,10 +1124,17 @@ impl KeyMap {
+                     other.input == binding.input
+                         && other.mods != binding.mods
+                         && other.mods.covers(binding.mods)
+-                        && live(other).0
++                        && (live(other).0
++                            || (*action == Action::PhotoMode && held.covers(other.mods)))
+                 });
++                // A short photo tap can end inside one frame. Preserve
++                // only the edge, with the usual bindings and input gate.
+                 let (on, went) = if outdone {
+                     (false, false)
++                } else if *action == Action::PhotoMode {
++                    let (down, edge) = binding.input.state(keys, mouse);
++                    let allowed = held.covers(binding.mods);
++                    (down && allowed, edge && allowed)
+                 } else {
+                     live(binding)
+                 };
