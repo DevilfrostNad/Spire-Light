@@ -1,0 +1,165 @@
+"""Build and smoke-test the redistributable KJK Windows player for Spire Light."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+MODELS = ROOT / "experimental" / "models"
+SPIRE = "1.0.0"
+ENGINE = "0.26.1"
+COMMIT = "5a13aa7ed31306242c46bd0d2c51ba545148d944"
+PATCH_SHA = "8c93e1a88d87ac7e63b5dba6a4c8b67fba409bc9e0c7c9eebcf22a1df4fbc959"
+# Same feature set as KJK's non-DLSS player (xtask/src/dist.rs).
+FEATURES = ["--no-default-features", "--features", "wasm-mods,combat-action,combat-rtwp,fsr,relay"]
+FILES = ("kjk.exe", "LICENSE.txt", "NOTICE.txt", "THIRD-PARTY-LICENSES.html", "SPIRE-ENGINE.json")
+PACKS = {
+    "spire-light-full": "dist/0.2.0/Spire-Light-Full-0.2.0.zip",
+    "spire-light-dantooine-haze": "dist/0.4.0/Spire-Light-Dantooine-Haze-0.4.0.zip",
+}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def sha(path):
+    with path.open("rb") as src:
+        return hashlib.file_digest(src, "sha256").hexdigest()
+
+
+def checkout(source):
+    subprocess.run(["git", "clone", "--no-checkout", "--depth", "1", "--single-branch",
+                    "--branch", f"v{ENGINE}", "https://github.com/kjk-engine/kjk.git", source],
+                   check=True)
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=source, text=True).strip()
+    require(revision == COMMIT, "Unexpected KJK revision")
+    subprocess.run(["git", "checkout", "--detach", COMMIT], cwd=source, check=True)
+    patch = MODELS / "Spire-Light-Engine-K1-0.7.0.patch"
+    require(hashlib.sha256(patch.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == PATCH_SHA,
+            "Unexpected Spire Light patch")
+    subprocess.run([sys.executable, "-B", MODELS / "prepare.py", source, "--mode", "all", "--apply"],
+                   check=True)
+
+
+def compile_player(source, stage):
+    # The pinned rust-toolchain.toml belongs to the verified checkout.
+    subprocess.run(["rustup", "toolchain", "install"], cwd=source, check=True)
+    version = subprocess.check_output(["rustc", "-vV"], cwd=source, text=True)
+    require("host: x86_64-pc-windows-msvc" in version and "release: 1.98.1" in version,
+            "Expected Rust 1.98.1 for x86_64-pc-windows-msvc")
+    licences = stage / "THIRD-PARTY-LICENSES.html"
+    subprocess.run(["cargo", "about", "generate", "--locked", "--fail", "-c", "about.toml",
+                    "-m", "crates/launcher/Cargo.toml", *FEATURES, "about.hbs", "-o", licences],
+                   cwd=source, check=True)
+    require("crates.io/crates/" in licences.read_text(encoding="utf-8"), "Empty dependency notices")
+    flags = [f"--remap-path-prefix={Path.home()}=~", f"--remap-path-prefix={source}=."]
+    if shutil.which("lld-link"):
+        flags.append("-Clinker=lld-link")
+    env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
+    target = source / "target"
+    subprocess.run(["cargo", "build", "--locked", "--profile", "dist", "-p", "launcher",
+                    "--bin", "kjk", "--target-dir", target, *FEATURES],
+                   cwd=source, env=env, check=True)
+    shutil.copyfile(target / "dist" / "kjk.exe", stage / "kjk.exe")
+    for name in ("LICENSE", "NOTICE"):
+        shutil.copyfile(source / name, stage / (name + ".txt"))
+
+
+def check_exe(path):
+    with path.open("rb") as src:
+        dos = src.read(64)
+        require(len(dos) == 64 and dos[:2] == b"MZ", "Missing Windows executable header")
+        src.seek(struct.unpack_from("<I", dos, 60)[0])
+        pe = src.read(26)
+    require(len(pe) == 26 and pe[:6] == b"PE\0\0\x64\x86" and pe[24:] == b"\x0b\x02",
+            "Expected a 64-bit Windows x86 executable")
+
+
+def pack(stage, archive):
+    exe = stage / "kjk.exe"
+    check_exe(exe)
+    manifest = dict(engine=ENGINE, spire=SPIRE, commit=COMMIT, sha256=sha(exe), patch_sha256=PATCH_SHA)
+    (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
+    with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
+        for name in FILES:
+            path = stage / name
+            require(not path.is_symlink() and path.is_file() and path.stat().st_size,
+                    "Invalid payload member " + name)
+            item = zipfile.ZipInfo(name, (2026, 12, 30, 0, 0, 0))
+            item.compress_type = zipfile.ZIP_DEFLATED
+            item.create_system = 3
+            item.external_attr = (0o100755 if name == "kjk.exe" else 0o100644) << 16
+            with path.open("rb") as src, out.open(item, "w") as dst:
+                shutil.copyfileobj(src, dst, length=1 << 20)
+    with zipfile.ZipFile(archive) as check:
+        require(tuple(check.namelist()) == FILES and check.testzip() is None, "Invalid engine ZIP")
+
+
+def smoke(stage, work):
+    """Run only the freshly compiled KJK, with a disposable profile and no game."""
+    home = work / "profile"
+    source = home / "mods" / "inputs"
+    source.mkdir(parents=True)
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("KJK_")}
+    env.update(KJK_HOME=str(home), KJK_STORE=str(work / "cache"),
+               KJK_SETTINGS=str(home / "settings.json"), KJK_SAVES=str(home / "saves"))
+
+    def run(*args):
+        return subprocess.check_output([stage / "kjk.exe", *args], cwd=stage, env=env,
+                                       timeout=120, encoding="utf-8")
+
+    version = run("--version")
+    print(version.strip())
+    require(COMMIT in version and f"v{ENGINE}" in version, "Incorrect version stamp")
+    for key, path in PACKS.items():
+        dest = source / Path(path).name
+        shutil.copyfile(ROOT / path, dest)
+        result = json.loads(run("mod", "add", dest, "--game", "k1", "--json"))
+        require(result.get("ok") and result.get("status") != "pending", f"KJK could not add {key}")
+    listing = json.loads(run("mod", "list", "--game", "k1", "--json"))
+    active = {r["name"] for r in listing["mods"] if r["enabled"] and not r.get("paused")}
+    require(listing.get("ok") and listing.get("game") == "k1" and PACKS.keys() <= active,
+            "Both graphics packs must be active in the temporary K1 profile")
+    print("KJK smoke test passed", sorted(active))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True, help="Destination ZIP")
+    out = parser.parse_args().out.absolute()
+    require(sys.platform == "win32", "Build on Windows x64 with MSVC")
+    require(out.suffix.lower() == ".zip", "Expected an output ZIP")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="sl-") as temp:
+        work = Path(temp).resolve()
+        source, stage = work / "src", work / "payload"
+        stage.mkdir()
+        checkout(source)
+        compile_player(source, stage)
+        smoke(stage, work)
+        archive = work / "player.zip"
+        pack(stage, archive)
+        checksum = sha(archive)
+        shutil.copyfile(archive, out)
+        require(sha(out) == checksum, "Engine archive differs after copy")
+        line = f"{checksum}  {out.name}\n"
+        out.with_suffix(".zip.sha256").write_bytes(line.encode())
+        print(line, end="")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.exit(f"Engine build stopped. {error}")
