@@ -7,6 +7,7 @@ on:
       - '.github/workflows/campaign-qa.yml'
       - 'testing/campaign/build_qa.py'
       - 'testing/campaign/Spire-Light-Trace-K1.patch'
+      - 'testing/campaign/Spire-Light-Next-K1.patch'
 permissions:
   contents: read
 

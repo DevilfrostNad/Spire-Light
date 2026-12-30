@@ -1,0 +1,62 @@
+diff --git a/crates/sim/src/script/mod.rs b/crates/sim/src/script/mod.rs
+--- a/crates/sim/src/script/mod.rs
++++ b/crates/sim/src/script/mod.rs
+@@ -885,9 +885,45 @@
+         .filter(|text| !text.trim_ascii().is_empty())
+ }
+ 
++// K1 campaign QA only. The far-candidate path in one known script
++// repeats the same object indefinitely. Reuse its existing next-candidate
++// path on that branch only. Hash the resulting program as usual so no
++// original library, replay or save can be mistaken for this experiment.
++fn spire_next_candidate(ncs: &mut Ncs) {
++    use fmt_odyssey::ncs::Op;
++    const BEFORE: &str = "7487ffd71a0ca06fe9936fdd9d1d28a6ab36461f6053abfd45dfdea707002867";
++    const AFTER: &str = "cdfe68b616cdc1aa1fdf8d4fe96ce4193fa40b2bc7803a6d751c12ed4e47b70f";
++    const TEST: u32 = 0x13f03;
++    const REPEAT: u32 = 0x13f39;
++    const NEXT: u32 = 0x13f3f;
++    if std::env::var("KJK_SPIRE_K1_NEXT").as_deref() != Ok("1")
++        || blake3::hash(&ncs.write()).to_hex().as_str() != BEFORE
++    {
++        return;
++    }
++    let Ok(i) = ncs.code.binary_search_by_key(&TEST, |ins| ins.offset) else {
++        return;
++    };
++    let original = Op::Jz((REPEAT - TEST) as i32);
++    if ncs.code[i].op != original
++        || ncs.code.binary_search_by_key(&NEXT, |ins| ins.offset).is_err()
++    {
++        return;
++    }
++    ncs.code[i].op = Op::Jz((NEXT - TEST) as i32);
++    if blake3::hash(&ncs.write()).to_hex().as_str() != AFTER {
++        ncs.code[i].op = original;
++        return;
++    }
++    eprintln!("spire-qa k1-next applied");
++}
++
+ impl Library {
+     /// `scripts` by lowercase resref.
+-    pub fn new(catalog: Catalog, scripts: BTreeMap<String, Ncs>, talents: Talents) -> Library {
++    pub fn new(catalog: Catalog, mut scripts: BTreeMap<String, Ncs>, talents: Talents) -> Library {
++        if let Some(script) = scripts.get_mut("k_ai_master") {
++            spire_next_candidate(script);
++        }
+         let mut hasher = blake3::Hasher::new();
+         hasher.update(b"KJKS-library");
+         for table in [&talents.spells, &talents.feats] {
+@@ -2267,7 +2303,10 @@
+     /// This library with the script `name` added, or put in place of the
+     /// one of that name, and in its digest: a script written in the level
+     /// editor run where nothing names it yet (`kjk try-script`).
+-    pub fn with_script(mut self, name: &str, ncs: Ncs) -> Library {
++    pub fn with_script(mut self, name: &str, mut ncs: Ncs) -> Library {
++        if name.eq_ignore_ascii_case("k_ai_master") {
++            spire_next_candidate(&mut ncs);
++        }
+         let bytes = ncs.write();
+         let mut out = crate::wire::Writer::default();
+         out.bytes(&self.digest);

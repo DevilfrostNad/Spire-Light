@@ -11,17 +11,21 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 TRACE = Path(__file__).with_name("Spire-Light-Trace-K1.patch")
 TRACE_SHA = "b1322e2519d81aaf82bb0c0692b5579b3856dd9781d702af038256822eebecd9"
+NEXT = Path(__file__).with_name("Spire-Light-Next-K1.patch")
+NEXT_SHA = "c3d538cf7a698f01891fee646fb61d4756e059f809bcf264bdeddf3c6e73e874"
 
 
-def rules(*, trace=False):
+def rules(*, trace=False, next_candidate=False):
     # Keep the extra feature and incompatible version marker private to this
     # module instance. Normal player packaging must never accept a QA build.
     spec = importlib.util.spec_from_file_location("campaign_build", ROOT / "installer/engine/build.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.SPIRE += "-campaign-qa"
-    if trace:
+    if trace or next_candidate:
         module.SPIRE += ".trace." + TRACE_SHA[:12]
+    if next_candidate:
+        module.SPIRE += ".next." + NEXT_SHA[:12]
     flags, features = module.FEATURES[:-1], module.FEATURES[-1]
     module.require(flags == ["--no-default-features", "--features"] and "checks" not in features.split(","),
                    "Review the player feature list before building the campaign tool")
@@ -30,7 +34,7 @@ def rules(*, trace=False):
 
 
 def main():
-    build = rules(trace=True)
+    build = rules(next_candidate=True)
     build.require(sys.platform == "win32", "Build the QA tool on Windows x64")
     out = ROOT / "artifacts" / "Spire-Light-Campaign-QA.zip"
     out.parent.mkdir(exist_ok=True)
@@ -41,6 +45,7 @@ def main():
         stage.mkdir()
         build.checkout(source)
         build.apply_checked(source, TRACE, TRACE_SHA, "campaign diagnostics")
+        build.apply_checked(source, NEXT, NEXT_SHA, "K1 next candidate experiment")
         build.compile_player(source, stage)
         build.smoke(stage, work)
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("KJK_")}

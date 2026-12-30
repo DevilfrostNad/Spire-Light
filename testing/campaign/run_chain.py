@@ -22,7 +22,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def verify_binary(exe, expected, *, trace=False):
+def verify_binary(exe, expected, *, trace=False, next_candidate=False):
     build = rules()
     require(exe.name.lower() == "kjk.exe" and not exe.is_symlink() and exe.is_file() and
             build.sha(exe) == expected.lower(), "Check the trusted QA player SHA-256.")
@@ -30,8 +30,13 @@ def verify_binary(exe, expected, *, trace=False):
     manifest = json.loads(exe.with_name("SPIRE-ENGINE.json").read_bytes())
     # Keep the original QA build usable for baseline runs. An explicit
     # diagnostic request must never silently run a player without tracing.
-    traced = rules(trace=True).SPIRE
-    spire = traced if trace or (isinstance(manifest, dict) and manifest.get("spire") == traced) else build.SPIRE
+    allowed = {rules(next_candidate=True).SPIRE}
+    if not next_candidate:
+        allowed.add(rules(trace=True).SPIRE)
+        if not trace:
+            allowed.add(build.SPIRE)
+    spire = manifest.get("spire") if isinstance(manifest, dict) else None
+    require(isinstance(spire, str) and spire in allowed, "Expected a matching campaign QA manifest.")
     require(manifest == dict(engine=build.ENGINE, spire=spire, commit=build.COMMIT,
                              sha256=expected.lower(), patch_sha256=build.PATCH_SHA,
                              portraits_sha256=build.PORTRAIT_SHA, detail_sha256=build.DETAIL_SHA,
@@ -167,6 +172,17 @@ def read_reports(runs):
     return reports[0], {k: sum(row[k] for row in rows) for k in rows[0]}
 
 
+def count_experiments(runs):
+    """Count library loads, never infer a branch execution from a load."""
+    count = 0
+    for log in runs.glob("*/*.log"):
+        require(log.resolve(strict=True).is_relative_to(runs) and log.is_file()
+                and log.stat().st_size <= 64 << 20, "Unsafe campaign log path.")
+        with log.open("rb") as stream:
+            count += sum(line.rstrip().endswith(b"spire-qa k1-next applied") for line in stream)
+    return count
+
+
 def main(args=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for arg in ("kjk", "routes", "game", "ja", "out"):
@@ -174,14 +190,19 @@ def main(args=None):
     cli.add_argument("--sha256", required=True, help="trusted SHA-256 of the QA executable")
     cli.add_argument("--hybrid", action="store_true", help="alternate combat modes, no loadable saves")
     cli.add_argument("--trace-events", action="store_true", help="log QA script and combat events locally")
+    cli.add_argument("--next-candidate", action="store_true", help="test one K1 AI branch in hybrid QA only")
     cli.add_argument("--plan-only", action="store_true", help="run the engine dry run only")
     a = cli.parse_args(args)
-    verify_binary(a.kjk, a.sha256, trace=a.trace_events)
+    if a.next_candidate and not (a.hybrid and a.trace_events):
+        cli.error("--next-candidate requires --hybrid and --trace-events")
+    verify_binary(a.kjk, a.sha256, trace=a.trace_events, next_candidate=a.next_candidate)
     data = routes(a.routes)
     names = {Path(key).stem for key in data if key.endswith(".route")}
     out, env = prepare(a.out, a.game, a.ja, data)
     if a.trace_events:
         env["KJK_SPIRE_ROUTE_TRACE"] = "1"
+    if a.next_candidate:
+        env["KJK_SPIRE_K1_NEXT"] = "1"
     cmd = [str(a.kjk.resolve()), "chain", "k1", "--no-cache", "--jobs", "2",
            "--hybrid" if a.hybrid else "--saves"]
     plan = subprocess.run([*cmd, "--dry-run"], cwd=out, env=env, stdin=subprocess.DEVNULL,
@@ -192,7 +213,7 @@ def main(args=None):
     print("Validated the plan for 29 K1 routes.", flush=True)
     if a.plan_only:
         return
-    verify_binary(a.kjk, a.sha256, trace=a.trace_events)
+    verify_binary(a.kjk, a.sha256, trace=a.trace_events, next_candidate=a.next_candidate)
     saves = out / "saves"
     require(not saves.is_symlink() and saves.resolve() == saves and not any(saves.iterdir()),
             "Test saves folder must still be empty.")
@@ -203,6 +224,11 @@ def main(args=None):
     chain, diagnostics = read_reports(out / "kjk-artifacts/runs")
     summary = validate(chain, names, saves, a.hybrid)
     summary.update(diagnostics)
+    if a.next_candidate:
+        runs = out / "kjk-artifacts/runs"
+        applications = count_experiments(runs)
+        require(applications > 0, "K1 next-candidate experiment did not match this installation.")
+        summary["next_candidate_loads"] = applications
     if any(diagnostics[k] for k in diagnostics if k != "goals"):
         print("Story goals met with script diagnostics. Check the local route reports.")
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

@@ -6,8 +6,8 @@ import struct
 import tempfile
 import unittest
 
-from build_qa import ROOT, TRACE, TRACE_SHA, rules
-from run_chain import verify_binary
+from build_qa import NEXT, NEXT_SHA, ROOT, TRACE, TRACE_SHA, rules
+from run_chain import count_experiments, verify_binary
 
 
 class CampaignBuild(unittest.TestCase):
@@ -16,6 +16,24 @@ class CampaignBuild(unittest.TestCase):
         qa = rules(trace=True)
         self.assertEqual(qa.SPIRE, rules().SPIRE + ".trace." + TRACE_SHA[:12])
         self.assertEqual(qa.FEATURES, rules().FEATURES)
+
+    def test_next_build(self):
+        blob = NEXT.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), NEXT_SHA)
+        self.assertEqual([s for s in blob.splitlines() if s.startswith(b"+++ ")],
+                         [b"+++ b/crates/sim/src/script/mod.rs"])
+        self.assertIn(b'var("KJK_SPIRE_K1_NEXT").as_deref() != Ok("1")', blob)
+        self.assertNotIn(b"INSTRUCTION_BUDGET", blob)
+        self.assertEqual(rules(next_candidate=True).SPIRE, rules(trace=True).SPIRE + ".next." + NEXT_SHA[:12])
+
+    def test_load_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / "one").mkdir()
+            (root / "one" / "kjk.log").write_bytes(b"spire-qa k1-next skipped\r\n")
+            self.assertEqual(count_experiments(root), 0)
+            (root / "one" / "kjk.log").write_bytes(b"spire-qa k1-next applied\r\n" * 2)
+            self.assertEqual(count_experiments(root), 2)
 
     def test_feature_and_version_isolation(self):
         spec = importlib.util.spec_from_file_location("prepare", ROOT / "installer/tools/prepare.py")
@@ -48,6 +66,14 @@ class CampaignBuild(unittest.TestCase):
             verify_binary(player, qa.sha(player), trace=True)
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(stage / "trace.zip", standard=False)
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                verify_binary(player, qa.sha(player), next_candidate=True)
+            rules(next_candidate=True).pack(stage, stage / "next.zip")
+            verify_binary(player, qa.sha(player))
+            verify_binary(player, qa.sha(player), trace=True)
+            verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
+            with self.assertRaisesRegex(ValueError, "Engine metadata"):
+                prepare.verify_player(stage / "next.zip", standard=False)
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 verify_binary(player, "0" * 64)
             (stage / "SPIRE-ENGINE.json").write_text("{}")
