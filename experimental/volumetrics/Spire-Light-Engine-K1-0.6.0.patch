@@ -1,0 +1,2483 @@
+diff --git a/crates/game/src/frame_gen/render.rs b/crates/game/src/frame_gen/render.rs
+index a69aa370dc0d3f9c0a46e7af159d06ba9eb6125b..50ed8913d8985a893c47b07f94b05d39ea548382 100644
+--- a/crates/game/src/frame_gen/render.rs
++++ b/crates/game/src/frame_gen/render.rs
+@@ -57,6 +57,7 @@ impl Plugin for FrameGenPlugin {
+             .add_systems(
+                 PostUpdate,
+                 update_gate
++                    .after(crate::play_view::Drawn)
+                     .after(crate::temporal::Applied)
+                     .after(crate::fade_view::FadeSet),
+             )
+diff --git a/crates/game/src/light_probes.rs b/crates/game/src/light_probes.rs
+index 1b651bbab014706d6df0948927af5a10e0b03f3a..cfe1775b9d87375dcecbf5091e47c6749878700d 100644
+--- a/crates/game/src/light_probes.rs
++++ b/crates/game/src/light_probes.rs
+@@ -63,6 +63,8 @@ use console::DumpFacts;
+ use fmt_odyssey::dxt;
+ use serde::{Deserialize, Serialize};
+ 
++mod spire_heads;
++
+ use crate::lights::{AreaLights, GpuLight, LIGHT_COMBAT, LIGHT_DYNAMIC_ALL};
+ use crate::scene::{
+     ActiveScenes, DormantCell, PrimaryScene, RenderOrigin, SceneModel, to_game_world,
+@@ -92,6 +94,8 @@ pub const AREA_PROBES: Handle<ShaderBuffer> = uuid_handle!("2f6c9e41-7a3d-4b58-9
+ /// How many models the shader's list has an entry for. A model numbered
+ /// this or higher keeps the area's flat ambient. Our chosen cap.
+ pub const PROBE_SLOTS: usize = 1024;
++/// The two members of the dialogue shot, independent of the body slot count.
++pub const TALK_SLOTS: usize = 2;
+ 
+ /// How far apart the probes stand on a room's floor (metres).
+ const SPACING: f32 = 1.0;
+@@ -1686,6 +1690,9 @@ pub struct ProbeList {
+     pub sun2_colour: Vec4,
+     pub entries: [GpuProbe; PROBE_SLOTS],
+     pub room_lights: [Vec4; PROBE_SLOTS],
++    /// Dialogue only. Bevy world xyz and owner + 1, then six indirect RGB axes.
++    pub talk_points: [Vec4; TALK_SLOTS],
++    pub talk_probes: [GpuProbe; TALK_SLOTS],
+ }
+ 
+ impl Default for ProbeList {
+@@ -1700,6 +1707,8 @@ impl Default for ProbeList {
+             sun2_colour: Vec4::ZERO,
+             entries: [GpuProbe::default(); PROBE_SLOTS],
+             room_lights: [Vec4::ZERO; PROBE_SLOTS],
++            talk_points: [Vec4::ZERO; TALK_SLOTS],
++            talk_probes: [GpuProbe::default(); TALK_SLOTS],
+         }
+     }
+ }
+@@ -1787,6 +1796,7 @@ impl SampleHeights {
+ /// What `light_objects` keeps between frames.
+ #[derive(Default)]
+ struct ProbeState {
++    heads: [Option<spire_heads::Reading>; 2],
+     entries: Vec<Entry>,
+     lamps: Vec<GpuLight>,
+     /// Whether the shader's list holds any light now.
+@@ -1859,9 +1869,14 @@ impl Plugin for LightProbesPlugin {
+         app.init_resource::<ProbesSwapped>();
+         app.add_systems(
+             PostUpdate,
+-            (own_armed_meshes, light_objects)
+-                .after(bevy::transform::TransformSystems::Propagate)
+-                .after(crate::shadows::Uploaded),
++            (
++                own_armed_meshes,
++                light_objects
++                    .after(bevy::camera::visibility::VisibilitySystems::VisibilityPropagate)
++                    .before(bevy::asset::AssetEventSystems),
++            )
++            .after(bevy::transform::TransformSystems::Propagate)
++            .after(crate::shadows::Uploaded),
+         );
+     }
+ }
+@@ -1959,6 +1974,7 @@ fn light_objects(
+     mut buffers: ResMut<Assets<ShaderBuffer>>,
+     mut facts: ResMut<DumpFacts>,
+     swapped: Res<ProbesSwapped>,
++    actors: spire_heads::HeadActors,
+ ) {
+     let Some(loaded) = primary.get() else { return };
+     let primary_cell = primary.cell();
+@@ -2144,6 +2160,24 @@ fn light_objects(
+         state.shown |= state.entries.iter().any(|entry| entry.valid);
+     }
+     let hybrid = loaded.probes.hybrid;
++    let spire_hybrid = on && loaded.baked && hybrid;
++    let spire_enabled = loaded.game == Some(vfs::Game::Kotor1) && spire_heads::enabled();
++    let heads = if spire_hybrid && spire_enabled {
++        spire_heads::readings(
++            actors.candidates(&primary, &placed),
++            &state,
++            &loaded.probes,
++            &culling,
++            render_origin.as_deref(),
++            1.0 - (-time.delta_secs() * 4.0 / EASE_SECONDS).exp(),
++        )
++    } else {
++        [None; 2]
++    };
++    if state.heads != heads {
++        state.heads = heads;
++        changed = true; // also clear the GPU slots on dialogue exit
++    }
+     let (fb_sun1, fb_sun2) = if loaded.probes.sun.is_some() {
+         (None, None)
+     } else {
+@@ -2223,6 +2257,11 @@ fn light_objects(
+                 }
+             }
+         }
++        for (slot, reading) in state.heads.iter().enumerate() {
++            if let Some(reading) = reading {
++                reading.write(&mut list, slot);
++            }
++        }
+         if let Some(mut buffer) = buffers.get_mut(&AREA_PROBES) {
+             crate::shader_data::set(&mut buffer, &*list);
+         }
+@@ -2251,6 +2290,9 @@ fn light_objects(
+             serde_json::json!({
+                 "mode": mode.name(),
+                 "on": on,
++                "spire_hybrid": spire_hybrid,
++                "spire_enabled": spire_enabled,
++                "spire_heads": state.heads.iter().flatten().count(),
+                 "probes": all,
+                 "with_light": lit,
+                 "rooms_with_probes": probes.rooms.iter().filter(|room| !room.probes.is_empty()).count(),
+diff --git a/crates/game/src/light_probes/spire_heads.rs b/crates/game/src/light_probes/spire_heads.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..694fbe798d62bd2710528bbd84f3c160086a7ce2
+--- /dev/null
++++ b/crates/game/src/light_probes/spire_heads.rs
+@@ -0,0 +1,337 @@
++//! A second, indirect-only reading for each K1 speaker in frame.
++//! The existing owner, shadow direction, direct scale and sun shares stay intact.
++
++use super::*;
++use crate::scene::{Culling, to_bevy_world};
++
++pub(super) fn enabled() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var("KJK_SPIRE_HEAD_PROBES").map_or(true, |v| v != "off"))
++}
++
++const NEAR: f32 = 6.0;
++const HEAD_STEP: f32 = 0.02;
++
++#[derive(bevy::ecs::system::SystemParam)]
++pub(super) struct HeadActors<'w, 's> {
++    view: Option<Res<'w, crate::play_view::View>>,
++    heads: Option<Res<'w, crate::cast::BodyHeads>>,
++    nodes: Query<'w, 's, (&'static GlobalTransform, &'static InheritedVisibility)>,
++    eyes: Query<'w, 's, (&'static GlobalTransform, &'static Camera), With<crate::scene::FlyCamera>>,
++}
++
++impl HeadActors<'_, '_> {
++    // At most two candidate head anchors in shifted Bevy world coordinates.
++    // These are projected, hierarchy-visible candidates, not pixel occlusion.
++    // Return the same world coordinates as the main surface shader.
++    pub(super) fn candidates(
++        &self,
++        primary: &PrimaryScene,
++        placed: &Query<(&SceneModel, &GlobalTransform), Without<DormantCell>>,
++    ) -> [Option<(usize, Vec3)>; 2] {
++        let none = [None; 2];
++        let (Some(view), Some(heads), Some(scene), Ok((eye, camera))) = (
++            self.view.as_deref(),
++            self.heads.as_deref(),
++            primary.get(),
++            self.eyes.single(),
++        ) else {
++            return none;
++        };
++        if !camera.is_active || scene.game != Some(vfs::Game::Kotor1) || !scene.probes.hybrid {
++            return none;
++        }
++        let Some(pair) = view.dialogue_pair() else {
++            return none;
++        };
++        let find = |id| {
++            let root = view.cast.drawn_body(id)?.root;
++            let (model, _) = placed.get(root).ok()?;
++            if Some(model.cell) != primary.cell() || model.index >= PROBE_SLOTS {
++                return None;
++            }
++            let &(node, rise) = heads.0.get(&id)?;
++            let (global, shown) = self.nodes.get(node).ok()?;
++            // Estimate the centre, about 12 cm below the crown, from the live joint.
++            let at = global.translation() + Vec3::Y * (rise - 0.12).clamp(-0.06, 0.12);
++            if !shown.get()
++                || !at.is_finite()
++                || at.distance_squared(eye.translation()) > NEAR * NEAR
++            {
++                return None;
++            }
++            if eye.affine().inverse().transform_point3(at).z >= 0.0 {
++                return None;
++            }
++            let ndc = camera.world_to_ndc(eye, at)?;
++            (ndc.x.abs() <= 1.05 && ndc.y.abs() <= 1.05).then_some((model.index, at))
++        };
++        let [a, b] = pair.map(find);
++        if a.is_some() && a.map(|p| p.0) == b.map(|p| p.0) {
++            [a, None]
++        } else {
++            [a, b]
++        }
++    }
++}
++
++// KJK's GPU baker emits a 0.60 m / 1.80 m pair for a walkable column.
++// Do not mistake a slope, a low ceiling, or a second floor for that pair.
++impl RoomProbes {
++    fn has_head_layers(&self, head: Vec3, feet: Vec3) -> bool {
++        if !self.hybrid || self.rescued {
++            return false;
++        }
++        let mut pair = false;
++        for (probe, _) in self.across(head) {
++            if (probe.at.z - head.z).abs() >= BLEND_STOREY {
++                continue;
++            }
++            let z = probe.at.z - feet.z;
++            if (z - 0.6).abs() < 0.45 {
++                continue;
++            }
++            // Any other contributor must be an upper sample paired with a
++            // lower one at the feet's level. A neighbouring storey can also
++            // put a lone lower sample near 1.8 m. Reject ambiguous blends.
++            if (z - 1.8).abs() >= 0.45
++                || !self.grid.get(&grid_key(probe.at)).is_some_and(|column| {
++                    column.iter().any(|&i| {
++                        let low = &self.probes[i as usize];
++                        low.lit
++                            && (low.at.z - feet.z - 0.6).abs() < 0.45
++                            && (low.at.z - head.z).abs() < BLEND_STOREY
++                            && (probe.at.z - low.at.z - 1.2).abs() < 0.05
++                            && probe.at.truncate().distance_squared(low.at.truncate()) < 0.0001
++                    })
++                })
++            {
++                return false;
++            }
++            pair = true;
++        }
++        pair
++    }
++}
++
++#[derive(Clone, Copy, PartialEq)]
++pub(super) struct Reading {
++    owner: usize,
++    room: usize,
++    feet: Vec3,
++    sampled: Vec3, // game space, Z up
++    anchor: Vec3,  // rebased Bevy world, Y up
++    target: [Vec3; 6],
++    light: [Vec3; 6],
++}
++
++impl Reading {
++    fn sample(
++        owner: usize,
++        at: Vec3,
++        room: &RoomProbes,
++        entry: &Entry,
++        height: f32,
++    ) -> Option<Self> {
++        if !at.is_finite() || !room.has_head_layers(at, entry.at) {
++            return None;
++        }
++        // The standard body sampler can fall back to a linked room. Require
++        // a real local reading for BOTH samples to avoid leaking through walls.
++        room.blend(entry.at + Vec3::Z * height)?;
++        let target = room.blend(at)?.light;
++        if !target.iter().all(|v| v.is_finite()) {
++            return None;
++        }
++        Some(Self {
++            owner,
++            room: entry.room as usize,
++            feet: entry.at,
++            sampled: at,
++            anchor: Vec3::ZERO,
++            target,
++            light: entry.now,
++        })
++    }
++
++    fn ease(&mut self, amount: f32) {
++        for (now, target) in self.light.iter_mut().zip(self.target) {
++            *now = if now.distance(target) < 1e-3 {
++                target
++            } else {
++                now.lerp(target, amount)
++            };
++        }
++    }
++
++    pub(super) fn write(self, list: &mut ProbeList, slot: usize) {
++        // Zero is inactive. A model index, including zero, is stored plus one.
++        list.talk_points[slot] = self.anchor.extend((self.owner + 1) as f32);
++        list.talk_probes[slot].light = self.light.map(|rgb| rgb.extend(0.0));
++    }
++}
++
++pub(super) fn readings(
++    actors: [Option<(usize, Vec3)>; 2],
++    state: &ProbeState,
++    probes: &AreaProbes,
++    culling: &Culling,
++    origin: Option<&RenderOrigin>,
++    ease: f32,
++) -> [Option<Reading>; 2] {
++    actors.map(|candidate| {
++        let (owner, position) = candidate?;
++        let entry = state.entries.get(owner)?;
++        if !entry.valid || !entry.seen || !entry.hybrid {
++            return None;
++        }
++        let room_id = entry.room as usize;
++        let room = probes.rooms.get(room_id)?;
++        if !culling.shows(room_id) || room.rescued || !room.hybrid {
++            return None;
++        }
++        let at = to_game_world(position, origin);
++        // Keep the correct history if speaker and listener trade places.
++        let previous = state.heads.iter().flatten().copied().find(|r| {
++            r.owner == owner && r.room == room_id && r.feet.distance(entry.at) < 1.0
++        });
++        let mut next = match previous {
++            Some(r) if r.feet == entry.at && r.sampled.distance(at) <= HEAD_STEP => r,
++            old => {
++                let height = state.sample_heights.get(owner).copied().unwrap_or(SAMPLE_HEIGHT);
++                let mut fresh = Reading::sample(owner, at, room, entry, height)?;
++                if let Some(r) = old {
++                    fresh.light = r.light;
++                }
++                fresh
++            }
++        };
++        // Rebase even when neither feet nor head moved in game space.
++        next.anchor = to_bevy_world(next.sampled, origin);
++        next.ease(ease);
++        Some(next)
++    })
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn probe(x: f32, z: f32) -> Probe {
++        Probe {
++            at: Vec3::new(x, 0.0, z),
++            light: [Vec3::splat(z); 6],
++            lit: true,
++            direct_scale: 2.0,
++            sun: 0.1,
++            sun2: 0.4,
++        }
++    }
++
++    fn pair() -> RoomProbes {
++        RoomProbes::new(vec![probe(0.0, 0.6), probe(0.0, 1.8)]).with_hybrid(true)
++    }
++
++    fn state() -> ProbeState {
++        let entry = Entry {
++            valid: true,
++            seen: true,
++            hybrid: true,
++            now: [Vec3::splat(0.7); 6],
++            ..Default::default()
++        };
++        ProbeState {
++            entries: vec![entry; 2],
++            sample_heights: vec![0.9; 2],
++            ..Default::default()
++        }
++    }
++
++    fn read(state: &ProbeState, owner: usize, height: f32) -> Option<Reading> {
++        let area = AreaProbes {
++            rooms: vec![pair()],
++            hybrid: true,
++            ..Default::default()
++        };
++        readings(
++            [Some((owner, Vec3::Y * height)), None],
++            state,
++            &area,
++            &Culling::default(),
++            None,
++            1.0,
++        )[0]
++    }
++
++    #[test]
++    fn rejects_single_layer_slope_wrong_floor_and_dark_columns() {
++        let high = probe(0.0, 1.8);
++        let mut dark = high;
++        dark.lit = false;
++        for probes in [
++            vec![high],
++            vec![high, probe(0.5, 0.6)],
++            vec![high, probe(0.0, 0.3)],
++            vec![dark, probe(0.0, 0.6)],
++            // A genuine pair does not make a stray sample on stairs safe.
++            vec![probe(0.0, 0.6), high, probe(1.0, 2.1)],
++            vec![probe(0.0, 0.6), high, probe(1.0, 1.2)],
++        ] {
++            let room = RoomProbes::new(probes).with_hybrid(true);
++            assert!(!room.has_head_layers(Vec3::Z * 1.65, Vec3::ZERO));
++        }
++        let head = Vec3::Z * 1.65;
++        assert!(pair().has_head_layers(head, Vec3::ZERO));
++        assert!(!pair().with_rescued(true).has_head_layers(head, Vec3::ZERO));
++        assert!(!pair().with_hybrid(false).has_head_layers(head, Vec3::ZERO));
++        assert!(!pair().has_head_layers(head, Vec3::Z * 1.5));
++    }
++
++    #[test]
++    fn moving_head_updates_while_feet_stay_and_jitter_is_ignored() {
++        let mut state = state();
++        let initial = read(&state, 0, 1.55).unwrap();
++        state.heads[1] = Some(initial);
++        let still = read(&state, 0, 1.56).unwrap();
++        let raised = read(&state, 0, 1.70).unwrap();
++        assert_eq!(initial.sampled, still.sampled);
++        assert!(raised.light[0].x > still.light[0].x);
++        assert!(raised.light[0].x < 1.81);
++        assert_eq!(state.entries[0].now[0], Vec3::splat(0.7));
++        assert!(read(&state, 1, 1.56).unwrap().sampled != initial.sampled);
++    }
++
++    #[test]
++    fn only_a_valid_local_body_can_receive_a_second_probe() {
++        let mut state = state();
++        assert!(read(&state, 0, 1.6).is_some());
++        assert!(read(&state, 2, 1.6).is_none());
++        state.entries[0].hybrid = false;
++        assert!(read(&state, 0, 1.6).is_none());
++        state.entries[0].hybrid = true;
++        state.entries[0].at.x = 5.0;
++        assert!(read(&state, 0, 1.6).is_none());
++        state.entries[0].at = Vec3::ZERO;
++        state.entries[0].seen = false;
++        assert!(read(&state, 0, 1.6).is_none());
++    }
++
++    #[test]
++    fn owner_zero_is_not_the_empty_slot_and_the_body_is_untouched() {
++        let mut list = Box::new(ProbeList::default());
++        let body = Vec4::new(0.5, 0.3, 0.2, 1.0);
++        list.entries[0].light[2] = body;
++        list.room_lights[0] = body;
++        let mut head = read(&state(), 0, 1.65).unwrap();
++        let old = head.light[0];
++        head.target = [Vec3::ZERO; 6];
++        head.ease(0.5);
++        assert_eq!(head.light[0], old * 0.5);
++        head.write(&mut list, 0);
++        assert_eq!(list.talk_points[0].w, 1.0);
++        assert_eq!(list.talk_points[1].w, 0.0);
++        assert_eq!(list.talk_probes[0].light[0].w, 0.0);
++        assert_eq!(list.entries[0].light[2], body);
++        assert_eq!(list.room_lights[0], body);
++    }
++}
+diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
+index 146800ee5eb3fb8b481f6506c3c739ee7b6796dd..4b061e24bb8d6d6ca70f5dd5035df47b838099a4 100644
+--- a/crates/game/src/play_view.rs
++++ b/crates/game/src/play_view.rs
+@@ -857,6 +857,8 @@ pub struct View {
+     /// the sides it chose for its conversation's pairs (`Sides::side`).
+     dialog_shot: std::sync::Mutex<Option<DialogShot>>,
+     sides: std::sync::Mutex<Sides>,
++    /// Only the previous frame actually filmed by K1's dialogue camera.
++    last_talk: Option<(ShotKind, TalkShot)>,
+     /// Per-character filtered vertical head drop for dialog framing
+     /// (`(held_drop, target_drop, last_ms)`), suppressing breathing jitter
+     /// while still lowering for crouched/combat stances.
+@@ -1243,6 +1245,7 @@ pub fn install(app: &mut World, setup: PlayViewSetup) {
+             stance_sent: std::collections::BTreeMap::new(),
+             dialog_shot: std::sync::Mutex::default(),
+             sides: std::sync::Mutex::default(),
++            last_talk: None,
+             head_drops: std::sync::Mutex::default(),
+         });
+         crate::minigame_view::install(app, setup.made.installer.clone());
+@@ -2784,11 +2787,12 @@ fn draw(
+         Option<Res<crate::bolt_hits::BoltHits>>,
+     ),
+     (mut rearms, mut retired, mut fire, mut made, mut wardrobe, mut fading): Handovers,
+-    (swap, mut request, primary, origin): (
++    (swap, mut request, primary, origin, temporal_cut): (
+         Res<SceneSwap>,
+         ResMut<CameraRequest>,
+         PrimaryScene,
+         Option<Res<crate::scene::RenderOrigin>>,
++        Option<ResMut<crate::temporal::TemporalCut>>,
+     ),
+     (time, (screen, clash), kotor): Pace,
+     mut view: ResMut<View>,
+@@ -2887,6 +2891,7 @@ fn draw(
+     near.0 = None;
+     taken.0 = false;
+     view.following = false;
++    let previous_talk = view.last_talk.take();
+     taken_shot.shot = None;
+     taken_shot.me = view.me;
+     let Some((primary_cell, scene)) = primary.cell().zip(primary.get()) else {
+@@ -3445,7 +3450,7 @@ fn draw(
+         + stim
+             .as_deref()
+             .map_or(0.0, crate::stim_fx::StimFx::fov_kick);
+-    let talk = (!view.fixed)
++    let framing = (!view.fixed)
+         .then(|| {
+             talk_camera(
+                 view,
+@@ -3464,6 +3469,7 @@ fn draw(
+             )
+         })
+         .flatten();
++    let talk = framing.map(|(_, pose)| pose);
+     // The own eyes while the player looks through them: its own body, not
+     // watching (down or bodiless), no conversation, `camera` command or
+     // photo mode holding the view.
+@@ -3653,6 +3659,15 @@ fn draw(
+     if let Some(active) = mod_cam_active.as_deref_mut() {
+         active.0 = mod_active;
+     }
++    if scene.game == Some(vfs::Game::Kotor1) && photo.is_none() && !minigame && !mod_active {
++        let fading = view.history.last().is_some_and(|s| s.fade.is_some_and(|f| f.out));
++        view.last_talk = visible_talk(previous_talk, framing, fading);
++        if dialogue_cut(previous_talk, view.last_talk)
++            && let Some(mut cut) = temporal_cut
++        {
++            cut.0 = true;
++        }
++    }
+     taken_shot.shot = shot;
+     taken_shot.held_view = first.map(|_| first_view);
+     taken_shot.grenade_shown = first.and(view.cast.grenade_shown);
+@@ -5284,6 +5299,23 @@ fn talk_shown(view: &View, seat: sim::Seat) -> Option<&sim::script::dialogue::Co
+     crate::dialogue_view::shown(view.history.last()?, seat, view.watching)
+ }
+ 
++impl View {
++    pub(crate) fn dialogue_pair(&self) -> Option<[SimId; 2]> {
++        // last_talk is cleared on each draw; it excludes photo mode,
++        // fixed cameras, minigames and non-K1 scenes.
++        let (kind, _) = self.last_talk?;
++        let (a, b) = match kind {
++            ShotKind::Dialog(_, pair) => pair,
++            ShotKind::Placed(_) | ShotKind::Animated => {
++                let talk = talk_shown(self, self.cast.seat)?;
++                let pair = cast::line_pair(self.history.last()?, talk);
++                (pair.speaker, pair.listener)
++            }
++        };
++        Some([a, b])
++    }
++}
++
+ /// Where the camera stands, what it looks at and how wide while `seat`'s
+ /// screen shows a conversation (`talk_shown`), in KOTOR's order (S6): its
+ /// camera model's clip for the line (`animated_shot`), else the area's
+@@ -5299,7 +5331,7 @@ fn talk_camera(
+     seat: sim::Seat,
+     (soles, ms): (Vec3, f64),
+     scene: &TalkScene,
+-) -> Option<TalkShot> {
++) -> Option<(ShotKind, TalkShot)> {
+     let latest = view.history.last()?;
+     let talk = talk_shown(view, seat)?;
+     let mut current = view
+@@ -5317,7 +5349,6 @@ fn talk_camera(
+         &|id| head_point(view, id, (soles, ms), scene.drawn),
+         &|from, to| blocked(view, from, to),
+     )
+-    .map(|(_, shot)| shot)
+ }
+ 
+ /// Where a line is filmed from (`talk_camera`), and how.
+@@ -5331,6 +5362,43 @@ pub enum ShotKind {
+     Dialog(u8, (SimId, SimId)),
+ }
+ 
++// Sides::frame can hold the old picture while a new line is already
++// selected. Keep its identity until the camera really changes.
++fn visible_talk(
++    before: Option<(ShotKind, TalkShot)>,
++    now: Option<(ShotKind, TalkShot)>,
++    fading: bool,
++) -> Option<(ShotKind, TalkShot)> {
++    if fading
++        && let (Some((_, old)), Some((ShotKind::Dialog(..), new))) = (before, now)
++        && old == new
++    {
++        return before;
++    }
++    now
++}
++
++// Require both a change of resolved camera and a visible change of pose.
++// Head tracking, held dialogue shots and a moving clip keep their identity.
++fn dialogue_cut(
++    before: Option<(ShotKind, TalkShot)>,
++    now: Option<(ShotKind, TalkShot)>,
++) -> bool {
++    let (Some((last, (a, r, f))), Some((next, (b, s, g)))) = (before, now) else {
++        return false;
++    };
++    if last == next {
++        return false;
++    }
++    let (forward, _, up) = sim::math::angle_vectors(r);
++    let (new_forward, _, new_up) = sim::math::angle_vectors(s);
++    let limit = 0.25_f32.to_radians().cos();
++    Vec3::from_array(a).distance(Vec3::from_array(b)) > 0.02
++        || sim::math::dot(forward, new_forward) < limit
++        || sim::math::dot(up, new_up) < limit
++        || (f - g).abs() > 0.25
++}
++
+ /// `talk`'s shot in `latest` at `ms` (`talk_camera`, which see), the
+ /// dialog shot under way kept in `current` and the sides chosen in `sides`;
+ /// the bodies' heads as `head` has them, the walls as `walls` does.
+@@ -6886,3 +6954,43 @@ fn camera_shot(
+     };
+     (shot, aim)
+ }
++
++#[cfg(test)]
++mod dialogue_cut_tests {
++    use super::*;
++
++    #[test]
++    fn small_reverse_and_shoulder_cuts_fire_once() {
++        let pair = (SimId(1), SimId(2));
++        let close = ShotKind::Dialog(ANGLE_CLOSE, pair);
++        let shoulder = ShotKind::Dialog(ANGLE_SHOULDER, pair);
++        let reversed = ShotKind::Dialog(ANGLE_CLOSE, (pair.1, pair.0));
++        let a = ([0.0; 3], [0.0; 3], DIALOG_FOV);
++        let b = ([1.642, 0.0, 0.0], [2.86, 0.0, 0.0], DIALOG_FOV);
++        let first = Some((close, a));
++        let next = Some((shoulder, b));
++        assert!(dialogue_cut(first, next));
++        assert!(!dialogue_cut(next, next));
++        assert!(dialogue_cut(first, Some((reversed, b))));
++        assert!(!dialogue_cut(first, Some((reversed, a))));
++        assert!(!dialogue_cut(first, Some((close, b))));
++        assert!(!dialogue_cut(None, first));
++        assert!(!dialogue_cut(next, None));
++        let held = visible_talk(first, Some((shoulder, a)), true);
++        assert!(!dialogue_cut(first, held));
++        assert!(dialogue_cut(held, next));
++    }
++
++    #[test]
++    fn animation_and_same_camera_keep_history() {
++        let a = ([0.0; 3], [0.0; 3], DIALOG_FOV);
++        let b = ([0.1, 0.0, 0.0], [0.0, 1.0, 0.0], DIALOG_FOV);
++        for kind in [ShotKind::Animated, ShotKind::Placed(1)] {
++            assert!(!dialogue_cut(Some((kind, a)), Some((kind, b))));
++        }
++        let first = Some((ShotKind::Placed(1), a));
++        assert!(dialogue_cut(first, Some((ShotKind::Placed(2), b))));
++        let wrap = ([0.0; 3], [0.0, 360.0, 0.0], DIALOG_FOV);
++        assert!(!dialogue_cut(first, Some((ShotKind::Placed(2), wrap))));
++    }
++}
+diff --git a/crates/game_grass/src/grass.wesl b/crates/game_grass/src/grass.wesl
+index 15737f7b7f231ad87c7aedf497c948c1275e146b..2d7b9019faa8b3d7e69cd34a1271fa822e0ee53d 100644
+--- a/crates/game_grass/src/grass.wesl
++++ b/crates/game_grass/src/grass.wesl
+@@ -19,7 +19,7 @@ import bevy_pbr::render::mesh_view_bindings::view;
+ import bevy_pbr::render::view_transformations::position_world_to_clip;
+ @if(MOTION_VECTOR_PREPASS) import bevy_pbr::prepass::bindings::previous_view_uniforms;
+ @if(!PREPASS_PIPELINE) import kjk::lighting::{flash, fog};
+-@if(!PREPASS_PIPELINE) import kjk::tone::decode_22;
++@if(!PREPASS_PIPELINE) import kjk::tone::{decode_22, encode_22};
+ 
+ struct GrassParams {
+     ambient: vec4<f32>,
+@@ -27,6 +27,7 @@ struct GrassParams {
+     emissive: vec4<f32>,
+     fog_color: vec4<f32>,
+     fog_range: vec4<f32>,
++    sky_fog: vec4<f32>,
+     shape: vec4<f32>,
+     wind: vec4<f32>,
+     // The lightning's light (`weather::Flash`): xyz where, w its radius
+@@ -41,6 +42,7 @@ const LIGHTMAPPED: u32 = 2u;
+ const BAKED: u32 = 4u;
+ const LINEAR_LIGHTMAP: u32 = 8u;
+ const VERTEX_LIT: u32 = 16u;
++const SPIRE_GRASS: u32 = 32u;
+ // A baked area's room lightmaps are stored at 1 / `BAKED_GAIN` of their
+ // level, as in `odyssey.wesl`.
+ const BAKED_GAIN: f32 = 2.0;
+@@ -120,23 +122,39 @@ fn base_of(world_from_local: mat4x4<f32>, vertex: Vertex) -> vec3<f32> {
+     ).xyz;
+ }
+ 
+-/// The cluster's alpha at `base`: whole to the near radius, nothing at the
+-/// far one.
+-fn fade_at(base: vec3<f32>) -> f32 {
++/// Spatial dither of the fade radius. Use the same immutable game-space
++/// anchor in the main and motion passes, independent of wind and camera.
++fn spire_far2(point: vec2<f32>) -> f32 {
++    let a = (bitcast<u32>(point.x) * 0x9e3779b1u) ^ (bitcast<u32>(point.y) * 0x85ebca77u);
++    let b = (a ^ (a >> 16u)) * 0x7feb352du;
++    let group_id = (b ^ (b >> 15u)) & 3u;
++    if group_id == 0u {
++        return grass.shape.y;
++    }
++    if group_id == 1u && grass.shape.y > 2025.0 {
++        return 2025.0;
++    }
++    return 900.0;
++}
++
++/// All four corners collapse together at the selected radius.
++fn fade_at(base: vec3<f32>, anchor: vec3<f32>) -> f32 {
+     let to_eye = base - view.world_position;
+     let distance2 = dot(to_eye, to_eye);
+-    let far2 = grass.shape.y;
++    if distance2 >= grass.shape.y {
++        return 0.0;
++    }
+     let near2 = grass.shape.z;
++    if distance2 <= near2 {
++        return 1.0;
++    }
++    var far2 = grass.shape.y;
++    if (u32(grass.shape.w) & SPIRE_GRASS) != 0u {
++        far2 = spire_far2(anchor.xy);
++    }
+     return clamp(1.0 - (distance2 - near2) / (far2 - near2), 0.0, 1.0);
+ }
+ 
+-/// Whether the cluster at `base` is past the far radius: then its four
+-/// corners go to one point and nothing is drawn.
+-fn beyond(base: vec3<f32>) -> bool {
+-    let to_eye = base - view.world_position;
+-    return dot(to_eye, to_eye) >= grass.shape.y;
+-}
+-
+ @if(PREPASS_PIPELINE) {
+ 
+ @vertex
+@@ -144,7 +162,8 @@ fn vertex(vertex: Vertex) -> Varyings {
+     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
+     let base = base_of(world_from_local, vertex);
+     var out: Varyings;
+-    if beyond(base) {
++    let fade = fade_at(base, vertex.base);
++    if fade <= 0.0 {
+         out.position = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+         return out;
+     }
+@@ -210,7 +229,8 @@ fn vertex(vertex: Vertex) -> Varyings {
+     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
+     let base = base_of(world_from_local, vertex);
+     var out: Varyings;
+-    if beyond(base) {
++    let fade = fade_at(base, vertex.base);
++    if fade <= 0.0 {
+         out.position = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+         return out;
+     }
+@@ -219,7 +239,7 @@ fn vertex(vertex: Vertex) -> Varyings {
+     out.uv = vertex.uv;
+     out.uv_b = vertex.uv_b;
+     out.world_position = world;
+-    out.fade = fade_at(base);
++    out.fade = fade;
+ @if(GRASS_VERTEX_LIT) {
+     out.color = vertex.color.rgb;
+ }
+@@ -238,6 +258,37 @@ fn hidden(vertex: Vertex) -> Varyings {
+     return out;
+ }
+ 
++/// Mirror the static surface fog of odyssey.wesl. Keep radiance over 1
++/// separate from the perceptual blend. The sky haze runs later on the view.
++fn spire_fog(rgb: vec3<f32>, world: vec3<f32>, linear_main: bool) -> vec3<f32> {
++    let d = length(world - view.world_position);
++    let r = grass.fog_range;
++    var amount = 1.0 - clamp((r.y - d) / max(r.y - r.x, 1e-4), 0.0, 1.0);
++    var keep = 1.0 - amount;
++    if linear_main && r.z > 0.001 {
++        let sky = grass.sky_fog;
++        var sky_t = 0.0;
++        if sky.y > sky.x && sky.y > 0.0 {
++            sky_t = smoothstep(sky.x, sky.y, d);
++        }
++        let pit = clamp((r.w - world.y) / 14.0, 0.0, 1.0);
++        let along = smoothstep(24.0, 160.0, d);
++        let layer = 1.0 - exp(-r.z * (pit * pit * 2.6 + along * 0.52));
++        let low = max(amount, clamp(layer, 0.0, 0.82));
++        amount = mix(low, min(amount, sky.z), sky_t);
++        keep = mix(1.0 - amount * 0.35, 1.0, sky_t);
++    }
++    if amount <= 0.0 {
++        return rgb;
++    }
++    if !linear_main {
++        return mix(rgb, grass.fog_color.rgb, amount);
++    }
++    let normal_rgb = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
++    let extra = max(rgb - vec3<f32>(1.0), vec3<f32>(0.0));
++    return decode_22(mix(encode_22(normal_rgb), grass.fog_color.rgb, amount)) + extra * keep;
++}
++
+ @fragment
+ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
+     // The view's mip bias, as on the scene's surfaces (`odyssey.wesl`); the
+@@ -293,11 +344,15 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
+         }
+     }
+     if (flags & FOGGED) != 0u {
+-        var fog_col = grass.fog_color.rgb;
+-        if linear_main {
+-            fog_col = decode_22(fog_col);
++        if (flags & SPIRE_GRASS) != 0u {
++            colour = spire_fog(colour, in.world_position, linear_main);
++        } else {
++            var fog_col = grass.fog_color.rgb;
++            if linear_main {
++                fog_col = decode_22(fog_col);
++            }
++            colour = fog(colour, in.world_position, grass.fog_range, fog_col);
+         }
+-        colour = fog(colour, in.world_position, grass.fog_range, fog_col);
+     }
+     return vec4<f32>(colour, texel.a * in.fade);
+ }
+diff --git a/crates/game_grass/src/lib.rs b/crates/game_grass/src/lib.rs
+index dd88e5bd23c185b9f37bcd5ab1a1f42a9a45df72..0eecbb5f367711bd7d253bfacb310d889fa52110 100644
+--- a/crates/game_grass/src/lib.rs
++++ b/crates/game_grass/src/lib.rs
+@@ -96,6 +96,67 @@ pub const SHADERS: &[kjk_game::shader_checks::SystemShader] =
+ const NEAR_M: f32 = 15.0;
+ /// Gone from this distance (`GRASS_DISTANCE_M`).
+ const FAR_M: f32 = 30.0;
++
++/// Only K1's Dantooine courtyard in Enhanced lighting can opt into this path.
++/// Choose once per scene, never from a camera, a frame or the chunk grid.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum SpireGrass {
++    Off,
++    Lite,
++    Full,
++}
++
++impl SpireGrass {
++    fn choose(game: Option<vfs::Game>, name: &str, enhanced: bool, mode: Option<&str>) -> Self {
++        // play::compose prefixes the body label, --stage has only the module.
++        let module = name.rsplit(" in ").next().unwrap_or(name);
++        if !enhanced || game != Some(vfs::Game::Kotor1) || !module.eq_ignore_ascii_case("danm14aa") {
++            return Self::Off;
++        }
++        match mode {
++            None | Some("lite") => Self::Lite,
++            Some("full") => Self::Full,
++            _ => Self::Off,
++        }
++    }
++
++    fn for_scene(scene: &LoadedScene, enhanced: bool) -> Self {
++        let mode = std::env::var("KJK_SPIRE_GRASS").ok();
++        Self::choose(scene.game, &scene.name, enhanced, mode.as_deref())
++    }
++
++    fn name(self) -> &'static str {
++        match self {
++            Self::Off => "off",
++            Self::Lite => "lite",
++            Self::Full => "full",
++        }
++    }
++
++    fn far(self) -> f32 {
++        match self {
++            Self::Off => FAR_M,
++            Self::Lite => 45.0,
++            Self::Full => 60.0,
++        }
++    }
++
++    /// Diagnostic mirror of grass.wesl. BASE holds the original local f32
++    /// position for all four vertices of a tuft, including its motion twin.
++    fn band(self, [x, y, _]: [f32; 3]) -> usize {
++        if self == Self::Off {
++            return 0;
++        }
++        let h = x.to_bits().wrapping_mul(0x9e37_79b1) ^ y.to_bits().wrapping_mul(0x85eb_ca77);
++        let h = (h ^ (h >> 16)).wrapping_mul(0x7feb_352d);
++        match (self, (h ^ (h >> 15)) & 3) {
++            (Self::Full, 0) => 2,
++            (Self::Full, 1) | (Self::Lite, 0) => 1,
++            _ => 0,
++        }
++    }
++}
++
+ /// `GrassParams::shape.w` flags.
+ const FOGGED: u32 = 1;
+ const LIGHTMAPPED: u32 = 2;
+@@ -111,6 +172,7 @@ const LINEAR_LIGHTMAP: u32 = 8;
+ /// Unlightmapped patch lit per-tuft via `Mesh::ATTRIBUTE_COLOR` in linear HDR
+ /// radiance from `AreaProbes` (or room ambient fallback).
+ const VERTEX_LIT: u32 = 16;
++const SPIRE_GRASS: u32 = 32;
+ /// How far the bounds stand out round the tufts, in quad sizes, at the
+ /// least: a top edge 1.2 quads tall.
+ const REACH_QUADS: f32 = 1.2;
+@@ -294,8 +356,10 @@ pub struct GrassParams {
+     pub diffuse: Vec4,
+     pub emissive: Vec4,
+     pub fog_color: Vec4,
++    /// xy: near/far, zw: height density/floor (Spire only).
+     pub fog_range: Vec4,
+-    /// x: quad size, y: far radius² (900: 30 m), z: near radius² (225:
++    pub sky_fog: Vec4,
++    /// x: quad size, y: maximum radius², z: near radius² (225:
+     /// 15 m), w: flags (1 = fogged, 2 = lightmap).
+     pub shape: Vec4,
+     /// xy: the area's wind direction × strength (`WindPower` 0, 1, 2 along
+@@ -640,10 +704,22 @@ fn params(
+     lightmapped: bool,
+     linear_lightmap: bool,
+     vertex_lit: bool,
++    profile: SpireGrass,
+ ) -> GrassParams {
+     let colour = |rgb: Vec3| rgb.extend(1.0);
+     let mut flags = 0;
+-    if scene.fog.is_some() {
++    let mut fog = scene.fog;
++    let mut height = Vec2::ZERO;
++    let mut sky_fog = Vec4::ZERO;
++    if profile != SpireGrass::Off {
++        flags |= SPIRE_GRASS;
++        fog = scene.area_light().fog;
++        if let Some(area) = kjk_game::look_file::Look::area(scene.look.as_deref()) {
++            height = Vec2::new(area.height_fog_density, area.height_fog_floor_y);
++            sky_fog = area.sky_fog.extend(0.0);
++        }
++    }
++    if fog.is_some() {
+         flags |= FOGGED;
+     }
+     if lightmapped {
+@@ -663,15 +739,14 @@ fn params(
+         ambient: colour(grass.ambient),
+         diffuse: colour(grass.diffuse),
+         emissive: colour(grass.emissive),
+-        fog_color: scene
+-            .fog
+-            .map_or(Vec4::ZERO, |fog| colour(Vec3::from_array(fog.color))),
+-        fog_range: scene
+-            .fog
+-            .map_or(Vec4::ZERO, |fog| Vec4::new(fog.near, fog.far, 0.0, 0.0)),
++        fog_color: fog.map_or(Vec4::ZERO, |fog| colour(Vec3::from_array(fog.color))),
++        fog_range: fog.map_or(Vec4::ZERO, |fog| {
++            Vec4::new(fog.near, fog.far, height.x, height.y)
++        }),
++        sky_fog,
+         shape: Vec4::new(
+             grass.quad_size,
+-            FAR_M * FAR_M,
++            profile.far() * profile.far(),
+             NEAR_M * NEAR_M,
+             flags as f32,
+         ),
+@@ -743,11 +818,11 @@ fn square_of(tuft: &Tuft, side: f32) -> (i32, i32) {
+ }
+ 
+ /// How far a camera can be from the middle of a chunk's box before none of
+-/// its tufts is within `FAR_M`, where the shader has faded them out. A
++/// its tufts is within `far_m`, where the shader has faded them out. A
+ /// chunk farther away than that is not drawn (`VisibilityRange`), which
+ /// leaves the picture as it was.
+-fn chunk_range(bounds: &Aabb) -> VisibilityRange {
+-    let end = FAR_M + Vec3::from(bounds.half_extents).length();
++fn chunk_range(bounds: &Aabb, far_m: f32) -> VisibilityRange {
++    let end = far_m + Vec3::from(bounds.half_extents).length();
+     VisibilityRange {
+         start_margin: 0.0..0.0,
+         end_margin: end..end,
+@@ -810,6 +885,7 @@ fn spawn(
+         let Some(art) = loaded.textures.get(&grass.texture) else {
+             continue;
+         };
++        let profile = SpireGrass::for_scene(loaded, enhanced);
+         let art = images.add(grass_art(art, enhanced));
+         let is_dormant = entry.state != scene::CellRenderState::Active;
+         let mut lightmaps = std::collections::BTreeMap::new();
+@@ -853,6 +929,7 @@ fn spawn(
+                     lightmap.is_some(),
+                     linear_lightmap,
+                     vertex_lit,
++                    profile,
+                 ),
+                 art: Some(art.clone()),
+                 lightmap,
+@@ -891,7 +968,7 @@ fn spawn(
+                     initial_visibility,
+                     (&mut meshes, &material),
+                 );
+-                let range = chunk_range(&bundle.3);
++                let range = chunk_range(&bundle.3, profile.far());
+                 let mut ec = commands.spawn((bundle, range, CellMember(cell)));
+                 if is_dormant {
+                     ec.insert(DormantCell);
+@@ -951,6 +1028,7 @@ fn patch_bundle(
+ #[allow(clippy::type_complexity)]
+ fn show(
+     primary: PrimaryScene,
++    lighting: Option<Res<kjk_game::rolloff::LightingMode>>,
+     culling: Res<Culling>,
+     display: Option<Res<Display>>,
+     mut patches: Query<
+@@ -998,6 +1076,11 @@ fn show(
+         && let Some(grass) = &scene.grass
+     {
+         let art = scene.textures.get(&grass.texture);
++        let profile = SpireGrass::for_scene(scene, lighting.is_some_and(|l| l.enhanced()));
++        let mut bands = [0usize; 3];
++        for tuft in grass.patches.iter().flat_map(|p| &p.tufts) {
++            bands[profile.band(tuft.position)] += 1;
++        }
+         facts.0.insert(
+             "grass".into(),
+             serde_json::json!({
+@@ -1011,6 +1094,10 @@ fn show(
+                 "shown": shown,
+                 "in_range": in_range,
+                 "chunk_m": chunk_side(),
++                "spire_mode": profile.name(),
++                "spire_far_m": profile.far(),
++                "spire_bands": bands,
++                "spire_fog": scene.fog.is_some(),
+                 "tufts": grass.patches.iter().map(|patch| patch.tufts.len()).sum::<usize>(),
+                 "patches": grass
+                     .patches
+@@ -1433,7 +1520,7 @@ fn kept_bounds_probe() -> Result<String, String> {
+         )
+     });
+     let wanted = bundle.3;
+-    let range = chunk_range(&wanted);
++    let range = chunk_range(&wanted, FAR_M);
+     let chunk = world.spawn((bundle, range.clone())).id();
+     app.update();
+     app.update();
+@@ -1477,7 +1564,7 @@ fn far_range_probe() -> Result<String, String> {
+     for square in chunks(&tufts, CHUNK_M) {
+         let mine: Vec<Tuft> = square.iter().map(|&index| tufts[index]).collect();
+         let bounds = bounds(&mine, 1.0, 1.5);
+-        let range = chunk_range(&bounds);
++        let range = chunk_range(&bounds, FAR_M);
+         ends.push(range.end_margin.end);
+         let middle = Vec3::from(bounds.center);
+         for tuft in &mine {
+@@ -1637,3 +1724,55 @@ fn warmup_pairs_probe() -> Result<String, String> {
+         ),
+     )
+ }
++
++#[cfg(test)]
++mod spire_tests {
++    use super::{Aabb, FAR_M, SpireGrass, Vec3, chunk_range};
++    use vfs::Game;
++
++    #[test]
++    fn only_k1_enclave_enhanced() {
++        use SpireGrass::{Full, Lite, Off};
++        let k1 = Some(Game::Kotor1);
++        let choose = SpireGrass::choose;
++        assert_eq!(choose(k1, "DANM14AA", true, None), Lite);
++        assert_eq!(choose(k1, "danm14aa", true, Some("full")), Full);
++        assert_eq!(choose(k1, "hero in danm14aa", true, Some("full")), Full);
++        assert_eq!(choose(k1, "danm14aa in danm13", true, Some("full")), Off);
++        assert_eq!(choose(k1, "danm14aa", true, Some("off")), Off);
++        assert_eq!(choose(Some(Game::Kotor2), "danm14aa", true, None), Off);
++        assert_eq!(choose(k1, "danm14aa", true, Some("?")), Off);
++        assert_eq!(choose(k1, "danm14aa", false, Some("full")), Off);
++        assert_eq!(choose(None, "danm14aa", true, Some("full")), Off);
++        assert_eq!(choose(k1, "danm14ab", true, Some("lite")), Off);
++    }
++
++    #[test]
++    fn stable_nested_bands() {
++        let mut totals = [0usize; 3];
++        for i in 0..4096 {
++            let p = [(i % 64) as f32 * 0.75, (i / 64) as f32 - 24.5, 0.0];
++            assert_eq!(SpireGrass::Off.band(p), 0);
++            let band = SpireGrass::Full.band(p);
++            assert_eq!(band == 2, SpireGrass::Lite.band(p) == 1);
++            assert_eq!(band, SpireGrass::Full.band([p[0], p[1], 2.0]));
++            totals[band] += 1;
++        }
++        assert!(totals.iter().all(|n| *n > 0));
++    }
++
++    #[test]
++    fn chunk_keeps_even_a_tuft_at_its_farthest_corner() {
++        let corner = Vec3::new(4.0, 3.0, 2.0);
++        let bounds = Aabb::from_min_max(-corner, corner);
++        for (profile, far) in [
++            (SpireGrass::Off, FAR_M),
++            (SpireGrass::Lite, 45.0),
++            (SpireGrass::Full, 60.0),
++        ] {
++            let range = chunk_range(&bounds, profile.far());
++            assert!(!range.is_culled(far + corner.length() - 0.01));
++            assert!(range.is_culled(far + corner.length() + 0.01));
++        }
++    }
++}
+diff --git a/crates/game_render/src/odyssey.wesl b/crates/game_render/src/odyssey.wesl
+index 993050df0317f68e09ba11d4bd376405db9b81cf..d205e0580f453c18e9304e46ea957ad1fa963263 100644
+--- a/crates/game_render/src/odyssey.wesl
++++ b/crates/game_render/src/odyssey.wesl
+@@ -77,7 +77,7 @@ import kjk::odyssey_brdf::{ggx_spec, pbr_specular_scale};
+ import kjk::odyssey_contact_shadow::{screen_contact_shadow};
+ import kjk::odyssey_water::{water_shine};
+ @if(WATER_SURFACE) import kjk::odyssey_water::{
+-    sample_cellular_foam, sample_water_sdf, shore_coast_warp_m, water_caustics, water_modern,
++    sample_cellular_foam, sample_water_sdf, shore_coast_warp_m, spire_ocean_time, water_caustics, water_modern,
+     water_modern_core
+ };
+ import kjk::odyssey_lightmap::{sample_lightmap_bicubic};
+@@ -90,6 +90,7 @@ import kjk::odyssey_lightmap::{sample_lightmap_bicubic};
+ // The normal the surface is shaded with, for the reflections
+ // (`detail_normals.rs`). Zero where the surface has none.
+ var<private> detail_normal: vec3<f32>;
++var<private> spire_ocean: bool;
+ }
+ 
+ @if(WET_SURFACE) {
+@@ -1216,7 +1217,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+             from_probes = true;
+         } else if hybrid_probe {
+             let probe_n = select(vec3<f32>(0.0), normal, has_normal);
+-            indirect_raw = probe_indirect_linear(owner, probe_n);
++            indirect_raw = probe_indirect_linear(owner, probe_n, in.world_position.xyz);
+ @if(RAY_QUERIES || COMPUTE_SHADOW_RAYS) {
+             if want_char_ddgi {
+                 let gi_strength = ddgi.header.bounce_params.z;
+@@ -1915,6 +1916,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+     let modern_water = (water && enhanced && (lights.enhanced & MODERN_WATER_BIT) != 0u) || opaque_water;
+     var water_alpha = 1.0;
+     var water_foam = 0.0;
++    var ocean_n = vec3<f32>(0.0);
+     if water || opaque_water {
+         if modern_water {
+             let lit_base = select(base.rgb, lighting * base.rgb, opaque_water && (params.flags & HAS_LIGHTMAP) != 0u);
+@@ -1922,6 +1924,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+             colour = w_res.rgb;
+             water_alpha = w_res.alpha;
+             water_foam = w_res.foam;
++            ocean_n = w_res.ocean_n;
+         } else {
+             let shine = water_shine(in, uv);
+             colour = shine.rgb;
+@@ -2338,8 +2341,8 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                 shore_edge_fade = smoothstep(0.01, 0.16, in.world_position.y - sdf.water_y);
+                 // Dry-sand early-out: above wet sand rim (`high_water_m - 0.35 = -2.35`), skip all wave/foam/caustics work.
+                 if sdf.shore_dist >= -2.45 {
+-                    let warp_m = shore_coast_warp_m(in.world_position.xz, globals.time);
+-                    let phase_0 = fract(warp_m * 0.135 + globals.time * 0.111);
++                    let warp_m = shore_coast_warp_m(in.world_position.xz, spire_ocean_time());
++                    let phase_0 = fract(warp_m * 0.135 + spire_ocean_time() * 0.111);
+                     let swash_up = smoothstep(0.04, 0.36, phase_0);
+                     let swash_back = 1.0 - smoothstep(0.38, 0.94, phase_0);
+                     let swash_prog = pow(max(swash_up * swash_back, 0.0), 0.80);
+@@ -2399,7 +2402,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                             let caus_vis = smoothstep(0.02, 0.18, swash_depth) * exp(-swash_depth * 0.95);
+                             var lit_wet_sand = wet_sand_lin;
+                             if caus_vis > 0.005 && cam_dist_s < 48.0 {
+-                                let caus_s = water_caustics(in.world_position.xz, globals.time);
++                                let caus_s = water_caustics(in.world_position.xz, spire_ocean_time());
+                                 lit_wet_sand = lit_wet_sand + vec3<f32>(0.72, 0.96, 1.00) * (caus_s * caus_vis * 0.18 * shore_amb);
+                             }
+                             let shallow_water_col = mix(
+@@ -2412,7 +2415,7 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+                             shore_out_lin = mix(shore_out_lin, shore_w.rgb, sea_tex_blend * smoothstep(0.0, 0.15, water_cover));
+                         }
+                         if lip_band > 0.002 {
+-                            let cf_swash = sample_cellular_foam(in.world_position.xz, sdf.shore_dir, 0.80, globals.time, cam_dist_s);
++                            let cf_swash = sample_cellular_foam(in.world_position.xz, sdf.shore_dir, 0.80, spire_ocean_time(), cam_dist_s);
+                             swash_lip_foam = lip_band * smoothstep(0.18, 0.62, cf_swash.x * 0.68 + cf_swash.z * 0.45) * (0.55 + 0.45 * swash_up) * shore_active;
+                             shore_out_lin = mix(shore_out_lin, shore_w.foam_col, swash_lip_foam);
+                         }
+@@ -2504,6 +2507,13 @@ fn shade(in: VertexOutput, is_front: bool) -> vec4<f32> {
+     {
+         if opaque_water {
+             alpha = select(17.0, 1.0, water_foam > 0.48 || shore_foam > 0.48);
++@if(WATER_SURFACE && DETAIL_NORMAL) {
++            // Keep the stock ocean tag and both foam exclusions.
++            if alpha == 17.0 && ocean_n.y > 0.25 {
++                detail_normal = ocean_n;
++                spire_ocean = true;
++            }
++}
+         } else if pbr_on && !is_room_emissive {
+             var ssr_refl = 0.0;
+ @if(WET_SURFACE) {
+@@ -2659,6 +2669,13 @@ fn encode_detail_normal() -> vec2<f32> {
+     }
+     let p = n.xz / sum;
+     if n.y >= 0.0 {
++        if spire_ocean {
++            // Reserve |x| > 1 for ocean. Offset by the next half-float after
++            // 1, so a flat wave cannot round back to an ordinary normal.
++            // Scaling first keeps the small slopes useful in RG16Float.
++            let bias = select(-1.0009765625, 1.0009765625, p.x >= 0.0);
++            return vec2<f32>(p.x * 16.0 + bias, p.y);
++        }
+         return p;
+     }
+     let side = select(vec2<f32>(-1.0), vec2<f32>(1.0), p >= vec2<f32>(0.0));
+diff --git a/crates/game_render/src/odyssey_bindings.wesl b/crates/game_render/src/odyssey_bindings.wesl
+index a4715148ace380be991337a4785274732d552c76..0921fde12ca9cc55b79c80c92427518ecf8a4b3c 100644
+--- a/crates/game_render/src/odyssey_bindings.wesl
++++ b/crates/game_render/src/odyssey_bindings.wesl
+@@ -217,6 +217,9 @@ struct ProbeList {
+     // toward it, and w how many radians it spans across its half. The w
+     // part is 0 for a model with none (`room_light_of`).
+     room_lights: array<vec4<f32>, 1024>,
++    // Matches the two trailing fields in light_probes::ProbeList.
++    talk_points: array<vec4<f32>, 2>,
++    talk_probes: array<GpuProbe, 2>,
+ }
+ 
+ // `probe_list.mode` under `KJK_MODEL_LIGHT` (`light_probes::Term`): every
+diff --git a/crates/game_render/src/odyssey_probes.wesl b/crates/game_render/src/odyssey_probes.wesl
+index c35014f4f6e155f55537d1c203b2c191a461d1a8..3c43dc182550b5af47d5c5f593928c72cb8bc363 100644
+--- a/crates/game_render/src/odyssey_probes.wesl
++++ b/crates/game_render/src/odyssey_probes.wesl
+@@ -95,8 +95,28 @@ fn probe_is_character(owner: u32) -> bool {
+ 
+ // Phase 3 linear HDR indirect probe irradiance of model `owner` along `normal`
+ // (without tone-curve compression; no live direct sun baked in).
+-fn probe_indirect_linear(owner: u32, normal: vec3<f32>) -> vec3<f32> {
+-    let light = probe_list.entries[min(owner, PROBE_SLOTS - 1u)].light;
++fn probe_indirect_linear(owner: u32, normal: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
++    let body = indirect_axes(probe_list.entries[min(owner, PROBE_SLOTS - 1u)].light, normal);
++    let key = f32(owner + 1u);
++    let a = probe_list.talk_points[0];
++    let b = probe_list.talk_points[1];
++    if a.w != key && b.w != key {
++        return body;
++    }
++    let slot = select(1u, 0u, a.w == key);
++    let delta = world - select(b.xyz, a.xyz, a.w == key);
++    // Fade at the neck and outside the face. Keep raised hands and
++    // equipment far from the head on their original body lighting.
++    let vertical = smoothstep(-0.24, -0.05, delta.y) * (1.0 - smoothstep(0.22, 0.32, delta.y));
++    let weight = vertical * (1.0 - smoothstep(0.145, 0.255, length(delta.xz)));
++    if weight <= 0.0 {
++        return body;
++    }
++    let head = indirect_axes(probe_list.talk_probes[min(slot, 1u)].light, normal);
++    return mix(body, head, weight);
++}
++
++fn indirect_axes(light: array<vec4<f32>, 6>, normal: vec3<f32>) -> vec3<f32> {
+     if dot(normal, normal) < 1e-8 {
+         let mean = (light[0].rgb + light[1].rgb + light[2].rgb + light[3].rgb + light[4].rgb + light[5].rgb) / 6.0;
+         return max(mean, vec3<f32>(0.0));
+diff --git a/crates/game_render/src/odyssey_water.wesl b/crates/game_render/src/odyssey_water.wesl
+index 29333a04a912b2c119230ffc0cd28765c87189df..b555df40bfe51fc96ac3eea5f31c81225132ca7a 100644
+--- a/crates/game_render/src/odyssey_water.wesl
++++ b/crates/game_render/src/odyssey_water.wesl
+@@ -8,7 +8,7 @@ import kjk::tone::{decode, encode, decode_22, encode_22};
+ @if(DEPTH_PREPASS) import bevy_pbr::render::mesh_view_bindings::depth_prepass_texture;
+ @if(MODERN_WATER && VIEW_TRANSMISSION_TEXTURE) import bevy_pbr::render::mesh_view_bindings::{view_transmission_texture, view_transmission_sampler};
+ import kjk::odyssey_bindings::{
+-    ENVMAP, HAS_BUMPMAP, LUMA, SHORE_WATER, WATER_BUMP, base_sampler, base_texture,
++    ENVMAP, HAS_BUMPMAP, LUMA, SHORE_WATER, SSR_BIT, WATER_BUMP, base_sampler, base_texture,
+     bump_normal_texture, envmap_sampler, envmap_texture, lights, params, probe_list,
+     water_foam_texture, water_sdf_params, water_sdf_sampler, water_sdf_texture,
+     water_spectrum_sampler, water_spectrum_texture
+@@ -50,6 +50,7 @@ fn water_shine(in: VertexOutput, uv: vec2<f32>) -> vec4<f32> {
+ @if(WATER_SURFACE) {
+ struct WaterSample {
+     slope: vec2<f32>,
++    fine: vec2<f32>,
+     height: f32,
+     crest: f32,
+     wind: f32,
+@@ -126,12 +127,13 @@ fn sample_water_spectrum(
+         c3 = sample_water_cascade(coord, 4.1, CASCADE3_CS, vec2<f32>(-0.044, 0.019), t, lod3);
+     }
+ 
++    let fine = c3.xy * (0.19 * wind_patch * fine_fade);
+     let slope = c1.xy * (0.24 * mix(0.65, 1.15, wind_raw))
+         + c2.xy * (0.26 * wind_patch)
+-        + c3.xy * (0.19 * wind_patch * fine_fade);
++        + fine;
+     let height = clamp(c1.z * 0.50 + c2.z * 0.34 + c3.z * 0.16, 0.0, 1.0);
+     let crest = clamp(c1.w * 0.45 + c2.w * 0.40 + c3.w * 0.15, 0.0, 1.0);
+-    return WaterSample(slope, height, crest, wind_patch);
++    return WaterSample(slope, fine, height, crest, wind_patch);
+ }
+ 
+ // Bevy binds the transmission texture only for a camera with
+@@ -272,6 +274,20 @@ struct WaterShade {
+     alpha: f32,
+     foam: f32,
+     foam_col: vec3<f32>,
++    ocean_n: vec3<f32>,
++}
++
++// Keep the full wind, shoaling and cliff terms. Removing three quarters
++// of the finest cascade and bump detail limits subpixel glitter on SSR.
++// Both offsets entered raw_water_n with a minus sign.
++fn spire_filtered_normal(geom: vec3<f32>, raw_n: vec3<f32>, bump: vec3<f32>, fine: vec2<f32>) -> vec3<f32> {
++    let softened = raw_n + 0.75 * (bump + vec3<f32>(fine.x, 0.0, fine.y));
++    return safe_normalize(mix(geom, safe_normalize(softened, geom), 0.96), geom);
++}
++
++// Only the optional paired screenshot mode holds the water clock.
++fn spire_ocean_time() -> f32 {
++    return select(globals.time, 3.0, water_sdf_params.extra.w > 0.5);
+ }
+ 
+ // Phase 5 Modern Water shader: supports translucent refractive pools/rivers (`WATER`),
+@@ -292,6 +308,7 @@ fn water_modern_core(
+     has_pre_warp: bool,
+     pre_warp_m: f32,
+ ) -> WaterShade {
++    let water_time = select(globals.time, spire_ocean_time(), is_opaque_water);
+     let raw_has_n = dot(in.world_normal, in.world_normal) > 1e-8;
+     let geom_n = select(vec3<f32>(0.0, 1.0, 0.0), normalize(in.world_normal), raw_has_n);
+     let is_shore_mat = (params.flags & SHORE_WATER) != 0u;
+@@ -304,7 +321,7 @@ fn water_modern_core(
+     var bump_offset = vec3<f32>(0.0);
+     if !is_opaque_water || (params.flags & HAS_BUMPMAP) != 0u {
+         let uv2 = vec2<f32>(uv.x * 0.8 - uv.y * 0.6, uv.x * 0.6 + uv.y * 0.8) * 1.65
+-            + vec2<f32>(-globals.time * 0.006, globals.time * 0.005);
++            + vec2<f32>(-water_time * 0.006, water_time * 0.005);
+         var h1_u = 0.0;
+         var h1_v = 0.0;
+         var h2_u = 0.0;
+@@ -319,7 +336,7 @@ fn water_modern_core(
+             h2_v = textureSampleLevel(base_texture, base_sampler, uv2 + vec2<f32>(0.0, tex_step.y), 0.0).r - h2;
+         } else {
+             let tex_step = 1.0 / max(vec2<f32>(textureDimensions(bump_normal_texture, 0)), vec2<f32>(1.0));
+-            let uv_b = uv + vec2<f32>(globals.time * 0.005, -globals.time * 0.003);
++            let uv_b = uv + vec2<f32>(water_time * 0.005, -water_time * 0.003);
+             let h1 = textureSampleLevel(bump_normal_texture, base_sampler, uv_b, 0.0).r;
+             h1_u = textureSampleLevel(bump_normal_texture, base_sampler, uv_b + vec2<f32>(tex_step.x, 0.0), 0.0).r - h1;
+             h1_v = textureSampleLevel(bump_normal_texture, base_sampler, uv_b + vec2<f32>(0.0, tex_step.y), 0.0).r - h1;
+@@ -340,7 +357,7 @@ fn water_modern_core(
+     let view_vec = view.world_position - in.world_position.xyz;
+     let cam_dist = length(view_vec);
+     let v_dir = view_vec / max(cam_dist, 1e-4);
+-    let ws = sample_water_spectrum(in.world_position.xz, globals.time, cam_dist, is_opaque_water);
++    let ws = sample_water_spectrum(in.world_position.xz, water_time, cam_dist, is_opaque_water);
+ 
+     var shore_slope = vec2<f32>(0.0);
+     var cliff_slope = vec2<f32>(0.0);
+@@ -361,13 +378,13 @@ fn water_modern_core(
+             if near_shore || near_cliff {
+                 var warp_m = pre_warp_m;
+                 if !has_pre_warp {
+-                    warp_m = shore_coast_warp_m(in.world_position.xz, globals.time);
++                    warp_m = shore_coast_warp_m(in.world_position.xz, water_time);
+                 }
+ 
+                 // 1. Shoaling 3D shore waves rolling steadily from the bay onto the beach (`~9.0 s` period).
+                 if near_shore {
+                     let d_shoal = sdf.shore_dist + warp_m + 1.55 * sqrt(max(sdf.shore_dist + 0.5, 0.0));
+-                    let wave_u = fract(d_shoal * 0.135 + globals.time * 0.111);
++                    let wave_u = fract(d_shoal * 0.135 + water_time * 0.111);
+                     let front_tilt = smoothstep(0.0, 0.16, wave_u) * (1.0 - smoothstep(0.16, 0.34, wave_u));
+                     let back_tilt = smoothstep(0.28, 0.55, wave_u) * (1.0 - smoothstep(0.55, 0.96, wave_u));
+                     let shoal_amp = (1.0 - smoothstep(2.4, 17.5, sdf.shore_dist)) * smoothstep(-1.8, 0.4, sdf.shore_dist);
+@@ -381,7 +398,7 @@ fn water_modern_core(
+                             * (1.0 - smoothstep(1.5, 6.5, sdf.shore_dist))
+                             * smoothstep(-1.8, -0.1, sdf.shore_dist);
+                         if bore_env > 0.005 {
+-                            let cf = sample_cellular_foam(in.world_position.xz, sdf.shore_dir, 0.95, globals.time, cam_dist);
++                            let cf = sample_cellular_foam(in.world_position.xz, sdf.shore_dir, 0.95, water_time, cam_dist);
+                             let bore_core = smoothstep(0.35, 0.82, bore_env)
+                                 * smoothstep(0.12, 0.52, cf.z + bore_env * 0.52);
+                             let bore_lace = smoothstep(0.05, 0.50, bore_env)
+@@ -394,13 +411,13 @@ fn water_modern_core(
+                 // 2. Cliff, boulder, seawall, and crashed starship hull impact waves & waterline collar.
+                 if near_cliff {
+                     let cliff_near = 1.0 - smoothstep(0.15, 4.8, sdf.cliff_dist);
+-                    let lap_phase = sdf.cliff_dist * 2.1 - globals.time * 0.92 + warp_m * 0.65;
++                    let lap_phase = sdf.cliff_dist * 2.1 - water_time * 0.92 + warp_m * 0.65;
+                     cliff_slope = sdf.cliff_away * (cos(lap_phase) * 0.24 * cliff_near);
+ 
+-                    let cf_c = sample_cellular_foam(in.world_position.xz, sdf.cliff_away, 0.52, globals.time, cam_dist);
++                    let cf_c = sample_cellular_foam(in.world_position.xz, sdf.cliff_away, 0.52, water_time, cam_dist);
+                     let collar = (1.0 - smoothstep(0.08, 1.15, sdf.cliff_dist))
+                         * smoothstep(0.15, 0.54, cf_c.z + 0.36 * (1.0 - smoothstep(0.0, 0.55, sdf.cliff_dist)));
+-                    let c_u = fract(globals.time * 0.133 - sdf.cliff_dist * 0.24 + warp_m * 0.18);
++                    let c_u = fract(water_time * 0.133 - sdf.cliff_dist * 0.24 + warp_m * 0.18);
+                     let c_wave = smoothstep(0.0, 0.15, c_u) * (1.0 - smoothstep(0.18, 0.62, c_u));
+                     let c_ring = c_wave * (1.0 - smoothstep(0.25, 4.2, sdf.cliff_dist))
+                         * smoothstep(0.24, 0.66, cf_c.x * 0.62 + cf_c.y * 0.52) * 0.88;
+@@ -418,7 +435,7 @@ fn water_modern_core(
+ 
+     if !is_opaque_water && waterfall_t > 0.001 {
+         let wf_coord = vec2<f32>(in.world_position.x + in.world_position.z, in.world_position.y) * 1.65;
+-        let cf_wf = sample_cellular_foam(wf_coord, vec2<f32>(0.0, -1.0), 1.85, globals.time, cam_dist);
++        let cf_wf = sample_cellular_foam(wf_coord, vec2<f32>(0.0, -1.0), 1.85, water_time, cam_dist);
+         let streaks = clamp(cf_wf.x * 0.52 + cf_wf.y * 0.48 + cf_wf.z * 0.35, 0.0, 1.0);
+         let wf_foam = waterfall_t * clamp(0.16 + smoothstep(0.28, 0.80, streaks) * 0.58, 0.0, 0.78);
+         foam = max(foam, wf_foam);
+@@ -487,7 +504,7 @@ fn water_modern_core(
+                 * smoothstep(0.0, 0.04, water_depth)
+                 * (1.0 - waterfall_t);
+             if edge_band > 0.005 {
+-                let cf_pool = sample_cellular_foam(in.world_position.xz, vec2<f32>(0.6, 0.8), 0.35, globals.time, cam_dist);
++                let cf_pool = sample_cellular_foam(in.world_position.xz, vec2<f32>(0.6, 0.8), 0.35, water_time, cam_dist);
+                 foam = clamp(max(foam, edge_band * smoothstep(0.24, 0.68, cf_pool.x * 0.65 + cf_pool.y * 0.55) * 0.82), 0.0, 0.90);
+             }
+ 
+@@ -518,7 +535,7 @@ fn water_modern_core(
+             var under_lin = select(decode_22(max(raw_under, vec3<f32>(0.0))), raw_under, linear_output);
+             let caus_mask = smoothstep(0.02, 0.16, use_depth) * exp(-use_depth * 0.50) * (1.0 - waterfall_t);
+             if caus_mask > 0.005 && cam_dist < 48.0 {
+-                let caus = water_caustics(in.world_position.xz + ws.slope * 0.32, globals.time);
++                let caus = water_caustics(in.world_position.xz + ws.slope * 0.32, water_time);
+                 under_lin = under_lin + vec3<f32>(0.72, 0.94, 1.00) * (caus * caus_mask * 0.24 * max(water_amb, 0.45));
+             }
+             // A vertical waterfall is a thin curtain rather than a deep basin, so
+@@ -596,7 +613,7 @@ fn water_modern_core(
+         var obs_caus = 0.0;
+         let caus_fade = 1.0 - smoothstep(24.0, 48.0, cam_dist);
+         if caus_fade > 0.005 {
+-            obs_caus = water_caustics(in.world_position.xz, globals.time) * shallow_t * 0.14 * max(water_amb, 0.45) * caus_fade;
++            obs_caus = water_caustics(in.world_position.xz, water_time) * shallow_t * 0.14 * max(water_amb, 0.45) * caus_fade;
+         }
+         ocean_body = mix(ocean_body, shelf_turq, shallow_t * 0.45) + vec3<f32>(0.72, 0.96, 1.00) * obs_caus;
+     }
+@@ -624,19 +641,27 @@ fn water_modern_core(
+         out_lin = encode_22(clamp(out_lin, vec3<f32>(0.0), vec3<f32>(1.0)));
+     }
+     if is_opaque_water {
+-        return WaterShade(out_lin, 1.0, foam, foam_lit);
++        var ocean_n = vec3<f32>(0.0);
++@if(DETAIL_NORMAL) {
++        if linear_output && !is_shore_mat && normal.y > 0.85 && foam <= 0.48
++            && (lights.enhanced & SSR_BIT) != 0u && water_sdf_params.extra.z > 0.5
++        {
++            ocean_n = spire_filtered_normal(normal, raw_water_n, bump_offset, ws.fine);
++        }
++}
++        return WaterShade(out_lin, 1.0, foam, foam_lit, ocean_n);
+     }
+     if has_refraction {
+         let pool_alpha = clamp(max(shore_alpha, foam * 0.88), 0.0, 1.0);
+         let wf_alpha = clamp(mix(params.tint.a * 0.85, 0.88, foam), 0.28, 0.90);
+         let final_alpha = mix(pool_alpha, wf_alpha, waterfall_t);
+-        return WaterShade(out_lin, final_alpha, foam, foam_lit);
++        return WaterShade(out_lin, final_alpha, foam, foam_lit, vec3<f32>(0.0));
+     }
+     let base_alpha = clamp(max(params.tint.a * 0.75, mix(0.28, 0.90, deep)), 0.0, 0.96);
+     let pool_legacy_alpha = clamp(max(base_alpha * env_a, fresnel * 0.92) + foam * 0.6, 0.0, 0.98) * shore_alpha;
+     let wf_legacy_alpha = clamp(mix(params.tint.a * 0.82, 0.86, foam), 0.25, 0.88);
+     let final_alpha = mix(pool_legacy_alpha, wf_legacy_alpha, waterfall_t);
+-    return WaterShade(out_lin, final_alpha, foam, foam_lit);
++    return WaterShade(out_lin, final_alpha, foam, foam_lit, vec3<f32>(0.0));
+ }
+ 
+ fn water_modern(
+diff --git a/crates/game_render/src/shaders.rs b/crates/game_render/src/shaders.rs
+index 6c3f6caf6dfa86d73b362a86440ea7cd7efe4b90..7cbdbdaaf640ebe8703352321ea4dc73bbaebe8e 100644
+--- a/crates/game_render/src/shaders.rs
++++ b/crates/game_render/src/shaders.rs
+@@ -32,6 +32,7 @@ const MAIN_CLAMPED: &[&str] = &[
+     "animated[",
+     "ray_numbers[",
+     "probe_list.entries[",
++    "probe_list.talk_probes[",
+     "probe_list.room_lights[",
+     "ddgi.probes[",
+     "ddgi.dyn_irrad[",
+@@ -282,7 +283,7 @@ fn mismatched_lengths() -> Vec<String> {
+     let source = &main_source();
+     let prepass = &ODYSSEY_PREPASS.text();
+     let shadow_rays = &SHADOW_RAYS.text();
+-    let wanted: [(&str, Option<usize>, usize); 49] = [
++    let wanted: [(&str, Option<usize>, usize); 53] = [
+         ("CASTERS", wgsl_const(source, "CASTERS"), shadows::CASTERS),
+         (
+             "NEAR_BOXES",
+@@ -393,6 +394,26 @@ fn mismatched_lengths() -> Vec<String> {
+             wgsl_array(source, "room_lights"),
+             kjk_game::light_probes::PROBE_SLOTS,
+         ),
++        (
++            "talk_points",
++            wgsl_array(source, "talk_points"),
++            kjk_game::light_probes::TALK_SLOTS,
++        ),
++        (
++            "talk_probes",
++            wgsl_array(source, "talk_probes"),
++            kjk_game::light_probes::TALK_SLOTS,
++        ),
++        (
++            "shadow_rays talk_points",
++            wgsl_array(shadow_rays, "talk_points"),
++            kjk_game::light_probes::TALK_SLOTS,
++        ),
++        (
++            "shadow_rays talk_probes",
++            wgsl_array(shadow_rays, "talk_probes"),
++            kjk_game::light_probes::TALK_SLOTS,
++        ),
+         (
+             "shadow_rays CASTERS",
+             wgsl_const(shadow_rays, "CASTERS"),
+diff --git a/crates/game_render/src/shadow_rays.wesl b/crates/game_render/src/shadow_rays.wesl
+index eaf0215ead3d1ff322dd3b5d55cdc0aed90f0584..9032a11d26bc6d7ac35610e7d14813bd7024cea8 100644
+--- a/crates/game_render/src/shadow_rays.wesl
++++ b/crates/game_render/src/shadow_rays.wesl
+@@ -212,6 +212,9 @@ struct ProbeList {
+     sun2_colour: vec4<f32>,
+     entries: array<GpuProbe, 1024>,
+     room_lights: array<vec4<f32>, 1024>,
++    // Match the trailing dialogue fields. Shadows only read the body.
++    talk_points: array<vec4<f32>, 2>,
++    talk_probes: array<GpuProbe, 2>,
+ }
+ 
+ // Must match `odyssey_bindings.wesl` and `rt_gi.rs` (`origin_blocks` for World Streaming).
+diff --git a/crates/game_render/src/spawn.rs b/crates/game_render/src/spawn.rs
+index 9f13874e27c27c30426325f3b9ce3684a1c8f755..87789e4c2d043eb0df09db1a7affef8fa22969c2 100644
+--- a/crates/game_render/src/spawn.rs
++++ b/crates/game_render/src/spawn.rs
+@@ -21,7 +21,7 @@ use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
+ use bevy::mesh::{Indices, PrimitiveTopology, VertexAttributeValues};
+ use bevy::prelude::*;
+ use bevy::render::extract_component::ExtractComponentPlugin;
+-use bevy::render::extract_resource::ExtractResourcePlugin;
++use bevy::render::extract_resource::{ExtractResource, ExtractResourcePlugin};
+ use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
+ use bevy::render::storage::ShaderBuffer;
+ use bevy::render::view::{
+@@ -100,6 +100,7 @@ impl Plugin for ScenePlugin {
+         app.add_plugins((
+             ExtractComponentPlugin::<EncodedView>::default(),
+             ExtractResourcePlugin::<RenderOrigin>::default(),
++            ExtractResourcePlugin::<ActiveWaterSdfParams>::default(),
+         ));
+         app.add_message::<CellAdded>()
+             .add_message::<CellRemoved>()
+@@ -4287,9 +4288,64 @@ pub(crate) fn add_spawn_systems(app: &mut App) {
+         );
+ }
+ 
++/// The two unused lanes on the active water SDF. No new GPU buffer.
++/// z = send filtered ocean normals to SSR. w = hold the ocean and SSR clocks
++/// for paired captures, independently of the normal switch.
++fn spire_water_flags(
++    game: Option<vfs::Game>,
++    name: &str,
++    mode: Option<&str>,
++    freeze: Option<&str>,
++) -> (f32, f32) {
++    // play::compose prefixes a body label. A staged module can stand alone.
++    let module = name.rsplit(" in ").next().unwrap_or(name);
++    if game != Some(vfs::Game::Kotor1)
++        || !(module.eq_ignore_ascii_case("manm26aa") || module.eq_ignore_ascii_case("unk_m41aa"))
++    {
++        return (0.0, 0.0);
++    }
++    let enabled = matches!(mode, None | Some("on"));
++    (
++        if enabled { 1.0 } else { 0.0 },
++        if freeze == Some("1") { 1.0 } else { 0.0 },
++    )
++}
++
++#[cfg(test)]
++mod spire_water_tests {
++    use super::spire_water_flags as flags;
++    use vfs::Game;
++
++    #[test]
++    fn only_two_k1_oceans() {
++        let k1 = Some(Game::Kotor1);
++        assert_eq!(flags(k1, "MANM26AA", None, None), (1.0, 0.0));
++        assert_eq!(
++            flags(k1, "play hero in unk_m41aa", Some("on"), None),
++            (1.0, 0.0)
++        );
++        for other in ["manm26ab", "unk_m41ab", "manm26aa in danm13", ""] {
++            assert_eq!(flags(k1, other, Some("on"), Some("1")), (0.0, 0.0));
++        }
++        for other in [None, Some(Game::Kotor2), Some(Game::JediAcademy)] {
++            assert_eq!(flags(other, "manm26aa", Some("on"), Some("1")), (0.0, 0.0));
++        }
++    }
++
++    #[test]
++    fn freeze_is_independent_and_opt_in() {
++        let k1 = Some(Game::Kotor1);
++        assert_eq!(flags(k1, "manm26aa", Some("off"), Some("1")), (0.0, 1.0));
++        assert_eq!(flags(k1, "manm26aa", Some("on"), Some("1")), (1.0, 1.0));
++        assert_eq!(flags(k1, "manm26aa", Some("off"), None), (0.0, 0.0));
++        assert_eq!(flags(k1, "manm26aa", Some("?"), Some("?")), (0.0, 0.0));
++    }
++}
++
+ /// Active shifted `WATER_SDF_PARAMS` mirror so `apply_render_origin_rebase`
+ /// can adjust `bounds.xy` and `info.x` in place without re-rasterizing the SDF.
+-#[derive(Resource, Default, Clone, Copy)]
++#[derive(Resource, ExtractResource, Default, Clone, Copy)]
++#[extract_app(bevy::render::RenderApp)]
+ pub(crate) struct ActiveWaterSdfParams(pub kjk_game::water_sdf::WaterSdfParams);
+ 
+ /// Bundled resources updated atomically by [`apply_render_origin_rebase`].
+@@ -4708,6 +4764,15 @@ pub(crate) fn activate_area(
+             Some((img, params)) => (img.clone(), *params),
+             None => kjk_game::water_sdf::build_area_water_sdf(loaded),
+         };
++        // Set these even for cached and fallback SDFs, and reset on area change.
++        let (send_normal, hold_clock) = spire_water_flags(
++            loaded.game,
++            &loaded.name,
++            std::env::var("KJK_SPIRE_WATER").ok().as_deref(),
++            std::env::var("KJK_SPIRE_WATER_FREEZE").ok().as_deref(),
++        );
++        sdf_params.extra.z = send_normal;
++        sdf_params.extra.w = hold_clock;
+         if sdf_params.info.y > 0.5 && cell_offset_bevy != Vec3::ZERO {
+             sdf_params.bounds.x += cell_offset_bevy.x;
+             sdf_params.bounds.y += cell_offset_bevy.z;
+diff --git a/crates/game_render/src/ssr.rs b/crates/game_render/src/ssr.rs
+index 18df0d65c62b13ffed361bca4a3a8b9d28aa567b..bcc6965d1a5e73fe55cfa1c272ce33ce4f23d362 100644
+--- a/crates/game_render/src/ssr.rs
++++ b/crates/game_render/src/ssr.rs
+@@ -101,6 +101,7 @@ impl Plugin for SsrPlugin {
+     fn build(&self, app: &mut App) {
+         crate::shaders::SSR.load(app);
+         app.add_plugins(ExtractComponentPlugin::<SsrEnabled>::default())
++            .add_systems(Update, spire_water_facts.before(console::ConsoleQueue))
+             .add_systems(
+                 Last,
+                 mark.in_set(DeclarePrepassNeeds)
+@@ -123,6 +124,37 @@ impl Plugin for SsrPlugin {
+     }
+ }
+ 
++/// CPU-side selection, not a count of successful reflection rays.
++fn spire_water_facts(
++    water: Option<Res<crate::spawn::ActiveWaterSdfParams>>,
++    visual: Option<Res<kjk_game::visual_settings::VisualSettings>>,
++    lighting: Option<Res<LightingMode>>,
++    cameras: Query<(), (SceneCamera, With<SsrEnabled>)>,
++    due: Option<Res<console::DumpDue>>,
++    facts: Option<ResMut<console::DumpFacts>>,
++) {
++    if !due.is_some_and(|due| due.0) {
++        return;
++    }
++    let (Some(water), Some(mut facts)) = (water, facts) else {
++        return;
++    };
++    let visual = kjk_game::visual_settings::active(visual.as_deref());
++    let modern = visual.modern_water && lighting.is_some_and(|m| m.enhanced());
++    let ssr = !cameras.is_empty();
++    facts.0.insert(
++        "spire_water".into(),
++        serde_json::json!({
++            "enabled": modern && ssr && water.0.extra.z > 0.5,
++            "frozen": modern && ssr && water.0.extra.w > 0.5,
++            "modern_water": modern,
++            "ssr_active": ssr,
++            "ssr": visual.ssr_quality.name(),
++            "sdf": water.0.info.y > 0.5,
++        }),
++    );
++}
++
+ #[allow(clippy::type_complexity)]
+ fn mark(
+     lighting: Option<Res<LightingMode>>,
+@@ -526,6 +558,7 @@ type SsrRainRes<'w> = (
+     Res<'w, RenderAssets<GpuShaderBuffer>>,
+     Option<Res<'w, crate::rain::RainIntensity>>,
+     Option<Res<'w, crate::rain::RainClock>>,
++    Option<Res<'w, crate::spawn::ActiveWaterSdfParams>>,
+ );
+ 
+ #[allow(clippy::too_many_arguments)]
+@@ -537,7 +570,7 @@ fn pass(
+     frame: Res<FrameCount>,
+     time: Res<Time>,
+     gpu_images: Res<RenderAssets<GpuImage>>,
+-    (shader_buffers, rain, rain_clock): SsrRainRes<'_>,
++    (shader_buffers, rain, rain_clock, ocean): SsrRainRes<'_>,
+     (queries, structures, rt_gi): SsrRtRes<'_>,
+     surroundings: Option<Res<kjk_game::surroundings::AreaSurroundings>>,
+     compiled: Res<kjk_game::pipelines::Compiled>,
+@@ -619,10 +652,13 @@ fn pass(
+         ),
+         None => UVec4::new(0, 0, tex_size.width, tex_size.height),
+     };
++    let spire = ocean.as_deref().map_or(Vec4::ZERO, |water| water.0.extra);
++    let read_ocean = visual.modern_water && spire.z > 0.5;
++    let hold_ocean = visual.modern_water && spire.w > 0.5;
+     let params = SsrParams {
+         bounds,
+         frame_debug: UVec4::new(
+-            frame.0,
++            if hold_ocean { 0 } else { frame.0 },
+             debug_mode(),
+             u32::from(rt_refl_on),
+             rt_debug_mode(),
+@@ -630,12 +666,21 @@ fn pass(
+         wave_time: Vec4::new(
+             // In an area with rain, the animation clock, so `anim` holds
+             // the rain's rings still.
+-            (rain_clock.and_then(|clock| clock.0)).unwrap_or_else(|| time.elapsed_secs()),
++            if hold_ocean {
++                3.0
++            } else {
++                (rain_clock.and_then(|clock| clock.0)).unwrap_or_else(|| time.elapsed_secs())
++            },
+             visual.ssr_strength,
+             if jittered { 1.0 } else { 0.0 },
+             rain.map_or(0.0, |rain| rain.0),
+         ),
+-        surroundings: Vec4::new(surroundings_strength, 0.0, 0.0, 0.0),
++        surroundings: Vec4::new(
++            surroundings_strength,
++            if read_ocean { 1.0 } else { 0.0 },
++            0.0,
++            0.0,
++        ),
+         surroundings_sphere,
+     };
+     let mut param_bytes = [0u8; PARAMS_BYTES];
+diff --git a/crates/game_render/src/ssr.wesl b/crates/game_render/src/ssr.wesl
+index 0c3b9c7ccb7b74e4694323b0ffc3063e89dadb90..f08e594021f3bdd4e09f6c07f80d996232ce1ca5 100644
+--- a/crates/game_render/src/ssr.wesl
++++ b/crates/game_render/src/ssr.wesl
+@@ -23,7 +23,7 @@ struct SsrParams {
+     // reflections under `RAIN_RINGS`.
+     wave_time: vec4<f32>,
+     // x: the share of the area's surroundings a missed reflection takes
+-    // (`surroundings.rs`). yzw: unused.
++    // (`surroundings.rs`). y: read Spire ocean normals. zw: unused.
+     surroundings: vec4<f32>,
+     // xyz: where the surroundings were shot, w: the radius of the sphere a
+     // missed reflection is read on (0 for infinitely far).
+@@ -113,6 +113,23 @@ fn detail_normal_written(e: vec2<f32>) -> bool {
+     return all(abs(e) <= vec2<f32>(1.0));
+ }
+ 
++// Only the opaque ocean writer uses the shifted octahedron. Ordinary
++// detail normals and the clear value (4,4) can never pass both tests.
++fn spire_ocean_normal(encoded: vec2<f32>) -> vec3<f32> {
++    if !(abs(encoded.x) > 1.0 && abs(encoded.y) <= 1.0) {
++        return vec3<f32>(0.0);
++    }
++    let bias = select(-1.0009765625, 1.0009765625, encoded.x >= 0.0);
++    let e = vec2<f32>((encoded.x - bias) * 0.0625, encoded.y);
++    if detail_normal_written(e) {
++        let n = decode_detail_normal(e);
++        if n.y > 0.25 {
++            return n;
++        }
++    }
++    return vec3<f32>(0.0);
++}
++
+ fn detail_normal(pixel: vec2<i32>, fallback: vec3<f32>) -> vec3<f32> {
+     let e = textureLoad(detail_normal_tex, pixel, 0i).rg;
+     if !detail_normal_written(e) {
+@@ -645,9 +662,18 @@ fn trace_ssr(pixel_u: vec2<u32>, pixel_f: vec2<f32>, ign_xy: vec2<f32>, half_mod
+             }
+             return vec4<f32>(sanitize_hdr(src.rgb), 1.0);
+         }
+-        let dw = sample_ssr_water_slope(world_pos.xz, ssr.wave_time.x, cam_dist);
+-        let rip_n = vec3<f32>(surf_n.x - dw.x, surf_n.y, surf_n.z - dw.y);
+-        surf_n = select(surf_n, normalize(rip_n), dot(rip_n, rip_n) > 1e-8);
++        var ocean_n = vec3<f32>(0.0);
++        if ssr.surroundings.y > 0.5 {
++            ocean_n = spire_ocean_normal(textureLoad(detail_normal_tex, pixel_i, 0i).rg);
++        }
++        if ocean_n.y > 0.25 {
++            // The main pass already applied the slope, wind and shore.
++            surf_n = ocean_n;
++        } else {
++            let dw = sample_ssr_water_slope(world_pos.xz, ssr.wave_time.x, cam_dist);
++            let rip_n = vec3<f32>(surf_n.x - dw.x, surf_n.y, surf_n.z - dw.y);
++            surf_n = select(surf_n, normalize(rip_n), dot(rip_n, rip_n) > 1e-8);
++        }
+     }
+ @if(RAIN_RINGS) {
+     // A rain puddle (tagged by `odyssey.wesl`) has its rings in its normal
+diff --git a/crates/game_render/src/volumetrics.rs b/crates/game_render/src/volumetrics.rs
+index 69ae45738564167990f5ea3caa78bb423569b00c..5f02430e575573c3dd329f67e942eccbeaa12602 100644
+--- a/crates/game_render/src/volumetrics.rs
++++ b/crates/game_render/src/volumetrics.rs
+@@ -6,6 +6,8 @@
+ //! Controlled via `KJK_VOLUMETRICS=off` (or `KJK_PHASE5=off`),
+ //! `KJK_VOLUMETRICS_STRENGTH=<f32>` (default `1.0`), and `KJK_VOLUMETRICS_DEBUG=1`.
+ 
++mod spire;
++
+ use std::collections::HashMap;
+ use std::sync::OnceLock;
+ 
+@@ -31,6 +33,7 @@ use bevy::render::render_resource::{
+     TextureViewId,
+ };
+ use bevy::render::renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery};
++use bevy::render::sync_world::MainEntity;
+ use bevy::render::view::{
+     ExtractedView, RetainedViewEntity, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms,
+ };
+@@ -101,6 +104,51 @@ fn debug_mode() -> u32 {
+     })
+ }
+ 
++// Most frames have one view. Keep the primary state and the GPU layout
++// unchanged. Only additional scene cameras need an extra packed list.
++#[derive(Resource, ExtractResource, Default, Clone)]
++#[extract_app(bevy::render::RenderApp)]
++struct SpireViews(Vec<(MainEntity, VolumetricState)>);
++
++#[derive(Resource, Default)]
++struct SpireStats {
++    active: bool,
++    enabled: bool,
++    fog_grid: bool,
++    quality: &'static str,
++    budget: usize,
++    blades: usize,
++    counts: spire::Counts,
++}
++
++// Update reports the last completed CPU selection for the first scene camera.
++// These counters cannot tell whether depth or walls obscured a lamp.
++fn spire_facts(
++    stats: Res<SpireStats>,
++    due: Option<Res<console::DumpDue>>,
++    facts: Option<ResMut<console::DumpFacts>>,
++) {
++    if due.is_some_and(|d| d.0)
++        && let Some(mut facts) = facts
++    {
++        facts.0.insert(
++            "spire_volumetrics".into(),
++            serde_json::json!({
++                "active": stats.active,
++                "enabled": stats.enabled,
++                "fog_grid": stats.fog_grid,
++                "quality": stats.quality,
++                "budget": stats.budget,
++                "blades": stats.blades,
++                "candidates": stats.counts.candidates,
++                "selected": stats.counts.selected,
++                "visible": stats.counts.visible,
++                "nonzero": stats.counts.contributing,
++            }),
++        );
++    }
++}
++
+ pub struct VolumetricsPlugin;
+ 
+ impl Plugin for VolumetricsPlugin {
+@@ -108,9 +156,13 @@ impl Plugin for VolumetricsPlugin {
+         crate::shaders::VOLUMETRICS.load(app);
+         app.init_resource::<FittedVolumeLights>()
+             .init_resource::<VolumetricState>()
++            .init_resource::<SpireViews>()
++            .init_resource::<SpireStats>()
++            .add_systems(Update, spire_facts.before(console::ConsoleQueue))
+             .add_plugins((
+                 ExtractComponentPlugin::<VolumetricsEnabled>::default(),
+                 ExtractResourcePlugin::<VolumetricState>::default(),
++                ExtractResourcePlugin::<SpireViews>::default(),
+             ))
+             .add_systems(
+                 Last,
+@@ -182,26 +234,38 @@ fn gather_volumetric_lights(
+     blades: Option<Res<BladeLights>>,
+     fog_grid: Option<Res<crate::fog_grid::FogGridArea>>,
+     air: Option<Res<crate::weather_air::AirNow>>,
+-    cameras: Query<(&GlobalTransform, Has<VolumetricsEnabled>), SceneCamera>,
++    cameras: Query<(Entity, &GlobalTransform, &Camera), (SceneCamera, With<VolumetricsEnabled>)>,
++    mut sources: Local<Vec<(f32, VolLight)>>,
++    mut extra: ResMut<SpireViews>,
++    mut stats: ResMut<SpireStats>,
+     mut candidates: Local<Vec<(f32, VolLight)>>,
+     mut state: ResMut<VolumetricState>,
+ ) {
+     let visual = kjk_game::visual_settings::active(visual.as_deref());
+-    let active_cam = cameras.iter().find(|(_, has)| *has);
++    extra.0.clear();
++    sources.clear();
++    let budget = match visual.volumetrics_quality {
++        kjk_game::visual_settings::VolumetricsQuality::Off => 0,
++        kjk_game::visual_settings::VolumetricsQuality::Low => 10,
++        _ => 16,
++    };
++    *stats = SpireStats {
++        quality: visual.volumetrics_quality.name(),
++        budget,
++        blades: blades.as_ref().map_or(0, |b| b.0.len()),
++        fog_grid: fog_grid.is_some_and(|g| g.tuning().is_some()),
++        ..default()
++    };
+     if !lighting.is_some_and(|mode| mode.enhanced())
+         || visual.volumetrics_quality == kjk_game::visual_settings::VolumetricsQuality::Off
+         || visual.volumetrics_strength <= 0.0
+-        || active_cam.is_none()
++        || cameras.is_empty()
+     {
+         if state.light_count != 0 || state.sun_dir.w != 0.0 || state.sun2_dir.w != 0.0 {
+             *state = VolumetricState::default();
+         }
+         return;
+     }
+-    let (cam_pos, cam_fwd) = active_cam.map_or((Vec3::ZERO, Vec3::NEG_Z), |(xf, _)| {
+-        (xf.translation(), xf.forward().as_vec3())
+-    });
+-
+     // The area's air (`weather_air.rs`) gives the sun's shafts its colour.
+     // An area without a look file has no air, and keeps white.
+     let air_colour = air
+@@ -236,10 +300,9 @@ fn gather_volumetric_lights(
+         (Vec4::ZERO, Vec4::ZERO, Vec4::ZERO, Vec4::ZERO)
+     };
+ 
+-    candidates.clear();
+     // The fog grid lights the air from the lamps, so this pass keeps only
+     // the sun's shafts.
+-    if fog_grid.is_some_and(|grid| grid.tuning().is_some()) {
++    if stats.fog_grid {
+         if state.light_count != 0
+             || state.sun_dir != sun_dir
+             || state.sun_color != sun_color
+@@ -257,31 +320,22 @@ fn gather_volumetric_lights(
+         }
+         return;
+     }
+-    let max_dist_sq = (MAX_DIST + 8.0) * (MAX_DIST + 8.0);
++    static MODE: OnceLock<Option<String>> = OnceLock::new();
++    let mode = MODE.get_or_init(|| std::env::var("KJK_SPIRE_VOLUMETRICS").ok());
++    let k1 = primary
++        .get()
++        .is_some_and(|scene| scene.game == Some(vfs::Game::Kotor1));
++    let early = spire::requested(k1, mode.as_deref());
++    stats.active = true;
++    stats.enabled = early;
+     let push_candidate =
+         |list: &mut Vec<(f32, VolLight)>, pos: Vec3, radius: f32, rgb: Vec3, aim: Vec4| {
+             let luma = rgb.x * 0.299 + rgb.y * 0.587 + rgb.z * 0.114;
+             if luma <= 0.04 || radius <= 0.2 {
+                 return;
+             }
+-            let to_light = pos - cam_pos;
+-            let forward_dist = to_light.dot(cam_fwd);
+-            if forward_dist < -radius {
+-                return;
+-            }
+-            let dist_sq = to_light.length_squared();
+-            if dist_sq > max_dist_sq {
+-                return;
+-            }
+-            let fwd_dot = if dist_sq > 1e-6 {
+-                forward_dist / dist_sq.sqrt()
+-            } else {
+-                1.0
+-            };
+-            let view_weight = 0.35 + 0.65 * ((fwd_dot + 0.2) / 1.2).clamp(0.0, 1.0);
+-            let score = (luma * radius.clamp(1.0, 14.0) * view_weight) / (1.0 + dist_sq * 0.06);
+             list.push((
+-                score,
++                luma,
+                 VolLight {
+                     pos_radius: pos.extend(radius),
+                     color_strength: rgb.extend(0.0),
+@@ -294,7 +348,7 @@ fn gather_volumetric_lights(
+         let pos = light.position_radius.truncate();
+         let radius = light.position_radius.w;
+         let lin_col = light.colour;
+-        push_candidate(&mut candidates, pos, radius, lin_col, light.aim);
++        push_candidate(&mut sources, pos, radius, lin_col, light.aim);
+     }
+ 
+     if let Some(blades) = blades.as_ref() {
+@@ -307,7 +361,7 @@ fn gather_volumetric_lights(
+                 light.color_multiplier.y.max(0.0).powf(2.2),
+                 light.color_multiplier.z.max(0.0).powf(2.2),
+             ) * mult;
+-            push_candidate(&mut candidates, pos, radius, lin_col, Vec4::ZERO);
++            push_candidate(&mut sources, pos, radius, lin_col, Vec4::ZERO);
+         }
+     }
+ 
+@@ -328,37 +382,46 @@ fn gather_volumetric_lights(
+                     light.color_multiplier.y.max(0.0).powf(2.2),
+                     light.color_multiplier.z.max(0.0).powf(2.2),
+                 ) * (mult * 0.25);
+-                push_candidate(&mut candidates, pos, radius, lin_col, Vec4::ZERO);
++                push_candidate(&mut sources, pos, radius, lin_col, Vec4::ZERO);
+             }
+         }
+     }
+ 
+-    candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+-    let budget = match visual.volumetrics_quality {
+-        kjk_game::visual_settings::VolumetricsQuality::Low => 10,
+-        _ => 16,
+-    };
+-    let mut packed = [VolLight::default(); MAX_LIGHTS];
+-    let count = candidates.len().min(budget);
+-    let cutoff_score = candidates.get(budget).map_or(0.0, |c| c.0);
+-    for (dst, &(score, src)) in packed.iter_mut().zip(candidates.iter().take(budget)) {
+-        let mut light = src;
+-        if cutoff_score > 0.0 && score < cutoff_score * 1.25 {
+-            let fade = ((score / cutoff_score - 1.0) / 0.25).clamp(0.0, 1.0);
+-            let c = light.color_strength.truncate() * fade;
+-            light.color_strength = c.extend(light.color_strength.w);
++    // Camera::clip_from_view is the unjittered matrix Bevy extracts for this
++    // camera. Never prefilter another view's candidates with the first eye.
++    for (index, (entity, xf, camera)) in cameras.iter().enumerate() {
++        let eye = spire::Eye {
++            position: xf.translation(),
++            forward: xf.forward().as_vec3(),
++            view_from_world: xf.to_matrix().inverse(),
++            frustum: spire::Frustum::new(camera.clip_from_view()),
++        };
++        let mut selected = VolumetricState {
++            sun_dir,
++            sun_color,
++            sun2_dir,
++            sun2_color,
++            ..default()
++        };
++        let counts = spire::select(
++            &sources,
++            &eye,
++            early,
++            budget,
++            &mut candidates,
++            &mut selected.lights,
++        );
++        selected.light_count = counts.selected as u32;
++        if index == 0 {
++            *state = selected;
++            stats.counts = counts;
++            if !early {
++                break;
++            }
++        } else {
++            extra.0.push((MainEntity::from(entity), selected));
+         }
+-        *dst = light;
+     }
+-
+-    *state = VolumetricState {
+-        sun_dir,
+-        sun_color,
+-        sun2_dir,
+-        sun2_color,
+-        light_count: count as u32,
+-        lights: packed,
+-    };
+ }
+ 
+ #[derive(Resource)]
+@@ -609,33 +672,22 @@ pub(crate) fn cull_volumetrics(
+     let sun2_visible =
+         state.sun2_dir.w > 0.5 && sun_in_frustum(view_from_world, proj, state.sun2_dir.truncate());
+ 
+-    let is_persp =
+-        proj.w_axis.w.abs() < 0.5 && proj.x_axis.x.abs() > 1e-5 && proj.y_axis.y.abs() > 1e-5;
++    let frustum = spire::Frustum::new(proj);
+     let count = (state.light_count as usize).min(MAX_LIGHTS);
+     let mut visible: Vec<(f32, VolLight)> = Vec::with_capacity(count);
+-    let mut full_scissor = sun1_visible || sun2_visible || !is_persp;
++    let mut full_scissor = sun1_visible || sun2_visible || frustum.is_none();
+     let mut min_u = 1.0f32;
+     let mut min_v = 1.0f32;
+     let mut max_u = 0.0f32;
+     let mut max_v = 0.0f32;
+ 
+-    if is_persp {
+-        let tan_hx = (1.0 + proj.z_axis.x.abs()) / proj.x_axis.x.abs();
+-        let tan_hy = (1.0 + proj.z_axis.y.abs()) / proj.y_axis.y.abs();
+-        let sec_hx = (1.0 + tan_hx * tan_hx).sqrt();
+-        let sec_hy = (1.0 + tan_hy * tan_hy).sqrt();
+-
++    if let Some(frustum) = frustum {
+         for &light in &state.lights[..count] {
+             let world_pos = light.pos_radius.truncate();
+             let radius = light.pos_radius.w.max(0.1);
+             let vp = view_from_world.transform_point3(world_pos);
+             let z_fwd = -vp.z;
+-            if z_fwd + radius <= 0.5 || z_fwd - radius >= MAX_DIST {
+-                continue;
+-            }
+-            if vp.x.abs() - z_fwd * tan_hx > radius * sec_hx
+-                || vp.y.abs() - z_fwd * tan_hy > radius * sec_hy
+-            {
++            if !frustum.intersects(vp, radius) {
+                 continue;
+             }
+             let min_dist = (world_pos - cam_pos).length() - radius;
+@@ -805,7 +857,7 @@ fn pass(
+     view: ViewQuery<VolumetricsView, With<VolumetricsEnabled>>,
+     pipeline: Option<Res<Pipeline>>,
+     visual: Option<Res<kjk_game::visual_settings::VisualSettings>>,
+-    state: Res<VolumetricState>,
++    (primary, extra): (Res<VolumetricState>, Res<SpireViews>),
+     queries: Option<Res<RayQueries>>,
+     structures: Option<Res<RayStructures>>,
+     view_uniforms: Res<ViewUniforms>,
+@@ -829,6 +881,11 @@ fn pass(
+     let march_rt_render = id.march_rt.and_then(|rid| compiled.render(&cache, rid));
+     let march_render = compiled.render(&cache, id.march);
+     let comp_render = compiled.render(&cache, id.composite);
++    let state = extra
++        .0
++        .iter()
++        .find(|(camera, _)| *camera == extracted.retained_view_entity.main_entity)
++        .map_or(primary.as_ref(), |(_, local)| local);
+     let has_suns = state.sun_dir.w > 0.5 || state.sun2_dir.w > 0.5;
+     if !has_suns && state.light_count == 0 {
+         return;
+@@ -915,7 +972,7 @@ fn pass(
+     }
+     let culled = if ss_opt {
+         let c = cull_volumetrics(
+-            &state,
++            state,
+             extracted.world_from_view.to_matrix(),
+             extracted.clip_from_view,
+             bounds,
+@@ -929,7 +986,7 @@ fn pass(
+     };
+     let cam_pos = extracted.world_from_view.translation();
+     let uniform_bytes = pack_uniform(
+-        &state,
++        state,
+         culled.as_ref(),
+         cam_pos,
+         bounds,
+diff --git a/crates/game_render/src/volumetrics/spire.rs b/crates/game_render/src/volumetrics/spire.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1df4cc9668d37d9540859b5c4f201682c4f5ee9
+--- /dev/null
++++ b/crates/game_render/src/volumetrics/spire.rs
+@@ -0,0 +1,308 @@
++//! K1 local scattering. Keep all usable sources until the camera is known.
++//! The existing late cull, scissor and near-first march stay in place.
++use super::{MAX_DIST, MAX_LIGHTS, Mat4, Vec3, VolLight};
++
++pub(super) fn requested(k1: bool, mode: Option<&str>) -> bool {
++    k1 && matches!(mode, None | Some("on"))
++}
++
++#[derive(Clone, Copy)]
++pub(super) struct Frustum {
++    tx: f32,
++    ty: f32,
++    sx: f32,
++    sy: f32,
++}
++
++impl Frustum {
++    pub(super) fn new(proj: Mat4) -> Option<Self> {
++        if !(proj.w_axis.w.abs() < 0.5 && proj.x_axis.x.abs() > 1e-5 && proj.y_axis.y.abs() > 1e-5)
++        {
++            return None;
++        }
++        // Match the conservative envelope of the late cull, including off-axis views.
++        let tx = (1.0 + proj.z_axis.x.abs()) / proj.x_axis.x.abs();
++        let ty = (1.0 + proj.z_axis.y.abs()) / proj.y_axis.y.abs();
++        Some(Self {
++            tx,
++            ty,
++            sx: (1.0 + tx * tx).sqrt(),
++            sy: (1.0 + ty * ty).sqrt(),
++        })
++    }
++
++    pub(super) fn intersects(self, p: Vec3, r: f32) -> bool {
++        let z = -p.z;
++        z + r > 0.5
++            && z - r < MAX_DIST
++            && p.x.abs() - z * self.tx <= r * self.sx
++            && p.y.abs() - z * self.ty <= r * self.sy
++    }
++
++    // Only the ranking tapers in the last fifth of a radius inside the boundary.
++    // Once packed, the lamp keeps the original colour and budget fade.
++    fn weight(self, p: Vec3, r: f32) -> f32 {
++        if !self.intersects(p, r) {
++            return 0.0;
++        }
++        let z = -p.z;
++        let overlap = (z + r - 0.5)
++            .min(MAX_DIST - z + r)
++            .min(r + (z * self.tx - p.x.abs()) / self.sx)
++            .min(r + (z * self.ty - p.y.abs()) / self.sy);
++        let t = (overlap / (0.20 * r)).clamp(0.0, 1.0);
++        t * t * (3.0 - 2.0 * t)
++    }
++}
++
++pub(super) struct Eye {
++    pub position: Vec3,
++    pub forward: Vec3,
++    pub view_from_world: Mat4,
++    pub frustum: Option<Frustum>,
++}
++
++#[derive(Default, Debug)]
++pub(super) struct Counts {
++    pub candidates: usize,
++    pub selected: usize,
++    pub visible: usize,
++    pub contributing: usize,
++}
++
++type Ranked = (f32, VolLight);
++
++// The input contains linear luminance, not a score from another camera.
++pub(super) fn select(
++    sources: &[Ranked],
++    eye: &Eye,
++    early: bool,
++    budget: usize,
++    ranked: &mut Vec<Ranked>,
++    packed: &mut [VolLight; MAX_LIGHTS],
++) -> Counts {
++    ranked.clear();
++    let mut counts = Counts::default();
++    let max_dist_sq = (MAX_DIST + 8.0) * (MAX_DIST + 8.0);
++    for &(luma, light) in sources {
++        let pos = light.pos_radius.truncate();
++        let radius = light.pos_radius.w;
++        let to_light = pos - eye.position;
++        let forward_dist = to_light.dot(eye.forward);
++        let dist_sq = to_light.length_squared();
++        if forward_dist < -radius || dist_sq > max_dist_sq {
++            continue;
++        }
++        counts.candidates += 1;
++        let mut edge = 1.0;
++        if early && let Some(f) = eye.frustum {
++            edge = f.weight(eye.view_from_world.transform_point3(pos), radius);
++            if edge <= 0.0 {
++                continue;
++            }
++        }
++        let fwd_dot = if dist_sq > 1e-6 {
++            forward_dist / dist_sq.sqrt()
++        } else {
++            1.0
++        };
++        let view_weight = 0.35 + 0.65 * ((fwd_dot + 0.2) / 1.2).clamp(0.0, 1.0);
++        let score = (luma * radius.clamp(1.0, 14.0) * view_weight) / (1.0 + dist_sq * 0.06);
++        ranked.push((score * edge, light));
++    }
++    // Stable ordering also preserves the engine's tie handling. The first
++    // unselected *visible* light determines the cutoff for the new path.
++    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
++    let cutoff_score = ranked.get(budget).map_or(0.0, |c| c.0);
++    for (dst, &(score, mut light)) in packed.iter_mut().zip(ranked.iter().take(budget)) {
++        if cutoff_score > 0.0 && score < cutoff_score * 1.25 {
++            let fade = ((score / cutoff_score - 1.0) / 0.25).clamp(0.0, 1.0);
++            let c = light.color_strength.truncate() * fade;
++            light.color_strength = c.extend(light.color_strength.w);
++        }
++        *dst = light;
++        counts.selected += 1;
++        if early
++            || eye.frustum.is_none_or(|f| {
++                f.intersects(
++                    eye.view_from_world
++                        .transform_point3(light.pos_radius.truncate()),
++                    light.pos_radius.w,
++                )
++            })
++        {
++            counts.visible += 1;
++            counts.contributing += usize::from(light.color_strength.truncate().max_element() > 0.0);
++        }
++    }
++    counts
++}
++
++#[cfg(test)]
++mod tests {
++    use super::super::{UVec4, Vec4};
++    use super::super::{VolumetricState, cull_volumetrics, pack_uniform};
++    use super::*;
++
++    fn lens() -> Mat4 {
++        // KJK's reverse-Z projection, horizontal and vertical FOV 90 degrees.
++        Mat4::from_cols(Vec4::X, Vec4::Y, Vec4::NEG_W, Vec4::Z * 0.1)
++    }
++
++    fn camera(yaw: f32, proj: Mat4) -> Eye {
++        let world = Mat4::from_rotation_y(yaw);
++        Eye {
++            position: Vec3::ZERO,
++            forward: world.transform_vector3(Vec3::NEG_Z),
++            view_from_world: world.inverse(),
++            frustum: Frustum::new(proj),
++        }
++    }
++
++    // Positive depth is in front of the zero-yaw camera.
++    fn source(x: f32, y: f32, depth: f32, luma: f32) -> Ranked {
++        (
++            luma,
++            VolLight {
++                pos_radius: Vec4::new(x, y, -depth, 1.0),
++                color_strength: Vec3::splat(luma).extend(0.0),
++                aim_cone: Vec4::new(0.0, -1.0, 0.0, 0.65),
++            },
++        )
++    }
++
++    fn run(sources: &[Ranked], eye: &Eye, early: bool, budget: usize) -> (VolumetricState, Counts) {
++        let mut state = VolumetricState::default();
++        let counts = select(
++            sources,
++            eye,
++            early,
++            budget,
++            &mut Vec::new(),
++            &mut state.lights,
++        );
++        state.light_count = counts.selected as u32;
++        (state, counts)
++    }
++
++    #[test]
++    fn only_k1_and_known_modes() {
++        for mode in [None, Some("on"), Some("off"), Some("bad")] {
++            assert!(!requested(false, mode));
++        }
++        assert!(requested(true, None) && requested(true, Some("on")));
++        assert!(!requested(true, Some("off")) && !requested(true, Some("bad")));
++    }
++
++    #[test]
++    fn replaces_a_brighter_offscreen_lamp_at_both_limits() {
++        let eye = camera(0.0, lens());
++        let front = source(0.0, 0.0, 8.0, 1.0);
++        let side = source(21.0_f32.sqrt(), 0.0, 2.0, 1.0);
++        for budget in [10, 16] {
++            let mut lights = vec![front, side];
++            for i in 1..budget {
++                lights.push(source(0.1 * i as f32, 0.0, 4.0, 2.0));
++            }
++            let (before, b) = run(&lights, &eye, false, budget);
++            let (after, a) = run(&lights, &eye, true, budget);
++            assert_eq!(b.candidates, budget + 1);
++            assert_eq!(b.selected, budget);
++            assert_eq!(b.visible, budget - 1);
++            assert_eq!(before.lights[budget - 1].pos_radius, side.1.pos_radius);
++            assert_eq!(after.lights[budget - 1].pos_radius, front.1.pos_radius);
++            assert_eq!(after.lights[budget - 1].aim_cone, front.1.aim_cone);
++            assert_eq!(a.visible, budget);
++            assert_eq!(a.contributing, budget);
++        }
++    }
++
++    #[test]
++    fn the_edge_changes_rank_without_tinting_the_sphere() {
++        let eye = camera(0.0, lens());
++        let f = eye.frustum.unwrap();
++        for (i, expected) in [0.0, 0.15625, 0.5, 0.84375, 1.0].iter().enumerate() {
++            let x = 5.0 + f.sx * (1.0 - i as f32 * 0.05);
++            let w = f.weight(Vec3::new(x, 0.0, -5.0), 1.0);
++            assert!((w - expected).abs() < 1e-4);
++        }
++        let edge = source(5.0 + 0.9 * f.sx, 0.0, 5.0, 1.0);
++        let (state, c) = run(&[edge], &eye, true, 10);
++        assert_eq!(c.visible, 1);
++        assert_eq!(state.lights[0].color_strength, edge.1.color_strength);
++    }
++
++    #[test]
++    fn depth_vertical_and_shifted_projection() {
++        let mut proj = lens();
++        let f = Frustum::new(proj).unwrap();
++        assert!(!f.intersects(Vec3::new(0.0, 0.0, 0.5), 1.0));
++        assert!(f.intersects(Vec3::new(0.0, 0.0, 0.49), 1.0));
++        assert!(!f.intersects(Vec3::new(0.0, 0.0, -37.0), 1.0));
++        assert!(f.intersects(Vec3::new(0.0, 0.0, -36.9), 1.0));
++        assert!(!f.intersects(Vec3::new(0.0, -7.0, -5.0), 1.0));
++        let p = Vec3::new(7.0, 0.0, -5.0);
++        assert!(!f.intersects(p, 1.0));
++        proj.z_axis.x = -0.5;
++        assert!(Frustum::new(proj).unwrap().intersects(p, 1.0));
++    }
++
++    #[test]
++    fn opposite_views_select_independently() {
++        let lights = [source(0.0, 0.0, 5.0, 0.8), source(0.0, 0.0, -7.0, 0.6)];
++        for (i, yaw) in [0.0, std::f32::consts::PI].iter().enumerate() {
++            let (state, c) = run(&lights, &camera(*yaw, lens()), true, 10);
++            assert_eq!(c.candidates, 1);
++            assert_eq!(state.lights[0].pos_radius, lights[i].1.pos_radius);
++        }
++    }
++
++    #[test]
++    fn non_perspective_keeps_legacy_order_and_fade() {
++        let eye = camera(0.0, Mat4::IDENTITY);
++        let lights = [source(14.0, 0.0, 1.0, 2.0), source(0.0, 48.0, 0.0, 1.0)];
++        let (a, c) = run(&lights, &eye, true, 10);
++        let (b, _) = run(&lights, &eye, false, 10);
++        assert_eq!(c.visible, 1);
++        assert_eq!(a.lights[0].pos_radius, b.lights[0].pos_radius);
++        assert_eq!(a.lights[0].color_strength, b.lights[0].color_strength);
++        assert_eq!(run(&[], &eye, true, 16).0.light_count, 0);
++    }
++
++    #[test]
++    fn cutoff_excludes_hidden_competitors_and_preserves_legacy_ties() {
++        let eye = camera(0.0, lens());
++        let mut lights = vec![source(0.0, 0.0, 2.0, 1.0); 10];
++        lights.push(source(0.0, 0.0, 2.0, 0.9));
++        lights.push(source(8.0, 0.0, 2.0, 12.0));
++        let (state, c) = run(&lights, &eye, true, 10);
++        assert_eq!(c.visible, 10);
++        assert!((state.lights[0].color_strength.x - 4.0 / 9.0).abs() < 1e-5);
++        lights[10] = lights[0];
++        let (_, tied) = run(&lights, &eye, true, 10);
++        assert_eq!(tied.visible, 10);
++        assert_eq!(tied.contributing, 0);
++    }
++
++    #[test]
++    fn gpu_layout_scissor_and_march_order() {
++        let lamps = [source(0.0, 0.0, 12.0, 5.0), source(0.0, 0.0, 6.0, 0.4)];
++        let bounds = UVec4::new(0, 0, 1920, 1080);
++        let (state, _) = run(&lamps, &camera(0.0, lens()), true, 10);
++        let culled = cull_volumetrics(&state, Mat4::IDENTITY, lens(), bounds);
++        assert!(
++            culled
++                .scissor
++                .is_some_and(|[_, _, w, h]| w < 1920 && h < 1080)
++        );
++        assert!(!culled.sun1_visible && !culled.sun2_visible);
++        assert_eq!(culled.lights[0].pos_radius.z, -6.0);
++        for plan in [Some(&culled), None] {
++            let bytes = pack_uniform(&state, plan, Vec3::ZERO, bounds, 3, 1.0, 1);
++            assert_eq!(bytes.len(), 1648);
++            assert_eq!(u32::from_le_bytes(bytes[100..104].try_into().unwrap()), 2);
++            let z = f32::from_le_bytes(bytes[120..124].try_into().unwrap());
++            assert_eq!(z, if plan.is_some() { -6.0 } else { -12.0 });
++        }
++    }
++}

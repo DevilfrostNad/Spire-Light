@@ -3,13 +3,36 @@
 </p>
 
 <p align="center">
-  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>MANAAN AND LEHON 0.5.0</strong>
+  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>VOLUMETRIC LIGHTING 0.6.0</strong>
 </p>
 <p align="center">
   <a href="../README.md">Русский</a>　·　<a href="#downloads">Endar Spire</a>　·　<a href="#dialogue-lighting--030-experiment">Dialogue</a>　·　<a href="../LORE.md">Art direction (RU)</a>　·　<a href="../source/README.md">Build guide (RU)</a>
 </p>
 
 **Spire Light** improves the graphics of the first *Star Wars: Knights of the Old Republic* in KJK while preserving the original [art direction (RU)](../LORE.md). The **Mods** menu supports [Endar Spire](#downloads) and [Dantooine Haze](#dantooine--040).
+
+## Volumetric lighting · 0.6.0
+
+**[↓ KJK patches and tools](../dist/0.6.0/Spire-Light-Volumetrics-K1-0.6.0.zip?raw=true)** · [Build and upgrade (RU)](../experimental/volumetrics/README.md) · [↓ Interactive model](../dist/0.6.0/Spire-Light-Volumetrics.html?raw=true) · [SHA-256](../dist/0.6.0/SHA256SUMS)
+
+As you turn in a cantina, a bright lamp off to one side can displace the light in front of you. Spire Light now checks the reach of each lamp or blade against the camera view before assigning the 10 slots on Low or 16 on High. Priority falls smoothly at the edges. Light positions and colours stay intact.
+
+![Five slots go to lights outside the view on the left. On the right all ten overlap the view.](assets/volumetrics-v06.png)
+
+*Synthetic example with 59 lamps. Light A overlaps the view, while the nearer B falls outside it. We checked the model against the Rust implementation at every degree from 0° to 180°.*
+
+<details>
+<summary><strong>Local scattering in the test scene</strong></summary>
+
+![False-colour scattering on Low and High with a shared intensity scale.](assets/scattering-v06.png)
+
+The local scattering loop from KJK ran on the same set of lights with a shared false-colour scale across the four panels. The patch preserves the original light colours in game. [Method and limitations (RU)](../experimental/volumetrics/VALIDATION.md).
+
+</details>
+
+**Rebuild KJK 0.26.1 to play.** Choose `all` for volumetrics, ocean reflections, grass and dialogue on a clean source tree. Choose `volume` for lighting only or to upgrade an existing combined 0.5.0 tree. The new selection runs in KOTOR I's standard volumetric pass. Fog grid areas keep their own lighting path.
+
+The [capture tool (RU)](../testing/volumetrics/README.md) compares 14 pairs of frames in either Taris cantina or an Anchorhead combat test. In-game captures and frame rate measurements are pending.
 
 ## Manaan and Lehon · 0.5.0
 

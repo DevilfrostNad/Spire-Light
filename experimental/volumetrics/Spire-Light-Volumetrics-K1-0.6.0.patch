@@ -1,0 +1,667 @@
+diff --git a/crates/game_render/src/volumetrics.rs b/crates/game_render/src/volumetrics.rs
+index 69ae45738564167990f5ea3caa78bb423569b00c..5f02430e575573c3dd329f67e942eccbeaa12602 100644
+--- a/crates/game_render/src/volumetrics.rs
++++ b/crates/game_render/src/volumetrics.rs
+@@ -6,6 +6,8 @@
+ //! Controlled via `KJK_VOLUMETRICS=off` (or `KJK_PHASE5=off`),
+ //! `KJK_VOLUMETRICS_STRENGTH=<f32>` (default `1.0`), and `KJK_VOLUMETRICS_DEBUG=1`.
+ 
++mod spire;
++
+ use std::collections::HashMap;
+ use std::sync::OnceLock;
+ 
+@@ -31,6 +33,7 @@ use bevy::render::render_resource::{
+     TextureViewId,
+ };
+ use bevy::render::renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery};
++use bevy::render::sync_world::MainEntity;
+ use bevy::render::view::{
+     ExtractedView, RetainedViewEntity, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms,
+ };
+@@ -101,6 +104,51 @@ fn debug_mode() -> u32 {
+     })
+ }
+ 
++// Most frames have one view. Keep the primary state and the GPU layout
++// unchanged. Only additional scene cameras need an extra packed list.
++#[derive(Resource, ExtractResource, Default, Clone)]
++#[extract_app(bevy::render::RenderApp)]
++struct SpireViews(Vec<(MainEntity, VolumetricState)>);
++
++#[derive(Resource, Default)]
++struct SpireStats {
++    active: bool,
++    enabled: bool,
++    fog_grid: bool,
++    quality: &'static str,
++    budget: usize,
++    blades: usize,
++    counts: spire::Counts,
++}
++
++// Update reports the last completed CPU selection for the first scene camera.
++// These counters cannot tell whether depth or walls obscured a lamp.
++fn spire_facts(
++    stats: Res<SpireStats>,
++    due: Option<Res<console::DumpDue>>,
++    facts: Option<ResMut<console::DumpFacts>>,
++) {
++    if due.is_some_and(|d| d.0)
++        && let Some(mut facts) = facts
++    {
++        facts.0.insert(
++            "spire_volumetrics".into(),
++            serde_json::json!({
++                "active": stats.active,
++                "enabled": stats.enabled,
++                "fog_grid": stats.fog_grid,
++                "quality": stats.quality,
++                "budget": stats.budget,
++                "blades": stats.blades,
++                "candidates": stats.counts.candidates,
++                "selected": stats.counts.selected,
++                "visible": stats.counts.visible,
++                "nonzero": stats.counts.contributing,
++            }),
++        );
++    }
++}
++
+ pub struct VolumetricsPlugin;
+ 
+ impl Plugin for VolumetricsPlugin {
+@@ -108,9 +156,13 @@ impl Plugin for VolumetricsPlugin {
+         crate::shaders::VOLUMETRICS.load(app);
+         app.init_resource::<FittedVolumeLights>()
+             .init_resource::<VolumetricState>()
++            .init_resource::<SpireViews>()
++            .init_resource::<SpireStats>()
++            .add_systems(Update, spire_facts.before(console::ConsoleQueue))
+             .add_plugins((
+                 ExtractComponentPlugin::<VolumetricsEnabled>::default(),
+                 ExtractResourcePlugin::<VolumetricState>::default(),
++                ExtractResourcePlugin::<SpireViews>::default(),
+             ))
+             .add_systems(
+                 Last,
+@@ -182,26 +234,38 @@ fn gather_volumetric_lights(
+     blades: Option<Res<BladeLights>>,
+     fog_grid: Option<Res<crate::fog_grid::FogGridArea>>,
+     air: Option<Res<crate::weather_air::AirNow>>,
+-    cameras: Query<(&GlobalTransform, Has<VolumetricsEnabled>), SceneCamera>,
++    cameras: Query<(Entity, &GlobalTransform, &Camera), (SceneCamera, With<VolumetricsEnabled>)>,
++    mut sources: Local<Vec<(f32, VolLight)>>,
++    mut extra: ResMut<SpireViews>,
++    mut stats: ResMut<SpireStats>,
+     mut candidates: Local<Vec<(f32, VolLight)>>,
+     mut state: ResMut<VolumetricState>,
+ ) {
+     let visual = kjk_game::visual_settings::active(visual.as_deref());
+-    let active_cam = cameras.iter().find(|(_, has)| *has);
++    extra.0.clear();
++    sources.clear();
++    let budget = match visual.volumetrics_quality {
++        kjk_game::visual_settings::VolumetricsQuality::Off => 0,
++        kjk_game::visual_settings::VolumetricsQuality::Low => 10,
++        _ => 16,
++    };
++    *stats = SpireStats {
++        quality: visual.volumetrics_quality.name(),
++        budget,
++        blades: blades.as_ref().map_or(0, |b| b.0.len()),
++        fog_grid: fog_grid.is_some_and(|g| g.tuning().is_some()),
++        ..default()
++    };
+     if !lighting.is_some_and(|mode| mode.enhanced())
+         || visual.volumetrics_quality == kjk_game::visual_settings::VolumetricsQuality::Off
+         || visual.volumetrics_strength <= 0.0
+-        || active_cam.is_none()
++        || cameras.is_empty()
+     {
+         if state.light_count != 0 || state.sun_dir.w != 0.0 || state.sun2_dir.w != 0.0 {
+             *state = VolumetricState::default();
+         }
+         return;
+     }
+-    let (cam_pos, cam_fwd) = active_cam.map_or((Vec3::ZERO, Vec3::NEG_Z), |(xf, _)| {
+-        (xf.translation(), xf.forward().as_vec3())
+-    });
+-
+     // The area's air (`weather_air.rs`) gives the sun's shafts its colour.
+     // An area without a look file has no air, and keeps white.
+     let air_colour = air
+@@ -236,10 +300,9 @@ fn gather_volumetric_lights(
+         (Vec4::ZERO, Vec4::ZERO, Vec4::ZERO, Vec4::ZERO)
+     };
+ 
+-    candidates.clear();
+     // The fog grid lights the air from the lamps, so this pass keeps only
+     // the sun's shafts.
+-    if fog_grid.is_some_and(|grid| grid.tuning().is_some()) {
++    if stats.fog_grid {
+         if state.light_count != 0
+             || state.sun_dir != sun_dir
+             || state.sun_color != sun_color
+@@ -257,31 +320,22 @@ fn gather_volumetric_lights(
+         }
+         return;
+     }
+-    let max_dist_sq = (MAX_DIST + 8.0) * (MAX_DIST + 8.0);
++    static MODE: OnceLock<Option<String>> = OnceLock::new();
++    let mode = MODE.get_or_init(|| std::env::var("KJK_SPIRE_VOLUMETRICS").ok());
++    let k1 = primary
++        .get()
++        .is_some_and(|scene| scene.game == Some(vfs::Game::Kotor1));
++    let early = spire::requested(k1, mode.as_deref());
++    stats.active = true;
++    stats.enabled = early;
+     let push_candidate =
+         |list: &mut Vec<(f32, VolLight)>, pos: Vec3, radius: f32, rgb: Vec3, aim: Vec4| {
+             let luma = rgb.x * 0.299 + rgb.y * 0.587 + rgb.z * 0.114;
+             if luma <= 0.04 || radius <= 0.2 {
+                 return;
+             }
+-            let to_light = pos - cam_pos;
+-            let forward_dist = to_light.dot(cam_fwd);
+-            if forward_dist < -radius {
+-                return;
+-            }
+-            let dist_sq = to_light.length_squared();
+-            if dist_sq > max_dist_sq {
+-                return;
+-            }
+-            let fwd_dot = if dist_sq > 1e-6 {
+-                forward_dist / dist_sq.sqrt()
+-            } else {
+-                1.0
+-            };
+-            let view_weight = 0.35 + 0.65 * ((fwd_dot + 0.2) / 1.2).clamp(0.0, 1.0);
+-            let score = (luma * radius.clamp(1.0, 14.0) * view_weight) / (1.0 + dist_sq * 0.06);
+             list.push((
+-                score,
++                luma,
+                 VolLight {
+                     pos_radius: pos.extend(radius),
+                     color_strength: rgb.extend(0.0),
+@@ -294,7 +348,7 @@ fn gather_volumetric_lights(
+         let pos = light.position_radius.truncate();
+         let radius = light.position_radius.w;
+         let lin_col = light.colour;
+-        push_candidate(&mut candidates, pos, radius, lin_col, light.aim);
++        push_candidate(&mut sources, pos, radius, lin_col, light.aim);
+     }
+ 
+     if let Some(blades) = blades.as_ref() {
+@@ -307,7 +361,7 @@ fn gather_volumetric_lights(
+                 light.color_multiplier.y.max(0.0).powf(2.2),
+                 light.color_multiplier.z.max(0.0).powf(2.2),
+             ) * mult;
+-            push_candidate(&mut candidates, pos, radius, lin_col, Vec4::ZERO);
++            push_candidate(&mut sources, pos, radius, lin_col, Vec4::ZERO);
+         }
+     }
+ 
+@@ -328,37 +382,46 @@ fn gather_volumetric_lights(
+                     light.color_multiplier.y.max(0.0).powf(2.2),
+                     light.color_multiplier.z.max(0.0).powf(2.2),
+                 ) * (mult * 0.25);
+-                push_candidate(&mut candidates, pos, radius, lin_col, Vec4::ZERO);
++                push_candidate(&mut sources, pos, radius, lin_col, Vec4::ZERO);
+             }
+         }
+     }
+ 
+-    candidates.sort_by(|a, b| b.0.total_cmp(&a.0));
+-    let budget = match visual.volumetrics_quality {
+-        kjk_game::visual_settings::VolumetricsQuality::Low => 10,
+-        _ => 16,
+-    };
+-    let mut packed = [VolLight::default(); MAX_LIGHTS];
+-    let count = candidates.len().min(budget);
+-    let cutoff_score = candidates.get(budget).map_or(0.0, |c| c.0);
+-    for (dst, &(score, src)) in packed.iter_mut().zip(candidates.iter().take(budget)) {
+-        let mut light = src;
+-        if cutoff_score > 0.0 && score < cutoff_score * 1.25 {
+-            let fade = ((score / cutoff_score - 1.0) / 0.25).clamp(0.0, 1.0);
+-            let c = light.color_strength.truncate() * fade;
+-            light.color_strength = c.extend(light.color_strength.w);
++    // Camera::clip_from_view is the unjittered matrix Bevy extracts for this
++    // camera. Never prefilter another view's candidates with the first eye.
++    for (index, (entity, xf, camera)) in cameras.iter().enumerate() {
++        let eye = spire::Eye {
++            position: xf.translation(),
++            forward: xf.forward().as_vec3(),
++            view_from_world: xf.to_matrix().inverse(),
++            frustum: spire::Frustum::new(camera.clip_from_view()),
++        };
++        let mut selected = VolumetricState {
++            sun_dir,
++            sun_color,
++            sun2_dir,
++            sun2_color,
++            ..default()
++        };
++        let counts = spire::select(
++            &sources,
++            &eye,
++            early,
++            budget,
++            &mut candidates,
++            &mut selected.lights,
++        );
++        selected.light_count = counts.selected as u32;
++        if index == 0 {
++            *state = selected;
++            stats.counts = counts;
++            if !early {
++                break;
++            }
++        } else {
++            extra.0.push((MainEntity::from(entity), selected));
+         }
+-        *dst = light;
+     }
+-
+-    *state = VolumetricState {
+-        sun_dir,
+-        sun_color,
+-        sun2_dir,
+-        sun2_color,
+-        light_count: count as u32,
+-        lights: packed,
+-    };
+ }
+ 
+ #[derive(Resource)]
+@@ -609,33 +672,22 @@ pub(crate) fn cull_volumetrics(
+     let sun2_visible =
+         state.sun2_dir.w > 0.5 && sun_in_frustum(view_from_world, proj, state.sun2_dir.truncate());
+ 
+-    let is_persp =
+-        proj.w_axis.w.abs() < 0.5 && proj.x_axis.x.abs() > 1e-5 && proj.y_axis.y.abs() > 1e-5;
++    let frustum = spire::Frustum::new(proj);
+     let count = (state.light_count as usize).min(MAX_LIGHTS);
+     let mut visible: Vec<(f32, VolLight)> = Vec::with_capacity(count);
+-    let mut full_scissor = sun1_visible || sun2_visible || !is_persp;
++    let mut full_scissor = sun1_visible || sun2_visible || frustum.is_none();
+     let mut min_u = 1.0f32;
+     let mut min_v = 1.0f32;
+     let mut max_u = 0.0f32;
+     let mut max_v = 0.0f32;
+ 
+-    if is_persp {
+-        let tan_hx = (1.0 + proj.z_axis.x.abs()) / proj.x_axis.x.abs();
+-        let tan_hy = (1.0 + proj.z_axis.y.abs()) / proj.y_axis.y.abs();
+-        let sec_hx = (1.0 + tan_hx * tan_hx).sqrt();
+-        let sec_hy = (1.0 + tan_hy * tan_hy).sqrt();
+-
++    if let Some(frustum) = frustum {
+         for &light in &state.lights[..count] {
+             let world_pos = light.pos_radius.truncate();
+             let radius = light.pos_radius.w.max(0.1);
+             let vp = view_from_world.transform_point3(world_pos);
+             let z_fwd = -vp.z;
+-            if z_fwd + radius <= 0.5 || z_fwd - radius >= MAX_DIST {
+-                continue;
+-            }
+-            if vp.x.abs() - z_fwd * tan_hx > radius * sec_hx
+-                || vp.y.abs() - z_fwd * tan_hy > radius * sec_hy
+-            {
++            if !frustum.intersects(vp, radius) {
+                 continue;
+             }
+             let min_dist = (world_pos - cam_pos).length() - radius;
+@@ -805,7 +857,7 @@ fn pass(
+     view: ViewQuery<VolumetricsView, With<VolumetricsEnabled>>,
+     pipeline: Option<Res<Pipeline>>,
+     visual: Option<Res<kjk_game::visual_settings::VisualSettings>>,
+-    state: Res<VolumetricState>,
++    (primary, extra): (Res<VolumetricState>, Res<SpireViews>),
+     queries: Option<Res<RayQueries>>,
+     structures: Option<Res<RayStructures>>,
+     view_uniforms: Res<ViewUniforms>,
+@@ -829,6 +881,11 @@ fn pass(
+     let march_rt_render = id.march_rt.and_then(|rid| compiled.render(&cache, rid));
+     let march_render = compiled.render(&cache, id.march);
+     let comp_render = compiled.render(&cache, id.composite);
++    let state = extra
++        .0
++        .iter()
++        .find(|(camera, _)| *camera == extracted.retained_view_entity.main_entity)
++        .map_or(primary.as_ref(), |(_, local)| local);
+     let has_suns = state.sun_dir.w > 0.5 || state.sun2_dir.w > 0.5;
+     if !has_suns && state.light_count == 0 {
+         return;
+@@ -915,7 +972,7 @@ fn pass(
+     }
+     let culled = if ss_opt {
+         let c = cull_volumetrics(
+-            &state,
++            state,
+             extracted.world_from_view.to_matrix(),
+             extracted.clip_from_view,
+             bounds,
+@@ -929,7 +986,7 @@ fn pass(
+     };
+     let cam_pos = extracted.world_from_view.translation();
+     let uniform_bytes = pack_uniform(
+-        &state,
++        state,
+         culled.as_ref(),
+         cam_pos,
+         bounds,
+diff --git a/crates/game_render/src/volumetrics/spire.rs b/crates/game_render/src/volumetrics/spire.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1df4cc9668d37d9540859b5c4f201682c4f5ee9
+--- /dev/null
++++ b/crates/game_render/src/volumetrics/spire.rs
+@@ -0,0 +1,308 @@
++//! K1 local scattering. Keep all usable sources until the camera is known.
++//! The existing late cull, scissor and near-first march stay in place.
++use super::{MAX_DIST, MAX_LIGHTS, Mat4, Vec3, VolLight};
++
++pub(super) fn requested(k1: bool, mode: Option<&str>) -> bool {
++    k1 && matches!(mode, None | Some("on"))
++}
++
++#[derive(Clone, Copy)]
++pub(super) struct Frustum {
++    tx: f32,
++    ty: f32,
++    sx: f32,
++    sy: f32,
++}
++
++impl Frustum {
++    pub(super) fn new(proj: Mat4) -> Option<Self> {
++        if !(proj.w_axis.w.abs() < 0.5 && proj.x_axis.x.abs() > 1e-5 && proj.y_axis.y.abs() > 1e-5)
++        {
++            return None;
++        }
++        // Match the conservative envelope of the late cull, including off-axis views.
++        let tx = (1.0 + proj.z_axis.x.abs()) / proj.x_axis.x.abs();
++        let ty = (1.0 + proj.z_axis.y.abs()) / proj.y_axis.y.abs();
++        Some(Self {
++            tx,
++            ty,
++            sx: (1.0 + tx * tx).sqrt(),
++            sy: (1.0 + ty * ty).sqrt(),
++        })
++    }
++
++    pub(super) fn intersects(self, p: Vec3, r: f32) -> bool {
++        let z = -p.z;
++        z + r > 0.5
++            && z - r < MAX_DIST
++            && p.x.abs() - z * self.tx <= r * self.sx
++            && p.y.abs() - z * self.ty <= r * self.sy
++    }
++
++    // Only the ranking tapers in the last fifth of a radius inside the boundary.
++    // Once packed, the lamp keeps the original colour and budget fade.
++    fn weight(self, p: Vec3, r: f32) -> f32 {
++        if !self.intersects(p, r) {
++            return 0.0;
++        }
++        let z = -p.z;
++        let overlap = (z + r - 0.5)
++            .min(MAX_DIST - z + r)
++            .min(r + (z * self.tx - p.x.abs()) / self.sx)
++            .min(r + (z * self.ty - p.y.abs()) / self.sy);
++        let t = (overlap / (0.20 * r)).clamp(0.0, 1.0);
++        t * t * (3.0 - 2.0 * t)
++    }
++}
++
++pub(super) struct Eye {
++    pub position: Vec3,
++    pub forward: Vec3,
++    pub view_from_world: Mat4,
++    pub frustum: Option<Frustum>,
++}
++
++#[derive(Default, Debug)]
++pub(super) struct Counts {
++    pub candidates: usize,
++    pub selected: usize,
++    pub visible: usize,
++    pub contributing: usize,
++}
++
++type Ranked = (f32, VolLight);
++
++// The input contains linear luminance, not a score from another camera.
++pub(super) fn select(
++    sources: &[Ranked],
++    eye: &Eye,
++    early: bool,
++    budget: usize,
++    ranked: &mut Vec<Ranked>,
++    packed: &mut [VolLight; MAX_LIGHTS],
++) -> Counts {
++    ranked.clear();
++    let mut counts = Counts::default();
++    let max_dist_sq = (MAX_DIST + 8.0) * (MAX_DIST + 8.0);
++    for &(luma, light) in sources {
++        let pos = light.pos_radius.truncate();
++        let radius = light.pos_radius.w;
++        let to_light = pos - eye.position;
++        let forward_dist = to_light.dot(eye.forward);
++        let dist_sq = to_light.length_squared();
++        if forward_dist < -radius || dist_sq > max_dist_sq {
++            continue;
++        }
++        counts.candidates += 1;
++        let mut edge = 1.0;
++        if early && let Some(f) = eye.frustum {
++            edge = f.weight(eye.view_from_world.transform_point3(pos), radius);
++            if edge <= 0.0 {
++                continue;
++            }
++        }
++        let fwd_dot = if dist_sq > 1e-6 {
++            forward_dist / dist_sq.sqrt()
++        } else {
++            1.0
++        };
++        let view_weight = 0.35 + 0.65 * ((fwd_dot + 0.2) / 1.2).clamp(0.0, 1.0);
++        let score = (luma * radius.clamp(1.0, 14.0) * view_weight) / (1.0 + dist_sq * 0.06);
++        ranked.push((score * edge, light));
++    }
++    // Stable ordering also preserves the engine's tie handling. The first
++    // unselected *visible* light determines the cutoff for the new path.
++    ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
++    let cutoff_score = ranked.get(budget).map_or(0.0, |c| c.0);
++    for (dst, &(score, mut light)) in packed.iter_mut().zip(ranked.iter().take(budget)) {
++        if cutoff_score > 0.0 && score < cutoff_score * 1.25 {
++            let fade = ((score / cutoff_score - 1.0) / 0.25).clamp(0.0, 1.0);
++            let c = light.color_strength.truncate() * fade;
++            light.color_strength = c.extend(light.color_strength.w);
++        }
++        *dst = light;
++        counts.selected += 1;
++        if early
++            || eye.frustum.is_none_or(|f| {
++                f.intersects(
++                    eye.view_from_world
++                        .transform_point3(light.pos_radius.truncate()),
++                    light.pos_radius.w,
++                )
++            })
++        {
++            counts.visible += 1;
++            counts.contributing += usize::from(light.color_strength.truncate().max_element() > 0.0);
++        }
++    }
++    counts
++}
++
++#[cfg(test)]
++mod tests {
++    use super::super::{UVec4, Vec4};
++    use super::super::{VolumetricState, cull_volumetrics, pack_uniform};
++    use super::*;
++
++    fn lens() -> Mat4 {
++        // KJK's reverse-Z projection, horizontal and vertical FOV 90 degrees.
++        Mat4::from_cols(Vec4::X, Vec4::Y, Vec4::NEG_W, Vec4::Z * 0.1)
++    }
++
++    fn camera(yaw: f32, proj: Mat4) -> Eye {
++        let world = Mat4::from_rotation_y(yaw);
++        Eye {
++            position: Vec3::ZERO,
++            forward: world.transform_vector3(Vec3::NEG_Z),
++            view_from_world: world.inverse(),
++            frustum: Frustum::new(proj),
++        }
++    }
++
++    // Positive depth is in front of the zero-yaw camera.
++    fn source(x: f32, y: f32, depth: f32, luma: f32) -> Ranked {
++        (
++            luma,
++            VolLight {
++                pos_radius: Vec4::new(x, y, -depth, 1.0),
++                color_strength: Vec3::splat(luma).extend(0.0),
++                aim_cone: Vec4::new(0.0, -1.0, 0.0, 0.65),
++            },
++        )
++    }
++
++    fn run(sources: &[Ranked], eye: &Eye, early: bool, budget: usize) -> (VolumetricState, Counts) {
++        let mut state = VolumetricState::default();
++        let counts = select(
++            sources,
++            eye,
++            early,
++            budget,
++            &mut Vec::new(),
++            &mut state.lights,
++        );
++        state.light_count = counts.selected as u32;
++        (state, counts)
++    }
++
++    #[test]
++    fn only_k1_and_known_modes() {
++        for mode in [None, Some("on"), Some("off"), Some("bad")] {
++            assert!(!requested(false, mode));
++        }
++        assert!(requested(true, None) && requested(true, Some("on")));
++        assert!(!requested(true, Some("off")) && !requested(true, Some("bad")));
++    }
++
++    #[test]
++    fn replaces_a_brighter_offscreen_lamp_at_both_limits() {
++        let eye = camera(0.0, lens());
++        let front = source(0.0, 0.0, 8.0, 1.0);
++        let side = source(21.0_f32.sqrt(), 0.0, 2.0, 1.0);
++        for budget in [10, 16] {
++            let mut lights = vec![front, side];
++            for i in 1..budget {
++                lights.push(source(0.1 * i as f32, 0.0, 4.0, 2.0));
++            }
++            let (before, b) = run(&lights, &eye, false, budget);
++            let (after, a) = run(&lights, &eye, true, budget);
++            assert_eq!(b.candidates, budget + 1);
++            assert_eq!(b.selected, budget);
++            assert_eq!(b.visible, budget - 1);
++            assert_eq!(before.lights[budget - 1].pos_radius, side.1.pos_radius);
++            assert_eq!(after.lights[budget - 1].pos_radius, front.1.pos_radius);
++            assert_eq!(after.lights[budget - 1].aim_cone, front.1.aim_cone);
++            assert_eq!(a.visible, budget);
++            assert_eq!(a.contributing, budget);
++        }
++    }
++
++    #[test]
++    fn the_edge_changes_rank_without_tinting_the_sphere() {
++        let eye = camera(0.0, lens());
++        let f = eye.frustum.unwrap();
++        for (i, expected) in [0.0, 0.15625, 0.5, 0.84375, 1.0].iter().enumerate() {
++            let x = 5.0 + f.sx * (1.0 - i as f32 * 0.05);
++            let w = f.weight(Vec3::new(x, 0.0, -5.0), 1.0);
++            assert!((w - expected).abs() < 1e-4);
++        }
++        let edge = source(5.0 + 0.9 * f.sx, 0.0, 5.0, 1.0);
++        let (state, c) = run(&[edge], &eye, true, 10);
++        assert_eq!(c.visible, 1);
++        assert_eq!(state.lights[0].color_strength, edge.1.color_strength);
++    }
++
++    #[test]
++    fn depth_vertical_and_shifted_projection() {
++        let mut proj = lens();
++        let f = Frustum::new(proj).unwrap();
++        assert!(!f.intersects(Vec3::new(0.0, 0.0, 0.5), 1.0));
++        assert!(f.intersects(Vec3::new(0.0, 0.0, 0.49), 1.0));
++        assert!(!f.intersects(Vec3::new(0.0, 0.0, -37.0), 1.0));
++        assert!(f.intersects(Vec3::new(0.0, 0.0, -36.9), 1.0));
++        assert!(!f.intersects(Vec3::new(0.0, -7.0, -5.0), 1.0));
++        let p = Vec3::new(7.0, 0.0, -5.0);
++        assert!(!f.intersects(p, 1.0));
++        proj.z_axis.x = -0.5;
++        assert!(Frustum::new(proj).unwrap().intersects(p, 1.0));
++    }
++
++    #[test]
++    fn opposite_views_select_independently() {
++        let lights = [source(0.0, 0.0, 5.0, 0.8), source(0.0, 0.0, -7.0, 0.6)];
++        for (i, yaw) in [0.0, std::f32::consts::PI].iter().enumerate() {
++            let (state, c) = run(&lights, &camera(*yaw, lens()), true, 10);
++            assert_eq!(c.candidates, 1);
++            assert_eq!(state.lights[0].pos_radius, lights[i].1.pos_radius);
++        }
++    }
++
++    #[test]
++    fn non_perspective_keeps_legacy_order_and_fade() {
++        let eye = camera(0.0, Mat4::IDENTITY);
++        let lights = [source(14.0, 0.0, 1.0, 2.0), source(0.0, 48.0, 0.0, 1.0)];
++        let (a, c) = run(&lights, &eye, true, 10);
++        let (b, _) = run(&lights, &eye, false, 10);
++        assert_eq!(c.visible, 1);
++        assert_eq!(a.lights[0].pos_radius, b.lights[0].pos_radius);
++        assert_eq!(a.lights[0].color_strength, b.lights[0].color_strength);
++        assert_eq!(run(&[], &eye, true, 16).0.light_count, 0);
++    }
++
++    #[test]
++    fn cutoff_excludes_hidden_competitors_and_preserves_legacy_ties() {
++        let eye = camera(0.0, lens());
++        let mut lights = vec![source(0.0, 0.0, 2.0, 1.0); 10];
++        lights.push(source(0.0, 0.0, 2.0, 0.9));
++        lights.push(source(8.0, 0.0, 2.0, 12.0));
++        let (state, c) = run(&lights, &eye, true, 10);
++        assert_eq!(c.visible, 10);
++        assert!((state.lights[0].color_strength.x - 4.0 / 9.0).abs() < 1e-5);
++        lights[10] = lights[0];
++        let (_, tied) = run(&lights, &eye, true, 10);
++        assert_eq!(tied.visible, 10);
++        assert_eq!(tied.contributing, 0);
++    }
++
++    #[test]
++    fn gpu_layout_scissor_and_march_order() {
++        let lamps = [source(0.0, 0.0, 12.0, 5.0), source(0.0, 0.0, 6.0, 0.4)];
++        let bounds = UVec4::new(0, 0, 1920, 1080);
++        let (state, _) = run(&lamps, &camera(0.0, lens()), true, 10);
++        let culled = cull_volumetrics(&state, Mat4::IDENTITY, lens(), bounds);
++        assert!(
++            culled
++                .scissor
++                .is_some_and(|[_, _, w, h]| w < 1920 && h < 1080)
++        );
++        assert!(!culled.sun1_visible && !culled.sun2_visible);
++        assert_eq!(culled.lights[0].pos_radius.z, -6.0);
++        for plan in [Some(&culled), None] {
++            let bytes = pack_uniform(&state, plan, Vec3::ZERO, bounds, 3, 1.0, 1);
++            assert_eq!(bytes.len(), 1648);
++            assert_eq!(u32::from_le_bytes(bytes[100..104].try_into().unwrap()), 2);
++            let z = f32::from_le_bytes(bytes[120..124].try_into().unwrap());
++            assert_eq!(z, if plan.is_some() { -6.0 } else { -12.0 });
++        }
++    }
++}

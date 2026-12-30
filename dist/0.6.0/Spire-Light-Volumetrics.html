@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spire Light · Как выбрать свет для дымки</title>
+<style>
+:root{color-scheme:dark;--base:#08111e;--ink:#f4f4ef;--muted:#b2c4d7;--line:#304258;--gold:#ffce7e;--sky:#89d7ff;--coral:#ff9082;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 75% 0%,#1a2c44 0,transparent 58%),var(--base);color:var(--ink);font:15px/1.48 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{width:min(1100px,93%);margin:auto;padding:21px 0}
+header,.brand,.row,.top,.controls,.modes,.caps,.legend,.actions,.counter,.legend span,.select,.inspect{display:flex;align-items:center}
+header,.top,.controls,.row,.caps,.inspect{justify-content:space-between}
+header{padding-bottom:15px;border-bottom:1px solid var(--line);gap:10px}
+.brand{font-size:19px;color:var(--ink);letter-spacing:-.03em;gap:11px}
+.brand svg{height:27px;width:29px;color:var(--gold)}
+.tag,.num,output,.point{font:13px var(--mono);letter-spacing:.015em;font-variant-numeric:tabular-nums}
+.tag{color:var(--muted);font-size:12px}
+h1{font-size:clamp(26px,3.8vw,38px);line-height:1.13;font-weight:630;letter-spacing:-.04em;margin:0}
+p{margin:0;color:var(--muted)}
+.top{gap:20px;margin-top:17px}
+.intro{font-size:14px;margin-top:7px;max-width:970px}
+.actions,.modes{gap:5px}
+button,input,select{font:inherit;accent-color:var(--gold)}
+button,select{cursor:pointer;background:#162436;color:#d4dfeb;border:1px solid var(--line);border-radius:8px;min-width:0;font-size:13px;font-weight:550;padding:8px 14px;min-height:40px;white-space:nowrap}
+button:hover:enabled,select:hover{color:white;border-color:#a59274}
+button[aria-pressed=true],#play{border-color:#e1ad62;color:var(--gold);background:#352c23}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.controls{margin:17px 0 11px;gap:22px}
+.slider{flex:1}
+.slider label{font-size:14px;font-weight:570}
+.slider input{width:100%;margin:1px 0 0;display:block;cursor:pointer;height:25px}
+output{color:var(--gold);font-size:15px}
+#play{min-width:110px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.panel{min-width:0;border:1px solid var(--line);background:#101b28;border-radius:14px;overflow:hidden;padding-bottom:7px}
+.caps{padding:10px 15px;gap:8px}
+h2{font-size:18px;font-weight:630;margin:0;letter-spacing:-.02em;color:var(--sky)}
+.panel:last-child h2{color:var(--gold)}
+.panel svg{display:block;width:100%;height:auto;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+.scene{aspect-ratio:5/3;touch-action:pan-y}
+.scene g[data-id]{cursor:pointer}
+.scene g[data-id]:hover>circle:first-child{stroke:white;stroke-width:2.4}
+.scene .pin{fill:none;stroke:#e6f4ff;stroke-width:2;pointer-events:none}
+.strip{aspect-ratio:540/35}
+.counter{gap:8px;color:var(--muted);font-size:12px}
+.num{font-size:18px;color:var(--ink);font-weight:600;letter-spacing:-.03em}
+.small{padding:8px 15px 0;gap:5px;font-size:13px;color:var(--muted)}
+.small strong{font-weight:530;font-variant-numeric:tabular-nums}
+.legend{gap:12px 26px;flex-wrap:wrap;font-size:13px;margin:12px 0 14px}
+.legend span{gap:7px}
+.legend i{width:14px;height:14px;border:1.5px solid var(--gold);border-radius:50%;background:#c08242;box-shadow:inset 0 0 4px var(--gold)}
+.legend .lost{color:var(--coral);font:bold 19px/12px system-ui}
+.legend .skip{border:2px dashed var(--sky);background:none;box-shadow:none}
+.legend .other{border:1.5px solid #72879a;background:none;box-shadow:none}
+.note{font-size:14px;margin-top:9px;color:#e3edf8}
+.select{gap:8px;white-space:nowrap;font-size:13px}
+select{min-height:35px;padding:5px 10px}
+.inspect{border-block:1px solid var(--line);padding:11px 0;gap:15px;font-size:14px}
+.inspect p{color:#dbe5f0;flex:1}
+details{border-bottom:1px solid var(--line);padding:12px 0}
+summary{font-weight:560;cursor:pointer;font-size:14px}
+details p{font-size:13px;margin:9px 0 3px}
+footer{padding-top:13px;font-size:12px;color:var(--muted)}
+@media(max-width:850px){
+ main{padding-top:15px}.controls{gap:14px;margin:13px 0 10px}.caps{padding:9px 11px}.pair{gap:10px}
+ h2{font-size:16px}.small{padding:7px 10px 0;font-size:12px}.num{font-size:16px}
+ button{padding:7px 10px}.legend{gap:8px 17px;font-size:12px}
+}
+@media(max-width:680px){
+ main{width:94%;max-width:511px;padding:10px 0}header{padding-bottom:9px}.brand{font-size:16px;gap:7px}.brand svg{height:22px;width:22px}
+ .top{margin:11px 0 0;gap:8px}.actions{gap:5px}h1{font-size:24px}
+ .intro,.note{font-size:13px}.tag{font-size:10px}.controls{gap:10px;margin:8px 0;position:sticky;z-index:1;top:0;padding:4px 0;background:#0c1928}.slider{min-width:0}
+ .slider label{font-size:12px}output{font-size:13px}
+ button{padding:6px 9px;min-height:36px;font-size:12px}
+ .caps{padding:6px 10px}.panel{border-radius:10px;padding-bottom:5px}
+ .pair{grid-template-columns:1fr;gap:8px}h2{font-size:15px}.small{padding:5px 10px 0;font-size:12px}.num{font-size:15px}
+ .counter{font-size:12px}.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:10px 0}
+ .inspect{align-items:flex-start;flex-direction:column;gap:6px;font-size:13px}
+ .select{font-size:12px}.select select{font-size:14px}.note{margin-top:5px}
+}
+@media(max-width:540px){
+ .top{display:block}.modes{margin-top:10px}.modes button{flex:1;padding:5px;min-height:33px}.controls{margin-top:6px}
+ .tag{font-size:9px}.intro{font-size:12px}.controls,.actions{gap:5px}
+ .legend{font-size:11px;gap:5px 6px}.legend span{gap:5px}.legend i{width:12px;height:12px}
+ #play{min-width:88px}button{padding:6px 8px}h1{font-size:22px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 32 30" aria-hidden="true"><path d="M1 27 14 2h5L6 27zm9 0L21 6h5L15 27zm9 0 9-17 3 5-6 12z" fill="currentColor"/></svg><strong>Spire Light</strong></div>
+<span class="tag">ИЛЛЮСТРАЦИЯ &nbsp; / &nbsp; 0.6.0</span>
+</header>
+<div class="top">
+<h1>Свет в дымке</h1>
+<div class="modes" role="group" aria-label="Лимит источников света">
+<button id="low" aria-pressed="true">Low · 10 мест</button><button id="high" aria-pressed="false">High · 16 мест</button>
+</div>
+</div>
+<p class="intro">Вид сверху. Поверни камеру и следи за лампами в голубом секторе. KJK проверяет их видимость после отбора. Spire Light делает это до применения лимита.</p>
+<div class="controls">
+<div class="slider"><div class="row"><label for="angle">Поворот</label><output id="angleValue" for="angle">0°</output></div><input type="range" min="0" max="180" step="1" value="0" id="angle"></div>
+<div class="actions"><button id="play">Повернуть</button><button id="reset">Сбросить</button></div>
+</div>
+<div class="pair">
+<section class="panel">
+<div class="caps"><h2>KJK</h2><div class="counter">В поле зрения <strong class="num" id="aCount"></strong></div></div>
+<svg id="before" class="scene" viewBox="0 0 540 324" role="img" aria-label="Проверка видимости после отбора"></svg>
+<div class="row small"><span>Места по рейтингу</span><strong id="aLost"></strong></div>
+<svg id="aSlots" class="strip" viewBox="0 0 540 35" role="img" aria-label="Места KJK по убыванию оценки"></svg>
+</section>
+<section class="panel">
+<div class="caps"><h2>Spire Light</h2><div class="counter">В поле зрения <strong class="num" id="bCount"></strong></div></div>
+<svg id="after" class="scene" viewBox="0 0 540 324" role="img" aria-label="Проверка видимости до отбора"></svg>
+<div class="row small"><span>Места по рейтингу</span><strong id="bLost"></strong></div>
+<svg id="bSlots" class="strip" viewBox="0 0 540 35" role="img" aria-label="Места Spire Light по убыванию оценки"></svg>
+</section>
+</div>
+<div class="legend">
+<span><i></i>В кадре, в лимите</span><span><b class="lost">×</b>В лимите, за кадром</span>
+<span><i class="skip"></i>В кадре, вне лимита</span><span><i class="other"></i>За кадром, вне лимита</span>
+</div>
+<div class="inspect">
+<label class="select" for="focus">Источник <select id="focus" aria-label="Выбрать лампу"></select></label>
+<p id="reading"></p>
+</div>
+<p class="note">Коснись любой лампы, чтобы узнать её оценку. Круг показывает радиус света. Даже если центр снаружи, край круга может попасть в кадр.</p>
+<details>
+<summary>Как считать места и яркость</summary>
+<p>Счётчик показывает, сколько мест из лимита занимают сферы света, прошедшие проверку видимости. Яркость не влияет на этот счётчик после отбора. Вклад некоторых выбранных ламп может упасть до нуля. Полоска под каждым полем показывает места от самой высокой оценки к самой низкой.</p>
+<p>В примере 59 искусственных источников на высоте камеры. Поле зрения по горизонтали составляет 90°, соотношение сторон — 16∶9. На схеме остаются кандидаты, которые прошли общую предварительную проверку. Солнце, препятствия и отдельная сетка тумана не моделируются.</p>
+<p>Нажми «Сбросить» и сравни A и B. Обе лампы имеют радиус 1 м и одинаковую яркость. Лампа A находится в 8 м прямо по курсу, её оценка равна 0,207. Лампа B ближе и получает 0,270, хотя вся её сфера за кадром. При лимите 10 мест KJK выбирает B, а Spire Light оставляет A.</p>
+<p>Камера смотрит вдоль оси z. Для каждого источника учитываются яркость в линейном RGB, радиус, расстояние и направление. KJK оставляет 10 или 16 лучших по оценке и затем проверяет пересечение их сфер с полем зрения от 0,5 до 36 м.</p>
+<p>Spire Light сначала исключает сферы за пределами кадра. Когда край сферы только входит в кадр, её оценка плавно растёт до исходной на участке в 20 % радиуса. Это влияет на место в списке.</p>
+<p>Оба варианта сравнивают оценку выбранной лампы с первой за лимитом. При равенстве оценок вклад выбранной лампы равен нулю, при превышении на 25 % и больше он полный. Между ними вклад растёт линейно. При отсутствии следующей лампы вклад полный. Оттенок золотых ячеек передаёт это ослабление условно.</p>
+</details>
+<footer>Самостоятельная техническая иллюстрация на искусственных данных. Она показывает порядок отбора ламп без игровых материалов. Реальный вид дымки и скорость работы игры здесь не измеряются.</footer>
+</main>
+<script>
+'use strict';
+const clamp=t=>Math.max(0,Math.min(1,t));
+const rad=angle=>angle*Math.PI/180;
+const near=.5,far=36,tanX=1,tanY=9/16,secX=Math.hypot(1,tanX),secY=Math.hypot(1,tanY);
+// The scene is synthetic. Coordinates in metres, all RGB values linear.
+const lights=[];
+function makeLight(id,x,z,r=1,brightness=1){
+ return {id,x,z,r,rgb:[brightness,brightness,brightness]};
+}
+lights.push(makeLight('A',0,8),makeLight('B',Math.sqrt(21),2));
+function ring(distance,angles,levels){
+ angles.forEach((angle,i)=>{
+  const d=distance+.19*Math.sin(i*3.4),r=.79+.08*((i*5)%4);
+  lights.push(makeLight(String(lights.length-1),d*Math.sin(rad(angle)),d*Math.cos(rad(angle)),r,levels[i]));
+ });
+}
+ring(3.0,[-73,-28,18,98,148,192,238],[1.21,.67,.47,.86,.51,.63,1.05]);
+ring(5.35,[-66,-39,-9,19,42,99,124,151,179,210,239],[1.4,.74,.96,.56,.45,1.3,1.04,.84,1.34,.73,1.07]);
+ring(8.12,[-85,-56,-35,-17,18,35,55,76,97,118,136,155,174,193,213,233,253],[1.73,2.4,.76,1.5,.9,.57,2.53,1.09,2.03,1.26,.74,1.45,.63,.94,.87,2.8,.74]);
+ring(11.45,[-74,-49,-34,-22,-9,4,19,35,49,66,85,101,119,135,150,166,182,197,212,227,243,259],[1.4,1.65,1.60,1.2,1.11,1.07,.46,1.26,.98,.79,1.14,1.15,.88,1.45,1.74,1.11,.73,.85,.77,1.13,1.58,.81]);
+function evaluate(light,angle){
+ const c=Math.cos(rad(angle)),s=Math.sin(rad(angle));
+ const x=light.x*c-light.z*s, z=light.z*c+light.x*s, y=light.y||0, r=light.r;
+ const d2=light.x*light.x+light.z*light.z+y*y;
+ const [R,G,B]=light.rgb;
+ const luma=.299*R+.587*G+.114*B;
+ const candidate=luma>.04&&r>.2&&z>=-r&&d2<=(far+8)**2;
+ const dot=d2>1e-6?z/Math.sqrt(d2):1;
+ const weight=.35+.65*clamp((dot+.2)/1.2);
+ const score=luma*Math.min(14,Math.max(1,r))*weight/(1+d2*.06);
+ const visible=z+r>near&&z-r<far&&Math.abs(x)-z*tanX<=r*secX&&Math.abs(y)-z*tanY<=r*secY;
+ const overlap=Math.min(z+r-near,far-z+r,r+(z*tanX-Math.abs(x))/secX,r+(z*tanY-Math.abs(y))/secY);
+ const t=clamp(overlap/(.20*r)),edge=t*t*(3-2*t);
+ return {id:light.id,x,y,z,r,candidate,visible,score,luma,overlap,edge,distance:Math.sqrt(d2)};
+}
+function select(evaluated,limit,early){
+ const source=evaluated.filter(v=>v.candidate);
+ const ranked=source.filter(v=>!early||(v.visible&&v.edge>0))
+   .map(v=>({...v,priority:v.score*(early?v.edge:1)}))
+   .sort((a,b)=>b.priority-a.priority);
+ const cutoff=ranked[limit]?.priority||0;
+ const slots=ranked.slice(0,limit).map((v,i)=>({...v,rank:i+1,
+   fade:cutoff>0&&v.priority<cutoff*1.25?clamp((v.priority/cutoff-1)/.25):1}));
+ const kept=slots.filter(v=>v.visible);
+ const count=kept.length,wasted=slots.length-count;
+ return {source,ranked,slots,limit,cutoff,count,wasted};
+}
+function model(angle,limit){
+ const v=lights.map(l=>evaluate(l,angle));
+ return {angle,limit,left:select(v,limit,false),right:select(v,limit,true)};
+}
+const colors={kept:'#ffce7e',missed:'#77c8ef',wasted:'#ff897a',idle:'#53697e',empty:'#27384b'};
+const fmt=(x,n=3)=>x.toFixed(n).replace('.',',');
+const status=(v,slot)=>slot?(v.visible?'kept':'wasted'):(v.visible?'missed':'idle');
+const rounded=n=>Math.round(n*100)/100;
+function scene(data,key){
+ const X=270,Y=285,S=20;
+ let svg='<defs>'+
+ '<linearGradient id="cone'+key+'" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#12283d"/><stop offset="1" stop-color="#244861"/></linearGradient>'+
+ '<radialGradient id="shine'+key+'"><stop stop-color="#fffadf"/><stop offset=".14" stop-color="#ffd380" stop-opacity=".96"/><stop offset=".45" stop-color="#f9aa4d" stop-opacity=".52"/><stop offset="1" stop-color="#fdb452" stop-opacity="0"/></radialGradient>'+
+ '</defs><rect width="540" height="324" fill="#08131f"/>'+
+ '<path d="M-15 -1H555L280 275H260Z" fill="url(#cone'+key+')"/>';
+ for(let x=10;x<535;x+=20)svg+='<path d="M'+x+' 0V324" stroke="#99b7cd" stroke-opacity="'+(x%80===30?.10:.040)+'"/>';
+ for(let y=5;y<323;y+=20)svg+='<path d="M0 '+y+'H540" stroke="#99b7cd" stroke-opacity="'+(y%80===45?.10:.040)+'"/>';
+ for(const d of [4,8,12]){
+  svg+='<path d="M'+(X-d*S)+' '+Y+'a'+(d*S)+' '+(d*S)+' 0 0 1 '+(2*d*S)+' 0" fill="none" stroke="#7ea2be" stroke-opacity=".50" stroke-dasharray="3 5"/>';
+ }
+ svg+='<path d="M-15 0 260 275H280L555 0" stroke="#81bbdb" fill="none" stroke-width="1.5"/>'+
+ '<path d="M270 0V269" stroke="#a3d8f6" stroke-dasharray="5 6" stroke-opacity=".5"/>';
+ const slots=new Map(data.slots.map(v=>[v.id,v]));
+ let tags='';
+ for(const v of data.source){
+  const px=rounded(X+v.x*S),py=rounded(Y-v.z*S),r=rounded(v.r*S);
+  const slot=slots.get(v.id),type=status(v,slot),tint=colors[type],special=v.id==='A'||v.id==='B';
+  const open='<g transform="translate('+px+' '+py+')" data-id="'+v.id+'">';
+  svg+=open+'<circle r="'+r+'" fill="'+tint+'" fill-opacity="'+(type==='wasted'?'.11':'.05')+'" stroke="'+tint+'" stroke-width="'+(type==='idle'?1:1.55)+'"'+(type==='missed'?' stroke-dasharray="4 3"':'')+'/>';
+  if(type==='kept'){
+   svg+='<circle r="'+(r*1.35)+'" fill="url(#shine'+key+')" opacity="'+rounded(.16+.84*slot.fade)+'"/>';
+  }
+  if(!special){
+   if(type==='wasted')svg+='<path d="M-5-5 5 5M-5 5 5-5" stroke="'+tint+'" stroke-width="2.6" stroke-linecap="round"/>';
+   else svg+='<circle r="'+(type==='idle'?2:3.7)+'" fill="'+(type==='kept'?'#fffae1':type==='idle'?tint:'#0f2231')+'" stroke="'+tint+'" stroke-width="1.6"/>';
+  }
+  svg+='</g>';
+  if(special)tags+=open+'<circle r="13" fill="#0c1928" stroke="'+tint+'" stroke-width="1.5"/><text text-anchor="middle" y="6" fill="'+tint+'" font-size="17" font-weight="700">'+v.id+'</text></g>';
+ }
+ svg+=tags+'<circle cx="270" cy="285" r="13.5" stroke="#d4e5ee" fill="#0c1928"/>'+
+ '<path d="M270 276 278 292 270 289 262 292Z" fill="#f3fbff"/>'+
+ '<path d="M15 302v7h80v-7" stroke-width="1.8" stroke="#95b1c8" fill="none"/>'+
+ '<text x="103" y="313" font-size="15" fill="#b9cddd">4 м</text>'+
+ '<text text-anchor="middle" x="270" y="318" font-size="15" fill="#d2e8f4">90°</text>';
+ return svg;
+}
+function strip(data){
+ const step=512/data.limit,w=step-5;
+ let body='';
+ for(let i=0;i<data.limit;i++){
+  const item=data.slots[i],type=item?status(item,true):'empty',color=colors[type],x=14+i*step+2;
+  body+='<rect x="'+x+'" y="6" rx="4" width="'+w+'" height="23" fill="'+color+'" fill-opacity=".12" stroke="'+color+'" stroke-opacity=".5"/>';
+  if(!item)continue;
+  if(item.visible){
+   body+='<rect x="'+x+'" y="6" rx="4" width="'+w+'" height="23" fill="'+color+'" opacity="'+rounded(.1+.8*item.fade)+'"/>';
+   if(item.id==='A'||item.id==='B')body+='<text x="'+(x+w/2)+'" y="23" font-size="16" font-weight="700" fill="'+(item.fade>.4?'#151d24':'#ffffff')+'" text-anchor="middle">'+item.id+'</text>';
+  }else if(item.id==='A'||item.id==='B'){
+   body+='<text x="'+(x+w/2)+'" y="23" font-size="16" font-weight="700" fill="'+color+'" text-anchor="middle">'+item.id+'</text>';
+  }else{
+   body+='<path transform="translate('+(x+w/2)+' 17)" d="M-5-5 5 5M-5 5 5-5" stroke-width="2" stroke="'+color+'"/>';
+  }
+ }
+ return body;
+}
+const el=id=>document.getElementById(id);
+const angle=el('angle'),focusLamp=el('focus');
+let limit=10,current,playing=false,request=0,previous=null,progress=0;
+function describe(v,data,early){
+ const label=early?'Spire Light':'KJK';
+ if(!v.candidate)return label+' — вне списка';
+ if(early&&(!v.visible||!v.edge))return label+' — вне кадра';
+ const rank=data.ranked.findIndex(item=>item.id===v.id)+1;
+ const slot=data.slots[rank-1];
+ const text=slot?(v.visible?'вклад '+fmt(100*slot.fade,0)+' %':'за кадром'):'вне лимита';
+ return label+' — '+fmt(v.score*(early?v.edge:1))+', место '+rank+' ('+text+')';
+}
+function inspect(){
+ const light=lights.find(v=>v.id===focusLamp.value);
+ if(!light)return;
+ const v=evaluate(light,current.angle);
+ for(const field of ['before','after']){
+  const sceneEl=el(field);
+  sceneEl.querySelector('.pin')?.remove();
+  if(v.candidate){
+   const x=rounded(270+20*v.x),y=rounded(285-20*v.z),r=rounded(20*v.r+4);
+   sceneEl.insertAdjacentHTML('beforeend','<circle class="pin" cx="'+x+'" cy="'+y+'" r="'+r+'" stroke-dasharray="3 4"/>');
+  }
+ }
+ const loc='x = '+fmt(v.x,2)+' м, z = '+fmt(v.z,2)+' м, радиус '+fmt(v.r,2)+' м. ';
+ el('reading').textContent=loc+describe(v,current.left,false)+'. '+describe(v,current.right,true)+'.';
+}
+function render(){
+ current=model(+angle.value,limit);
+ el('angleValue').textContent=current.angle+'°';
+ el('low').setAttribute('aria-pressed',String(limit===10));
+ el('high').setAttribute('aria-pressed',String(limit===16));
+ for(const [field,key,data] of [['before','a',current.left],['after','b',current.right]]){
+  el(field).innerHTML=scene(data,key);
+  el(key+'Count').textContent=data.count+' / '+limit;
+  el(key+'Lost').textContent='За кадром '+data.wasted;
+  el(key+'Slots').innerHTML=strip(data);
+ }
+ inspect();
+}
+function tick(time){
+ if(!playing)return;
+ if(previous!==null)progress+=Math.min(.1,(time-previous)/1000)*15;
+ previous=time;
+ const target=Math.min(180,Math.floor(progress));
+ if(+angle.value!==target){angle.value=target;render()}
+ if(target===180)play(false);else request=requestAnimationFrame(tick);
+}
+function play(run){
+ if(request)cancelAnimationFrame(request);
+ if(run&&+angle.value===180){angle.value=0;render()}
+ previous=null;progress=+angle.value;playing=run;
+ el('play').textContent=run?'Пауза':'Повернуть';
+ request=run?requestAnimationFrame(tick):0;
+}
+focusLamp.innerHTML=lights.map(v=>'<option>'+v.id+'</option>').join('');
+focusLamp.value='A';
+focusLamp.onchange=inspect;
+for(const field of ['before','after']){
+ el(field).onclick=e=>{
+  const id=e.target.closest('[data-id]')?.getAttribute('data-id');
+  if(id){focusLamp.value=id;inspect()}
+ };
+}
+angle.oninput=()=>{play(false);render()};
+el('play').onclick=()=>play(!playing);
+el('reset').onclick=()=>{play(false);limit=10;angle.value=0;focusLamp.value='A';render()};
+el('low').onclick=()=>{limit=10;render()};
+el('high').onclick=()=>{limit=16;render()};
+render();
+</script>
+</body>
+</html>

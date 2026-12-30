@@ -1,5 +1,18 @@
 # Сборка Spire Light
 
+## Объёмный свет 0.6.0
+
+Для [сборки клиента](../experimental/volumetrics/README.md) есть режимы `volume` и `all`. Для проверки архива без игры запусти из корня Spire Light с Python 3.11+ и Node.js 18+
+
+```sh
+python3 -B experimental/volumetrics/package.py --verify
+python3 -B -m unittest discover -s testing/volumetrics -v
+node experimental/volumetrics/test-volumetrics.cjs
+node testing/volumetrics/test-compare.cjs
+```
+
+Для пересборки ZIP, страницы и контрольных сумм в `dist/0.6.0` выполни `python3 -B experimental/volumetrics/package.py`. Версия zlib может влиять на байты ZIP. [Тесты на исходниках KJK](../experimental/volumetrics/VALIDATION.md) сравнивают выбор ламп с интерактивной схемой и проверяют рассеяние света.
+
 ## Манаан и Лехон 0.5.0
 
 Для [пересборки KJK с патчем](../experimental/water/README.md) выбери один из режимов `water` и `all`. Для проверки самого архива нужны только Python 3.11+ и Node.js 18+. Запусти из корня Spire Light

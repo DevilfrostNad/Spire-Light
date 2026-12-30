@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spire Light · Объёмный свет</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--muted:#b3bebf;--gold:#ffda98;--line:#35424a;--green:#98ddce}
+body{margin:0;background:#0d141b;color:#f0f3f5;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,1280px);margin:clamp(15px,3vh,36px) auto 48px}
+header,.pair,.controls,.title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.controls,.title{justify-content:space-between}
+header{margin-bottom:14px}
+small{font-size:12px;letter-spacing:.14em;color:var(--green);font-weight:650}
+h1,h2{margin:0;line-height:1.2;font-size:clamp(24px,3vw,34px);font-weight:650}
+h2{font-size:21px}
+p{margin:10px 0;color:var(--muted)}
+button{cursor:pointer;background:#17232c;color:inherit;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 13px}
+button:hover,button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{color:#102321;background:var(--green);border-color:transparent;font-weight:600}
+.stage{position:relative;overflow:hidden;aspect-ratio:16/9;background:#15212b;--cut:50%;touch-action:pan-y;cursor:ew-resize}
+img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;pointer-events:none}
+#right{clip-path:inset(0 0 0 var(--cut))}
+i{position:absolute;left:var(--cut);top:0;bottom:0;background:var(--gold);width:2px;box-shadow:0 0 5px #000;pointer-events:none}
+i::after{content:"↔";position:absolute;left:1px;top:50%;transform:translate(-50%,-50%);width:32px;text-align:center;line-height:32px;border-radius:50%;background:var(--gold);color:#142329;font:700 19px/32px system-ui}
+.controls{margin:13px 0 9px;flex-wrap:nowrap}
+input{accent-color:var(--gold);min-width:0;flex:1}
+output{color:var(--gold);font-variant-numeric:tabular-nums}
+a{color:var(--green);text-underline-offset:3px}
+#notice{color:var(--gold)}
+.title{border-top:1px solid var(--line);margin-top:24px;padding-top:18px}
+code{font:14px/1.5 ui-monospace,monospace;color:#c7e8ee;overflow-wrap:anywhere}
+#status{color:var(--gold)}
+.turn{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:9px 0 15px}
+.turn button{padding:5px 2px;font-variant-numeric:tabular-nums}
+.turn span{display:block;font-size:.81em}
+.jump{display:flex;align-items:center;gap:8px}
+.grid{overflow:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:right}
+th,td{border-bottom:1px solid var(--line);white-space:nowrap;padding:9px}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+thead th{font-weight:500;font-size:14px;color:var(--muted)}
+@media(max-width:620px){button{padding:7px 9px;font-size:14px}.pair,.controls,.jump{gap:5px}main{font-size:15px}.stage{margin-inline:-3%}.turn{gap:3px}th,td{padding:7px 5px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><small>SPIRE LIGHT　/　ОБЪЁМНЫЙ СВЕТ</small><h1 id="scene">Поворот на 180°</h1></div>
+<div class="pair" role="group" aria-label="Качество объёмного света">
+<button id="low" type="button" aria-pressed="true">Low · 10</button>
+<button id="high" type="button" aria-pressed="false">High · 16</button>
+</div>
+</header>
+<div class="controls">
+<div class="jump"><button type="button" id="prev" aria-label="Предыдущий ракурс">←</button><button type="button" id="next" aria-label="Следующий ракурс">→</button></div>
+<output id="heading"></output>
+</div>
+<div class="turn" role="group" aria-label="Угол поворота и изменение числа видимых сфер">
+<button type="button" id="angle0">0°<span id="delta0">—</span></button>
+<button type="button" id="angle1">30°<span id="delta1">—</span></button>
+<button type="button" id="angle2">60°<span id="delta2">—</span></button>
+<button type="button" id="angle3">90°<span id="delta3">—</span></button>
+<button type="button" id="angle4">120°<span id="delta4">—</span></button>
+<button type="button" id="angle5">150°<span id="delta5">—</span></button>
+<button type="button" id="angle6">180°<span id="delta6">—</span></button>
+</div>
+<div id="stage" class="stage">
+<img id="left" alt="Штатный отбор источников">
+<img id="right" alt="Отбор с патчем">
+<i aria-hidden="true"></i>
+</div>
+<div class="controls">
+<button id="allLeft" type="button">Только Off</button>
+<input id="position" type="range" min="0" max="100" value="50" aria-label="Положение границы кадров">
+<button id="allRight" type="button">Только On</button>
+</div>
+<div class="controls">
+<button id="reset" type="button">Пополам</button>
+<output id="share" for="position"></output>
+</div>
+<p id="notice" role="status" hidden>Не удалось открыть снимок. Открой compare.html из каталога результатов рядом с 28 PNG.</p>
+<p>Слева штатный отбор, справа включён патч. Перетаскивай разделитель и сравнивай свет у дверей и на краях кадра. Под углами показано изменение числа видимых сфер, On минус Off.</p>
+<div class="title"><h2>Последний отбор на CPU</h2><a href="report.json">Отчёт JSON</a></div>
+<div class="grid">
+<table>
+<thead><tr><th>Кадр</th><th>Кандидаты</th><th>Отобрано</th><th>В поле зрения</th><th>С ненулевым цветом</th><th>Клинки в сцене</th></tr></thead>
+<tbody>
+<tr><th><a id="off">Off · PNG</a></th><td id="offcandidates"></td><td id="offselected"></td><td id="offvisible"></td><td id="offnonzero"></td><td id="offblades"></td></tr>
+<tr><th><a id="on">On · PNG</a></th><td id="oncandidates"></td><td id="onselected"></td><td id="onvisible"></td><td id="onnonzero"></td><td id="onblades"></td></tr>
+</tbody>
+</table>
+</div>
+<p id="status" role="status"></p>
+<p><code id="pose"></code></p>
+<p>Счётчики относятся к первой камере до снимка. Сфера может пересекать поле зрения даже у погасшего источника или за стеной. Число освещённых пикселей и частота кадров здесь не измеряются.</p>
+</main>
+<script>
+'use strict';
+const data=/*REPORT*/null;
+const el=id=>document.getElementById(id);
+const stage=el('stage'),slider=el('position');
+const places={upper:'Верхняя кантина · Тарис',cantina:'Кантина Джавьяра · Тарис',arena:'Бой в Анкорхеде · Татуин'};
+let index=3,tier='low';
+function split(x) {
+ const n=Math.max(0,Math.min(100,Math.round(x)));
+ stage.style.setProperty('--cut',n+'%');
+ slider.value=n;
+ el('share').textContent='Off '+n+'%　·　On '+(100-n)+'%';
+}
+function select() {
+ const pairs=data.pairs[tier], p=pairs[index];
+ for(const id of ['low','high']) el(id).setAttribute('aria-pressed',String(id===tier));
+ for(const [i,s] of pairs.entries()){
+   el('angle'+i).setAttribute('aria-pressed',String(i===index));
+   el('delta'+i).textContent=s.delta===null?'—':(s.delta>0?'+':'')+s.delta;
+ }
+ el('prev').disabled=index===0;
+ el('next').disabled=index===pairs.length-1;
+ el('notice').hidden=true;
+ for(const [side,mode] of [['left','off'],['right','on']]) {
+   const image=el(side), file=tier+'-'+mode+'-'+p.angle+'.png';
+   image.onerror=()=>el('notice').hidden=false;
+   image.src=file;
+   el(mode).href=file;
+   for(const key of ['candidates','selected','visible','nonzero','blades'])el(mode+key).textContent=p[mode][key];
+ }
+ el('scene').textContent=places[data.scene];
+ el('heading').textContent='Поворот '+p.angle+'°　·　такт '+data.tick;
+ el('pose').textContent=data.module+'　·　camera '+data.cameras[index].map(x=>+x.toFixed(5)).join(' ');
+ const notes=[];
+ if(!p.comparable)notes.push('Счётчики менялись во время съёмки или исходные количества различались. Разность не рассчитана.');
+ else if(p.off.candidates<=p.off.budget)notes.push('Кандидатов не больше лимита. Этот ракурс не проверяет вытеснение ламп.');
+ else notes.push('Кандидатов больше лимита. Сравни количество видимых сфер и сами снимки.');
+ if(p.comparable)notes.push('Изменение числа видимых сфер с ненулевым цветом '+(p.nonzero_delta>0?'+':'')+p.nonzero_delta+'.');
+ if(!p.off.nonzero && !p.on.nonzero)notes.push('Здесь нет видимых сфер с ненулевым цветом.');
+ if(p.identical)notes.push('PNG совпали побайтно.');
+ if(data.scene==='arena'&&Math.min(p.on.blades,p.off.blades)<2)notes.push('Несколько активных клинков не подтверждены.');
+ el('status').textContent=notes.join(' ');
+}
+for(const id of ['low','high'])el(id).onclick=()=>{tier=id;select()};
+for(let i=0;i<7;i++)el('angle'+i).onclick=()=>{index=i;select()};
+el('prev').onclick=()=>{index=Math.max(0,index-1);select()};
+el('next').onclick=()=>{index=Math.min(6,index+1);select()};
+function move(e){
+ const rect=stage.getBoundingClientRect();
+ split(100*(e.clientX-rect.left)/rect.width);
+}
+stage.onpointerdown=e=>{if(e.isPrimary){stage.setPointerCapture(e.pointerId);move(e)}};
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))move(e)};
+slider.oninput=()=>split(+slider.value);
+el('allLeft').onclick=()=>split(100);
+el('allRight').onclick=()=>split(0);
+el('reset').onclick=()=>split(50);
+if(data)select();else el("notice").hidden=false;
+split(50);
+</script>
+</body>
+</html>
