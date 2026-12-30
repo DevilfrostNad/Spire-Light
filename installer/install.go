@@ -222,6 +222,14 @@ func (s installer) prepare(stage string, o options, old installation) (installat
 			return i, err
 		}
 	}
+	// Keep the other set of ship materials offline for instant preset changes.
+	other := "lite"
+	if o.Preset == "lite" {
+		other = "full"
+	}
+	if err = s.data.extract(other+".zip", filepath.Join(stage, "App/Variants/spire-light-"+other)); err != nil {
+		return i, err
+	}
 	if i.Models {
 		dst := filepath.Join(stage, modelDir)
 		if o.KeepModels {

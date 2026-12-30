@@ -1,0 +1,275 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"spirelight/benchmark"
+	"spirelight/desktop"
+	"spirelight/discover"
+	"spirelight/lighting"
+)
+
+type graphicOption struct {
+	key, name      string
+	values, labels []string
+}
+
+var graphicRows = []graphicOption{
+	{"display.shadows", "Тени", []string{"off", "low", "high"}, []string{"Выкл.", "Низкие", "Высокие"}},
+	{"display.ssr", "Отражения", []string{"off", "half", "full"}, []string{"Выкл.", "½", "Полные"}},
+	{"display.volumetrics", "Объёмный свет", []string{"off", "low", "high"}, []string{"Выкл.", "Низкий", "Высокий"}},
+	{"display.cloth", "Физика ткани", []string{"off", "low", "medium", "high"}, []string{"Выкл.", "Низкая", "Средняя", "Высокая"}},
+}
+
+func (r graphicOption) label(value string) string {
+	for j, v := range r.values {
+		if value == v {
+			return r.labels[j]
+		}
+	}
+	return "По игре"
+}
+func (r graphicOption) next(value string) string {
+	for j, v := range r.values {
+		if value == v {
+			return r.values[(j+1)%len(r.values)]
+		}
+	}
+	return r.values[0]
+}
+func (h *hub) pair(p int, key, title string, x, y, w int, fn func()) {
+	h.txt(p, "", title, x, y, w-118, 40, 16, snow, false)
+	h.btn(p, key, "", x+w-112, y, 112, 40, "", fn)
+}
+func (h *hub) videoPage() {
+	h.head(video, "Графика", "Выберите набор настроек. Нажатие на отдельный параметр меняет его значение.")
+	for j, key := range []string{"lite", "balanced", "high"} {
+		h.btn(video, key, []string{"Лёгкая", "Сбалансированная", "Высокая"}[j], 264+j*234, 164, 218, 49, "", func() {
+			h.change(func(s *session) {
+				s.p.Preset = key
+				for k, v := range discover.Settings(key) {
+					if k == "display.lighting" && s.settings[k] == "baked" {
+						continue
+					}
+					s.settings[k] = v
+				}
+			})
+		})
+	}
+	for j, r := range graphicRows {
+		h.pair(video, r.key, r.name, 264+j%2*358, 249+j/2*60, 328, func() {
+			h.change(func(s *session) {
+				s.settings[r.key] = r.next(s.settings[r.key])
+				s.settings["display.preset"] = "custom"
+			})
+		})
+	}
+	for j, opt := range []struct{ id, title string }{{"pbr", "Материалы PBR"}, {"grass", "Трава"}} {
+		h.pair(video, opt.id, opt.title, 264+j*358, 369, 328, func() {
+			h.change(func(s *session) {
+				k := "display." + opt.id
+				s.settings[k] = choose(s.settings[k] == "true", "false", "true")
+				s.settings["display.preset"] = "custom"
+			})
+		})
+	}
+	h.pair(video, "mesh", "Сглаживание лиц, волос и одежды", 264, 429, 686, func() {
+		if !h.s.base.Enhanced {
+			h.message("Нужна сборка движка Spire Light")
+			return
+		}
+		h.change(func(s *session) { s.p.Geometry = !s.p.Geometry })
+	})
+	h.line(video, "", "Лёгкая использует материалы Lite. Остальные используют Full.", 499)
+}
+func (h *hub) combatPage() {
+	h.head(combat, "Боевая система", "Управление и графика настраиваются независимо друг от друга.")
+	h.btn(combat, classic, "Classic KOTOR", 264, 167, 326, 52, "", func() {
+		h.change(func(s *session) { s.settings["game.combat_mode"] = classic })
+	})
+	h.btn(combat, "ja", "Jedi Academy", 606, 167, 344, 52, "", func() { h.setAcademy("", "ja") })
+	h.txt(combat, "", "Тактическая пауза и очередь действий", 264, 229, 328, 25, 15, soft, false)
+	h.txt(combat, "", "Бой в реальном времени", 606, 229, 340, 25, 15, soft, false)
+	h.sub(combat, "Папка Jedi Academy", 286)
+	h.txt(combat, "jaFolder", "", 264, 324, 475, 42, 15, soft, false)
+	h.btn(combat, "", "Выбрать папку…", 751, 324, 199, 42, "accent", func() {
+		if dir := desktop.Folder(h.hwnd, "Папка Jedi Academy или GameData"); dir != "" {
+			h.setAcademy(dir, "")
+		}
+	})
+	h.pair(combat, "mouse", "Современное управление WASD в классическом режиме", 264, 411, 686, func() {
+		h.change(func(s *session) {
+			s.settings["game.controls_preset"] = choose(s.settings["game.controls_preset"] == "modern", "classic", "modern")
+		})
+	})
+	h.line(combat, "", "В игре F7 переключает бой, если найдены файлы Jedi Academy.", 494)
+}
+func (h *hub) setAcademy(dir, mode string) {
+	h.work("Ищем Jedi Academy…", false, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
+		ctx, stop := context.WithTimeout(ctx, 40*time.Second)
+		defer stop()
+		path, err := s.academy(ctx, dir)
+		return func() {
+			h.change(func(x *session) {
+				x.settings["install.ja"] = path
+				if mode != "" {
+					x.settings["game.combat_mode"] = mode
+				}
+			})
+		}, err
+	})
+}
+
+func (h *hub) languagePage() {
+	h.head(localize, "Русификаторы", "KotOR Russian Project   /   Mechanics VoiceOver    ·    Текст и звук    ·    25.12.2026")
+	h.btn(localize, "", "Сайт авторов   ↗", 264, 157, 205, 44, "accent", func() { browse(h.hwnd, russianProject) })
+	h.btn(localize, "", "Папка с переводом…", 481, 157, 241, 44, "", func() {
+		if dir := desktop.Folder(h.hwnd, "Папка KOTOR I с установленным переводом"); dir != "" {
+			h.checkLanguage(dir, false)
+		}
+	})
+	h.btn(localize, "", "Проверить файлы", 734, 157, 216, 44, "", func() { h.checkLanguage(fallback(h.s.p.RussianK1, h.s.base.K1), false) })
+	h.line(localize, "langPath", "", 222)
+	h.line(localize, "langInfo", "Язык озвучки и роликов нужно проверить в игре.", 252)
+	h.btn(localize, "original", "Основная папка KOTOR I", 264, 302, 334, 46, "", func() { h.change(func(s *session) { s.p.Russian = false }) })
+	h.btn(localize, "russian", "Папка с переводом", 610, 302, 340, 46, "", func() { h.checkLanguage(fallback(h.s.p.RussianK1, h.s.base.K1), true) })
+	h.pair(localize, "override", "Подключить Override перевода, включая другие замены", 264, 368, 686, func() { h.change(func(s *session) { s.p.UseOverride = !s.p.UseOverride }) })
+	h.line(localize, "", "Установите перевод от авторов в отдельную копию KOTOR I. Выберите её", 434)
+	h.line(localize, "", "папку здесь. Для режима с переводом нужны файлы игры, включая dialog.tlk.", 461)
+	h.line(localize, "", "Лаунчер не запускает сторонние установщики. Меню KJK может быть на английском.", 502)
+}
+func (h *hub) checkLanguage(path string, activate bool) {
+	h.work("Проверяем текст, звук и ролики…", false, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
+		info, err := localization(path, s.base.K2)
+		if err != nil {
+			return nil, err
+		}
+		return func() {
+			h.put("langInfo", info.summary())
+			if !info.Cyrillic {
+				if !alert(h.hwnd, "Русский текст Windows-1251 не распознан. Если это отдельная озвучка, можно продолжить. Подключить эту папку?", 0x124) {
+					h.message("Выбор папки не изменён")
+					return
+				}
+			}
+			h.change(func(next *session) {
+				next.p.RussianK1 = path
+				if activate {
+					next.p.Russian = true
+				}
+				if info.Overrides && !strings.EqualFold(path, s.p.RussianK1) {
+					next.p.UseOverride = false
+				}
+			})
+			if !h.s.p.Russian {
+				h.message("Для запуска выберите «Папка с переводом»")
+			}
+		}, nil
+	})
+}
+
+func (h *hub) lightPage() {
+	h.head(lights, "Освещение", "Дополнительные карты Enhanced Lightmaps для совместимых локаций KOTOR I.")
+	h.btn(lights, "standardLight", "Enhanced", 264, 164, 330, 46, "", func() { h.change(func(s *session) { s.settings["display.lighting"] = "enhanced" }) })
+	h.btn(lights, "mapsLight", "Enhanced Lightmaps", 606, 164, 344, 46, "", func() { h.doLight("enable", "") })
+	h.line(lights, "lightInfo", "Нажмите «Проверить», чтобы узнать состояние общего кэша KJK.", 233)
+	h.btn(lights, "", "Проверить", 264, 277, 148, 45, "", func() { h.doLight("check", "") })
+	h.btn(lights, "", "Скачать 1,36 ГБ", 424, 277, 185, 45, "accent", func() { h.doLight("get", "") })
+	h.btn(lights, "", "Из папки…", 621, 277, 156, 45, "", func() {
+		if dir := desktop.Folder(h.hwnd, "Архив освещения, manifest-2 и SHA256SUMS"); dir != "" {
+			h.doLight("import", dir)
+		}
+	})
+	h.btn(lights, "", "Удалить", 789, 277, 161, 45, "warn", func() {
+		if alert(h.hwnd, "Удалить карты KOTOR I из общего хранилища KJK? Это затронет и другие профили на этом компьютере.", 0x124) {
+			h.doLight("remove", "")
+		}
+	})
+	h.line(lights, "", "Сначала сверяем локации и контрольные суммы. После установки карты", 362)
+	h.line(lights, "", "включатся автоматически. Для запуска без них выберите Enhanced.", 389)
+	h.line(lights, "", "Для импорта нужны три файла из официального выпуска lighting-2.", 439)
+	h.btn(lights, "", "Файлы и описание пакета   ↗", 264, 474, 299, 42, "accent", func() { browse(h.hwnd, lighting.ReleaseURL) })
+}
+func (h *hub) doLight(action, folder string) {
+	h.work("Проверяем карты освещения…", action == "get" || action == "import", func(ctx context.Context, s session, report func(int, string)) (func(), error) {
+		var state lighting.State
+		var err error
+		switch action {
+		case "get", "import":
+			if !confirmLightReplace(ctx, s) {
+				return nil, fmt.Errorf("Для замены пакета удалите прежние карты KOTOR I из кэша после проверки.")
+			}
+			if action == "get" {
+				state, err = lighting.Install(ctx, s.command, report)
+			} else {
+				state, err = lighting.Import(ctx, s.command, folder, report)
+			}
+		case "remove":
+			err = lighting.Remove(ctx, s.command)
+		default:
+			state, err = lighting.Status(ctx, s.command)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return func() {
+			caption := "Карты не установлены. Используйте обычное освещение Enhanced."
+			if state.Broken {
+				caption = "Пакет повреждён. Удалите его перед повторной установкой."
+			}
+			if state.Installed {
+				caption = fmt.Sprintf("Карты установлены. Локаций в наборе — %d.", state.Areas)
+				if action == "get" || action == "import" {
+					caption = fmt.Sprintf("Совпало локаций — %d, частично — %d.", state.Matching, state.Partial)
+				}
+			}
+			h.put("lightInfo", caption)
+			if action != "check" {
+				h.change(func(x *session) { x.settings["display.lighting"] = choose(state.Installed, "baked", "enhanced") })
+			} else {
+				h.message("Проверка завершена")
+			}
+		}, nil
+	})
+}
+func confirmLightReplace(ctx context.Context, s session) bool {
+	state, err := lighting.Status(ctx, s.command)
+	return err == nil && !state.Installed && !state.Broken
+}
+
+func (h *hub) speedPage() {
+	h.head(speed, "Тест производительности", "Равнина Дантуина    /    5 с прогрева    /    8 с измерения")
+	h.sub(speed, "Один ракурс с текущим профилем графики", 163)
+	h.line(speed, "", "KJK отрисует сцену без окна игры. Подготовка может занять несколько минут.", 204)
+	h.line(speed, "", "VSync, генерация кадров и дополнительные карты света в тесте отключены.", 234)
+	h.line(speed, "", "Тест использует временные настройки и отдельную папку сохранений.", 264)
+	h.btn(speed, "", "Запустить тест", 264, 319, 204, 48, "accent", h.measure)
+	h.txt(speed, "rate", "", 490, 319, 463, 48, 21, gold, true)
+	h.line(speed, "frame", "Здесь появятся длительность кадра и результат замера.", 395)
+	h.line(speed, "samples", "", 428)
+	h.line(speed, "note", "Один ракурс не отражает производительность всей кампании.", 493)
+}
+func (h *hub) measure() {
+	h.work("Готовим сцену…", true, func(ctx context.Context, s session, progress func(int, string)) (func(), error) {
+		if err := s.prepare(ctx); err != nil {
+			return nil, err
+		}
+		i := s.effective()
+		result, err := benchmark.Run(ctx, benchmark.Config{Exe: filepath.Join(s.root, playerPath), Profile: filepath.Join(s.root, runPath), K1: i.K1, K2: i.K2, Settings: s.settings, Geometry: i.Geometry, Grass: choose(i.Preset == "lite", "lite", "full")}, progress)
+		if err != nil {
+			return nil, err
+		}
+		return func() {
+			lines := strings.Split(result.String(), "\n")
+			h.put("rate", lines[0])
+			h.put("frame", lines[1])
+			h.put("samples", lines[2])
+			h.message("Тест завершён")
+			alert(h.hwnd, result.String(), 0x40)
+		}, nil
+	})
+}

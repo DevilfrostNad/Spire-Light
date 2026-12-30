@@ -58,17 +58,20 @@ func TestSetupEXE(t *testing.T) {
 		user32.NewProc("GetWindowThreadProcessId").Call(h, uintptr(unsafe.Pointer(&id)))
 		return id == uint32(cmd.Process.Pid)
 	}
-	host = waitFor("setup window", 20*time.Second, func() uintptr {
-		h, _, _ := user32.NewProc("FindWindowW").Call(ptr(windowClass), 0)
-		if h != 0 && owner(h) {
-			return h
-		}
-		return 0
-	})
+	findWindow := func() uintptr {
+		return waitFor("setup window", 20*time.Second, func() uintptr {
+			h, _, _ := user32.NewProc("FindWindowW").Call(ptr(windowClass), 0)
+			if h != 0 && owner(h) {
+				return h
+			}
+			return 0
+		})
+	}
+	host = findWindow()
 	button := func(caption string) uintptr {
 		return waitFor(caption, 65*time.Second, func() uintptr {
 			var b [160]uint16
-			for id := uintptr(101); id < 220; id++ {
+			for id := uintptr(101); id < 420; id++ {
 				h, _, _ := user32.NewProc("GetDlgItem").Call(host, id)
 				if h == 0 || !owner(h) {
 					continue
@@ -104,7 +107,7 @@ func TestSetupEXE(t *testing.T) {
 	click("Готово")
 	click("Высокая")
 	click("Установить")
-	button("Играть")
+	button("Открыть лаунчер")
 	i, err := readRecord(s.root)
 	testOK(t, err)
 	if i.Shortcut || i.Preset != "high" || i.K1 != o.K1 || i.K2 != o.K2 || i.Geometry != i.Enhanced {
@@ -116,6 +119,50 @@ func TestSetupEXE(t *testing.T) {
 		t.Fatal("incorrect installed copy")
 	}
 	testOK(t, checkProfile(s.root, i))
+	state, err := loadSession(s.root, i)
+	testOK(t, err)
+	state.p.AutoCheck = false
+	testOK(t, state.store(""))
+	click("Открыть лаунчер")
+	waitFor("transition to launcher", 15*time.Second, func() uintptr {
+		h, _, _ := user32.NewProc("FindWindowW").Call(ptr(windowClass), 0)
+		if h != 0 && h != host && owner(h) {
+			return h
+		}
+		return 0
+	})
+	host = findWindow()
+	button("Играть")
+	click("Графика")
+	click("Лёгкая")
+	click("Боевая система")
+	click("Classic KOTOR")
+	click("Моды")
+	click("Выбрать модели…")
+	click("Назад")
+	click("Русификаторы")
+	button("Папка с переводом…")
+	click("Освещение")
+	button("Скачать 1,36 ГБ")
+	click("Тест FPS")
+	button("Запустить тест")
+	click("Обновления")
+	button("Проверить сейчас")
+	postMsg.Call(host, 0x10, 0, 0)
+	testOK(t, cmd.Wait())
+	state, err = loadSession(s.root, i)
+	testOK(t, err)
+	if state.p.Preset != "lite" || state.settings["game.combat_mode"] != classic {
+		t.Fatal("launcher did not persist changes")
+	}
+	// Existing 1.0 desktop shortcuts pass --play to the installed copy.
+	cmd = exec.CommandContext(ctx, filepath.Join(s.root, launcherPath), "--play")
+	cmd.Env = append(os.Environ(), "LOCALAPPDATA="+local)
+	cmd.Stderr = os.Stderr
+	testOK(t, cmd.Start())
+	host = findWindow()
+	button("Играть")
+	button("Лёгкая")
 	postMsg.Call(host, 0x10, 0, 0)
 	testOK(t, cmd.Wait())
 	testOK(t, s.uninstall())

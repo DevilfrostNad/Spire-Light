@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"spirelight/discover"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -26,7 +27,7 @@ func TestInstallerPreview(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	var skipped bool
-	for page, name := range []string{"main.png", "models.png"} {
+	for page, name := range []string{"main.png", "models.png", "launcher.png", "graphics.png", "combat.png", "addons.png", "ru.png", "lighting.png", "test.png", "updates.png", "packs.png"} {
 		if err := previewInstallerPage(page, filepath.Join(dir, name)); err != nil {
 			t.Logf("skipping %s: %v", name, err)
 			skipped = true
@@ -49,7 +50,16 @@ func makePreviewWindow(page int) (hwnd uintptr, err error) {
 			panic(failure)
 		}
 	}()
-	return demoWindow(page), nil
+	if page < 2 {
+		return demoWindow(page), nil
+	}
+	s := session{root: `C:\Users\Player\AppData\Local\SpireLight`, base: installation{options: options{K1: `D:\SteamLibrary\steamapps\common\swkotor`}, Enhanced: true}, p: preferences{Ship: true, Haze: true, Geometry: true, AutoCheck: true, Preset: "balanced"}, settings: discover.Settings("balanced")}
+	s.settings["game.combat_mode"] = classic
+	h := newHub(s, true)
+	h.gpu = "AMD Radeon Graphics"
+	h.page = page - 2
+	h.window()
+	return h.hwnd, nil
 }
 
 func previewInstallerPage(page int, path string) error {

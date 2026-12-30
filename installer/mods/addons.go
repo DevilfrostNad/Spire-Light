@@ -1,0 +1,317 @@
+// Package mods owns the launcher's optional K1 data packs. Their content,
+// order and on/off state live outside the installer's protected files.
+package mods
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+)
+
+type Entry struct {
+	ID, Name, Version string
+	Enabled           bool
+}
+
+type installed struct {
+	Entry
+	Digest string
+}
+
+type catalog struct {
+	Schema int
+	Items  []installed
+}
+
+const indexName = ".spire-addons.json"
+const maxMods = 256
+
+// The launcher already excludes concurrent processes. Protect overlapping UI
+// read/worker operations as well, including temporary directories and rollback.
+var mu sync.Mutex
+
+func library(root string, create bool) (string, error) {
+	if !filepath.IsAbs(root) {
+		return "", errors.New("Укажите полный путь к установке Spire Light.")
+	}
+	dir := filepath.Clean(root)
+	for _, child := range []string{"", "User", "Addons"} {
+		dir = filepath.Join(dir, child)
+		st, err := os.Lstat(dir)
+		if os.IsNotExist(err) && child != "" {
+			if !create {
+				return "", nil
+			}
+			if err = os.Mkdir(dir, 0755); err != nil {
+				return "", err
+			}
+			st, err = os.Lstat(dir)
+		}
+		if err != nil {
+			return "", err
+		}
+		if !st.IsDir() || linked(st) {
+			return "", fmt.Errorf("Для модов нужна обычная папка без ссылок. %s", dir)
+		}
+	}
+	return dir, nil
+}
+
+func load(dir string) (catalog, error) {
+	state := catalog{Schema: 1}
+	if dir == "" {
+		return state, nil
+	}
+	path := filepath.Join(dir, indexName)
+	st, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return state, nil
+	}
+	if err != nil {
+		return state, err
+	}
+	invalid := fmt.Errorf("Повреждён список модов %s. Файлы оставлены без изменений.", path)
+	if !st.Mode().IsRegular() || linked(st) || st.Size() > 2<<20 {
+		return state, invalid
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return state, err
+	}
+	state = catalog{}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if !json.Valid(raw) || decoder.Decode(&state) != nil || state.Schema != 1 || len(state.Items) > maxMods {
+		return state, invalid
+	}
+	seen := map[string]bool{}
+	for _, item := range state.Items {
+		if _, err := hex.DecodeString(item.Digest); err != nil || len(item.Digest) != 64 || !validEntry(item.Entry) || seen[item.ID] {
+			return state, invalid
+		}
+		seen[item.ID] = true
+	}
+	return state, nil
+}
+
+func (c catalog) save(dir string) error {
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".spire-list-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, indexName))
+}
+
+func (c catalog) find(id string) int {
+	for n, item := range c.Items {
+		if item.ID == id {
+			return n
+		}
+	}
+	return -1
+}
+
+// List returns display metadata in load order, without hashing large assets.
+func List(root string) ([]Entry, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	dir, err := library(root, false)
+	if err != nil {
+		return nil, err
+	}
+	c, err := load(dir)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]Entry, len(c.Items))
+	for n, row := range c.Items {
+		rows[n] = row.Entry
+	}
+	return rows, nil
+}
+
+// Import accepts one folder or ZIP. The selected original is never changed.
+func Import(root, source string) (Entry, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	dir, err := library(root, true)
+	if err != nil {
+		return Entry{}, err
+	}
+	c, err := load(dir)
+	if err != nil {
+		return Entry{}, err
+	}
+	if len(c.Items) >= maxMods {
+		return Entry{}, fmt.Errorf("Достигнут предел в %d модов.", maxMods)
+	}
+	staging, err := os.MkdirTemp(dir, ".spire-import-")
+	if err != nil {
+		return Entry{}, err
+	}
+	defer os.RemoveAll(staging)
+	item, err := pack(source, staging)
+	if err != nil {
+		return Entry{}, err
+	}
+	target := filepath.Join(dir, item.ID)
+	if c.find(item.ID) >= 0 {
+		return Entry{}, fmt.Errorf("Мод %s уже в списке. Перед заменой удалите его через лаунчер.", item.ID)
+	}
+	if _, err = os.Lstat(target); err == nil {
+		return Entry{}, fmt.Errorf("Папка %s уже существует. Она сохранена.", target)
+	} else if !os.IsNotExist(err) {
+		return Entry{}, err
+	}
+	if err = os.Rename(staging, target); err != nil {
+		return Entry{}, err
+	}
+	c.Items = append(c.Items, item)
+	if err = c.save(dir); err != nil {
+		return Entry{}, errors.Join(err, os.Rename(target, staging))
+	}
+	return item.Entry, nil
+}
+
+func lookup(root, id string) (string, catalog, int, error) {
+	dir, err := library(root, false)
+	if err != nil {
+		return "", catalog{}, -1, err
+	}
+	c, err := load(dir)
+	if err != nil {
+		return "", catalog{}, -1, err
+	}
+	n := c.find(id)
+	if n < 0 {
+		return "", catalog{}, -1, errors.New("Выберите мод из списка.")
+	}
+	return dir, c, n, nil
+}
+
+func verify(dir string, item installed) error {
+	path := filepath.Join(dir, item.ID)
+	current, err := pack(path, "")
+	if err != nil {
+		return fmt.Errorf("Проверьте или отключите %s. %w", item.ID, err)
+	}
+	current.Enabled = item.Enabled
+	if current != item {
+		return fmt.Errorf("Файлы мода %s изменились. Отключите мод и проверьте его папку.", item.ID)
+	}
+	return nil
+}
+
+func SetEnabled(root, id string, enabled bool) error {
+	mu.Lock()
+	defer mu.Unlock()
+	dir, c, n, err := lookup(root, id)
+	if err != nil {
+		return err
+	}
+	if enabled {
+		if err = verify(dir, c.Items[n]); err != nil {
+			return err
+		}
+	}
+	c.Items[n].Enabled = enabled
+	return c.save(dir)
+}
+
+// Move exchanges neighbouring layers. Later layers have priority in KJK.
+func Move(root, id string, delta int) error {
+	mu.Lock()
+	defer mu.Unlock()
+	dir, c, n, err := lookup(root, id)
+	if err != nil {
+		return err
+	}
+	if (delta != -1 && delta != 1) || n+delta < 0 || n+delta >= len(c.Items) {
+		return errors.New("Мод уже находится на границе списка.")
+	}
+	c.Items[n], c.Items[n+delta] = c.Items[n+delta], c.Items[n]
+	return c.save(dir)
+}
+
+// Remove deletes only an unchanged local copy. Missing folders can be
+// forgotten. Unexpected content, including links, must not be deleted.
+func Remove(root, id string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	dir, c, n, err := lookup(root, id)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(dir, id)
+	item := c.Items[n]
+	c.Items = append(c.Items[:n], c.Items[n+1:]...)
+	if _, err = os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+		return c.save(dir)
+	} else if err != nil {
+		return err
+	}
+	if err = verify(dir, item); err != nil {
+		return err
+	}
+	hold, err := os.MkdirTemp(dir, ".spire-remove-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(hold)
+	saved := filepath.Join(hold, id)
+	if err = os.Rename(path, saved); err != nil {
+		return err
+	}
+	if err = c.save(dir); err != nil {
+		return errors.Join(err, os.Rename(saved, path))
+	}
+	return os.RemoveAll(saved)
+}
+
+// Layers appends to a runtime profile under User/profiles. Use only a
+// validated ASCII identifier for both TOML strings. Titles are display-only.
+func Layers(root string) (string, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	dir, err := library(root, false)
+	if err != nil {
+		return "", err
+	}
+	c, err := load(dir)
+	if err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for _, item := range c.Items {
+		if !item.Enabled {
+			continue
+		}
+		if err = verify(dir, item); err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&b, "\n[[layers]]\nkind = \"mod_folder\"\nname = \"%s\"\npath = \"../Addons/%s\"\nenabled = true\n", item.ID, item.ID)
+	}
+	return b.String(), nil
+}

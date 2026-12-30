@@ -182,6 +182,10 @@ func (u *ui) check(page int, text string, x, y, w int, on bool, click func()) ui
 }
 
 func (u *ui) draw(item *drawItem) {
+	if u.hub != nil {
+		u.hub.draw(item)
+		return
+	}
 	bg, fg := uintptr(pale), uintptr(ink)
 	h := item.child
 	switch u.types[h] {
@@ -230,6 +234,10 @@ func (u *ui) paint() {
 }
 
 func (u *ui) paintTo(dc uintptr) {
+	if u.hub != nil {
+		u.hub.paint(dc)
+		return
+	}
 	fill := func(x, y, w, h int, color uintptr) {
 		b := rect{int32(u.px(x)), int32(u.px(y)), int32(u.px(x + w)), int32(u.px(y + h))}
 		user32.NewProc("FillRect").Call(dc, ptr(&b), u.brush(color))
@@ -279,14 +287,22 @@ func dispatch(hwnd, msg, wp, lp uintptr) uintptr {
 				return u.brush(c[1])
 			}
 		case 0x111:
-			if !u.busy && wp>>16 == 0 {
+			if wp>>16 == 0 && (!u.busy || u.hub != nil && lp == u.hub.cancelButton) {
 				if action := u.actions[lp]; action != nil {
 					action()
 				}
 			}
 			return 0
 		case wmEvent:
-			u.receive()
+			if u.hub != nil {
+				select {
+				case f := <-u.hub.queue:
+					f()
+				default:
+				}
+			} else {
+				u.receive()
+			}
 			return 0
 		case 0x10:
 			if !u.busy {
@@ -316,7 +332,11 @@ func (u *ui) window() {
 	if width < 400 || height < 400 {
 		width, height = 1280, 720
 	}
-	u.dpi = min(max(96, int(dpi)), (width-30)*96/winWidth, (height-60)*96/winHeight)
+	ww, wh := winWidth, winHeight
+	if u.hub != nil {
+		ww, wh = hubW, hubH
+	}
+	u.dpi = min(max(96, int(dpi)), (width-30)*96/ww, (height-60)*96/wh)
 	u.instance, _, _ = kernel32.NewProc("GetModuleHandleW").Call(0)
 	cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32512)
 	icon, _, _ := user32.NewProc("LoadIconW").Call(u.instance, 1)
@@ -325,7 +345,7 @@ func (u *ui) window() {
 		panic(e)
 	}
 	const style = 0xca0000 | 0x02000000
-	r := rect{0, 0, int32(u.px(winWidth)), int32(u.px(winHeight))}
+	r := rect{0, 0, int32(u.px(ww)), int32(u.px(wh))}
 	user32.NewProc("AdjustWindowRectEx").Call(ptr(&r), style, 0, 0)
 	w, h := int(r.r-r.l), int(r.b-r.t)
 	title := utf("Spire Light   ·   KOTOR I")
@@ -335,8 +355,13 @@ func (u *ui) window() {
 		panic(e)
 	}
 	u.hwnd = hwnd
-	u.layout()
-	u.switchPage(u.page)
+	if u.hub != nil {
+		u.hub.layout()
+		u.hub.show(u.page)
+	} else {
+		u.layout()
+		u.switchPage(u.page)
+	}
 	visible(hwnd, true)
 	user32.NewProc("UpdateWindow").Call(hwnd)
 }
@@ -349,7 +374,9 @@ func (u *ui) loop() {
 			break
 		}
 		if msg.id == 0x100 && msg.wp == 0x1b {
-			if !u.busy && u.page == 1 {
+			if u.hub != nil && u.page != 0 && !u.busy {
+				u.hub.show(0)
+			} else if !u.busy && u.page == 1 {
 				u.switchPage(0)
 			} else {
 				postMsg.Call(u.hwnd, 0x10, 0, 0)

@@ -1,0 +1,229 @@
+// Package benchmark measures a fixed KOTOR I scene with the KJK player.
+// Like KJK's developer-only bench verb it uses the public play and dump
+// commands. Offscreen rendering still runs the renderer and the simulation.
+package benchmark
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config uses the launcher's verified absolute paths. Profile stays where
+// it is so KJK resolves mod folders relative to the original TOML file.
+// Run reads Settings without changing it.
+type Config struct {
+	Exe, Profile, K1, K2 string
+	Settings             map[string]string
+	Geometry             bool
+	Grass                string
+}
+
+const (
+	module   = "danm14aa"
+	defaults = "1920x1080"
+	warmup   = 5
+	measure  = 8
+	timeout  = 4 * time.Minute
+)
+
+// Same camera as testing/dantooine. The simulation runs throughout the
+// sample. The first measured dump resets the window in console/vitals.rs.
+func script() string {
+	return fmt.Sprintf("wait world; camera 163.2 139.3 2.4 90 -5 40; dump ready; wait %ds; dump start; wait %ds; dump end; quit", warmup, measure)
+}
+
+// Run blocks until completion or cancellation. The optional progress
+// callback (0..100, Russian text) runs on the caller's goroutine.
+func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Result, err error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if progress == nil {
+		progress = func(int, string) {}
+	}
+	if err := interrupted(ctx); err != nil {
+		return res, err
+	}
+	progress(0, "Подготовка теста производительности")
+	settings, err := cfg.settings()
+	if err != nil {
+		return res, err
+	}
+	work, err := os.MkdirTemp("", "Spire-Bench-")
+	if err != nil {
+		return res, fmt.Errorf("Не удалось создать временную папку для теста. %w", err)
+	}
+	defer func() {
+		if e := os.RemoveAll(work); e != nil {
+			err = errors.Join(err, fmt.Errorf("Не удалось удалить временную папку теста. %w", e))
+		}
+	}()
+	for _, name := range []string{"home", "store", "saves"} {
+		if err := os.Mkdir(filepath.Join(work, name), 0700); err != nil {
+			return res, err
+		}
+	}
+	data, err := json.Marshal(settings)
+	if err != nil {
+		return res, err
+	}
+	if err = os.WriteFile(filepath.Join(work, "settings.json"), data, 0600); err != nil {
+		return res, err
+	}
+	size := settings["display.size"]
+	cmd := exec.CommandContext(ctx, cfg.Exe, "--profile", cfg.Profile, "play", "--stage", module, "--headless", "--size", size, "--cmds", script())
+	cmd.Dir = work
+	cmd.Env = cfg.environment(work)
+	cmd.WaitDelay = 2 * time.Second
+	hideConsole(cmd)
+	progress(10, "Загрузка Дантуина · "+size)
+	err = execute(cmd, progress)
+	if stopped := interrupted(ctx); stopped != nil {
+		return res, stopped
+	}
+	if err != nil {
+		return res, fmt.Errorf("Не удалось запустить тест или KJK аварийно завершился. Проверьте профиль и драйвер видеокарты. %w", err)
+	}
+	progress(95, "Проверка данных KJK")
+	folder, err := runFolder(work)
+	if err != nil {
+		return res, err
+	}
+	res, err = readResult(folder)
+	if err != nil {
+		return Result{}, err
+	}
+	if err := interrupted(ctx); err != nil {
+		return Result{}, err
+	}
+	res.Size = size
+	res.BakedFallback = cfg.Settings["display.lighting"] == "baked"
+	progress(100, "Тест завершён")
+	return res, nil
+}
+
+func interrupted(ctx context.Context) error {
+	switch ctx.Err() {
+	case context.DeadlineExceeded:
+		return fmt.Errorf("Время ожидания теста истекло. %w", ctx.Err())
+	case context.Canceled:
+		return fmt.Errorf("Тест отменён. %w", ctx.Err())
+	}
+	return nil
+}
+
+func (c Config) settings() (map[string]string, error) {
+	for _, item := range []struct {
+		name, path string
+		dir        bool
+	}{
+		{"KJK", c.Exe, false}, {"профиль KJK", c.Profile, false}, {"KOTOR I", c.K1, true}, {"KOTOR II", c.K2, true},
+	} {
+		if !filepath.IsAbs(item.path) {
+			return nil, fmt.Errorf("Укажите полный путь к %s.", item.name)
+		}
+		st, err := os.Stat(item.path)
+		if err != nil || item.dir != st.IsDir() || (!item.dir && !st.Mode().IsRegular()) {
+			return nil, fmt.Errorf("Путь к %s недоступен. Проверьте установку.", item.name)
+		}
+	}
+	switch c.Grass {
+	case "", "off", "lite", "full":
+	default:
+		return nil, errors.New("Неизвестный режим травы.")
+	}
+	// Leave saves, profile selection, other games and recent files out.
+	opts := map[string]string{"display.revision": "1", "display.lighting": "enhanced"}
+	for k, v := range c.Settings {
+		if strings.HasPrefix(k, "display.") || k == "game.combat_mode" || k == "install.ja" {
+			opts[k] = v
+		}
+	}
+	if opts["display.size"] == "" {
+		opts["display.size"] = defaults
+	}
+	x, y, ok := strings.Cut(strings.ToLower(opts["display.size"]), "x")
+	w, e1 := strconv.Atoi(strings.TrimSpace(x))
+	h, e2 := strconv.Atoi(strings.TrimSpace(y))
+	if !ok || e1 != nil || e2 != nil || w < 16 || h < 16 || w > 8192 || h > 8192 {
+		return nil, errors.New("Неверное разрешение теста. Выберите разрешение в настройках графики.")
+	}
+	opts["display.size"] = fmt.Sprintf("%dx%d", w, h)
+	// The isolated store has no downloaded lightmaps.
+	if opts["display.lighting"] == "baked" {
+		opts["display.lighting"] = "enhanced"
+	}
+	opts["display.mode"] = "window"
+	opts["display.frame_limit"] = "0"
+	opts["display.vsync"] = "false"
+	opts["display.frame_gen"] = "off"
+	opts["game.autosave"] = "false"
+	opts["feedback.tutorials"] = "false"
+	return opts, nil
+}
+
+func (c Config) environment(work string) []string {
+	var env []string
+	for _, v := range os.Environ() {
+		k, _, _ := strings.Cut(v, "=")
+		if !strings.HasPrefix(strings.ToUpper(k), "KJK_") && !strings.EqualFold(k, "RUST_LOG") {
+			env = append(env, v)
+		}
+	}
+	geometry, grass := "off", c.Grass
+	if c.Geometry {
+		geometry = "on"
+	}
+	if grass == "" {
+		grass = "full"
+	}
+	if ja := c.Settings["install.ja"]; ja != "" {
+		env = append(env, "KJK_JA="+ja)
+	}
+	return append(env,
+		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
+		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
+		"KJK_KOTOR1="+c.K1, "KJK_KOTOR2="+c.K2, "KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_GRASS="+grass,
+		"KJK_MUTE=1", "KJK_MOVIES=0", "KJK_UNCAPPED=1", "KJK_NO_SPLASH=1", "RUST_LOG=info")
+}
+
+// Only report milestones actually observed in this run. Don't parse
+// untrusted paths from engine logs or retain a copy of the console output.
+func execute(cmd *exec.Cmd, progress func(int, string)) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	ticker := time.NewTicker(300 * time.Millisecond)
+	defer ticker.Stop()
+	warmed := false
+	for {
+		select {
+		case err := <-done:
+			return err
+		case <-ticker.C:
+			folder, err := runFolder(cmd.Dir)
+			if err != nil {
+				continue
+			}
+			if !warmed {
+				if _, err := os.Lstat(filepath.Join(folder, "ready.json")); err == nil {
+					warmed = true
+					progress(35, fmt.Sprintf("Прогрев сцены · %d с", warmup))
+				}
+			}
+			if _, err := os.Lstat(filepath.Join(folder, "start.json")); err == nil {
+				progress(60, fmt.Sprintf("Измерение частоты кадров · %d с", measure))
+				return <-done
+			}
+		}
+	}
+}

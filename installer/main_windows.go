@@ -16,7 +16,6 @@ import (
 const (
 	winWidth  = 780
 	winHeight = 600
-	releases  = "https://github.com/DevilfrostNad/Spire-Light/releases"
 )
 
 type event struct {
@@ -27,6 +26,8 @@ type event struct {
 	remove  bool
 }
 type ui struct {
+	hub          *hub
+	openLauncher bool
 	installer
 	instance, hwnd                                                                         uintptr
 	dpi, page, percent                                                                     int
@@ -123,12 +124,9 @@ func (u *ui) layout() {
 
 	u.status = u.label(-1, "", 32, 504, 718, 30, 15, ink, false)
 	u.remove = u.button(0, "Удалить", 32, 542, 115, 41, "delete", func() { u.run(true) })
-	u.playButton = u.button(0, "Играть", 359, 542, 161, 41, "normal", func() {
-		if err := play(u.root); err != nil {
-			alert(u.hwnd, err.Error(), 0x10)
-		} else {
-			postMsg.Call(u.hwnd, 0x10, 0, 0)
-		}
+	u.playButton = u.button(0, "Открыть лаунчер", 309, 542, 211, 41, "normal", func() {
+		u.openLauncher = true
+		postMsg.Call(u.hwnd, 0x10, 0, 0)
 	})
 	u.primary = u.button(0, "Установить", 531, 542, 217, 41, "primary", func() { u.run(false) })
 	u.button(1, "Готово", 531, 542, 217, 41, "primary", func() { u.switchPage(0) })
@@ -286,7 +284,7 @@ func (u *ui) receive() {
 	case e.remove:
 		set(u.status, "Spire Light удалён. Сохранения и настройки оставлены в папке User.")
 	default:
-		set(u.status, "Готово. Нажмите «Играть» и завершите первую настройку KJK.")
+		set(u.status, "Готово. Откройте лаунчер Spire Light и выберите «Играть».")
 		if e.text != "" {
 			alert(u.hwnd, e.text, 0x30)
 		}
@@ -323,7 +321,7 @@ func start() error {
 		return fmt.Errorf("Закройте предыдущее окно установки Spire Light.")
 	}
 	if (len(os.Args) > 1 && os.Args[1] == "--play") || strings.EqualFold(self, filepath.Join(root, launcherPath)) {
-		return play(root)
+		return launchWindow(root)
 	}
 	p, err := bundled()
 	if err != nil {
@@ -345,6 +343,9 @@ func start() error {
 	}
 	u.window()
 	u.loop()
+	if u.openLauncher {
+		return launchWindow(root)
+	}
 	return nil
 }
 

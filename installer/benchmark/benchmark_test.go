@@ -1,0 +1,306 @@
+package benchmark
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Literal console protocol fixtures. Times include loading and warmup. The
+// window is 401 frames in 8020 ms, not the requested minimum of 8000 ms.
+const before = `{"frame":123,"elapsed_ms":7100,"facts":{"sim":{"module":"DANM14AA","tick":800},"vitals":{"frames":123,"views":{"mean":5}}}}`
+const after = `{"frame":524,"elapsed_ms":15120,"facts":{"sim":{"module":"danm14aa","tick":1800},"vitals":{"frames":401,"views":{"mean":6},"frame_ms":{"p50":18.4,"p95":27.7}},"pipelines":{"failed":0}}}`
+
+// Invoke this very test binary as a stand-in KJK process. This exercises
+// real process creation, arguments, working directory, timeout and cleanup
+// with no installed games, PowerShell, Python, driver or network access.
+func TestMain(m *testing.M) {
+	if mode := os.Getenv("SPIRE_BENCH_TEST"); mode != "" && len(os.Args) > 1 && os.Args[1] == "--profile" {
+		os.Exit(fakePlayer(mode))
+	}
+	os.Exit(m.Run())
+}
+
+func fakePlayer(mode string) int {
+	root := os.Getenv("SPIRE_BENCH_INPUT")
+	work, err := os.Getwd()
+	if err != nil || !strings.HasPrefix(filepath.Base(work), "Spire-Bench-") {
+		return 10
+	}
+	want := []string{"--profile", filepath.Join(root, "профиль 1.toml"), "play", "--stage", "danm14aa", "--headless", "--size", "2560x1440", "--cmds", "wait world; camera 163.2 139.3 2.4 90 -5 40; dump ready; wait 5s; dump start; wait 8s; dump end; quit"}
+	if !slices.Equal(os.Args[1:], want) {
+		return 11
+	}
+	for key, value := range map[string]string{
+		"HOME": filepath.Join(work, "home"), "STORE": filepath.Join(work, "store"),
+		"SAVES": filepath.Join(work, "saves"), "SETTINGS": filepath.Join(work, "settings.json"),
+		"KOTOR1": filepath.Join(root, "KOTOR I"), "KOTOR2": filepath.Join(root, "KOTOR II"),
+		"SPIRE_MODELS": "on", "SPIRE_GRASS": "lite", "UNCAPPED": "1", "MUTE": "1",
+		"MOVIES": "0", "NO_SPLASH": "1", "ANIM_HOLD": "", "PERF": "",
+	} {
+		if !strings.EqualFold(os.Getenv("KJK_"+key), value) {
+			return 12
+		}
+	}
+	data, err := os.ReadFile("settings.json")
+	var options map[string]string
+	if err != nil || json.Unmarshal(data, &options) != nil {
+		return 13
+	}
+	for k, v := range map[string]string{"display.shadows": "high", "game.autosave": "false", "game.combat_mode": "kjk.kotor.classic_rtwp", "display.vsync": "false", "display.size": "2560x1440", "display.frame_gen": "off", "display.frame_limit": "0", "display.lighting": "enhanced", "mods.profile.k1": "", "install.tsl": ""} {
+		if options[k] != v {
+			return 14
+		}
+	}
+	if mode == "missing" {
+		return 0
+	}
+	dir := filepath.Join("home", "logs", "20260101-000000-1")
+	if mode == "checks" {
+		dir = filepath.Join("kjk-artifacts", "runs", "20260101-000000-1")
+	}
+	if os.MkdirAll(dir, 0700) != nil {
+		return 15
+	}
+	if os.WriteFile(filepath.Join(dir, "ready.json"), []byte("{}"), 0600) != nil {
+		return 16
+	}
+	if os.WriteFile(filepath.Join(dir, "start.json"), []byte(before), 0600) != nil {
+		return 17
+	}
+	if mode == "hang" {
+		time.Sleep(15 * time.Second)
+		return 18
+	}
+	if mode == "partial" {
+		return 0
+	}
+	if os.WriteFile(filepath.Join(dir, "end.json"), []byte(after), 0600) != nil {
+		return 19
+	}
+	if mode == "crash" {
+		return 20
+	}
+	return 0
+}
+
+func fixture(t *testing.T, mode string) Config {
+	t.Helper()
+	root := t.TempDir()
+	scratch := t.TempDir()
+	for _, key := range []string{"TMP", "TEMP", "TMPDIR"} {
+		t.Setenv(key, scratch)
+	}
+	t.Setenv("SPIRE_BENCH_TEST", mode)
+	t.Setenv("SPIRE_BENCH_INPUT", root)
+	t.Setenv("KJK_SAVES", root)
+	t.Setenv("KJK_ANIM_HOLD", "55")
+	t.Setenv("KJK_PERF", "1")
+	t.Setenv("KJK_KOTOR1", "old")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := Config{
+		Exe: exe, Profile: filepath.Join(root, "профиль 1.toml"),
+		K1: filepath.Join(root, "KOTOR I"), K2: filepath.Join(root, "KOTOR II"),
+		Geometry: true, Grass: "lite",
+		Settings: map[string]string{
+			"display.size": "2560x1440", "display.shadows": "high", "game.autosave": "true",
+			"display.vsync": "true", "display.frame_gen": "2x", "display.frame_limit": "30",
+			"display.lighting": "baked", "mods.profile.k1": "user", "install.tsl": "old",
+			"game.combat_mode": "kjk.kotor.classic_rtwp",
+		},
+	}
+	for _, p := range []string{c.K1, c.K2} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sentinels := []string{c.Profile, filepath.Join(root, "savedata"), filepath.Join(c.K1, "game"), filepath.Join(c.K2, "game")}
+	for _, p := range sentinels {
+		if err := os.WriteFile(p, []byte("untouched"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, p := range sentinels {
+			if b, err := os.ReadFile(p); err != nil || string(b) != "untouched" {
+				t.Errorf("Input modified: %s (%v)", p, err)
+			}
+		}
+		if c.Settings["display.frame_gen"] != "2x" || c.Settings["game.autosave"] != "true" || c.Settings["display.lighting"] != "baked" || os.Getenv("KJK_PERF") != "1" {
+			t.Error("Settings or process environment changed")
+		}
+		files, err := os.ReadDir(scratch)
+		if err != nil || len(files) != 0 {
+			t.Errorf("Workspace was not removed: %v %v", files, err)
+		}
+	})
+	return c
+}
+
+func TestRun(t *testing.T) {
+	for _, mode := range []string{"player", "checks"} {
+		t.Run(mode, func(t *testing.T) {
+			c := fixture(t, mode)
+			last := -1
+			r, err := Run(context.Background(), c, func(n int, label string) {
+				if n <= last || n > 100 || label == "" {
+					t.Errorf("Unexpected progress: %d %q", n, label)
+				}
+				last = n
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			expected := Result{Size: "2560x1440", Frames: 401, Samples: 401, FPS: 50, MeanMS: 20, P50MS: 18.4, P95MS: 27.7, Seconds: 8.02, BakedFallback: true}
+			if r != expected || last != 100 {
+				t.Fatalf("Report %#v, progress %d", r, last)
+			}
+			for _, s := range []string{"Дантуин", "FPS", "2560×1440", "95%", "освещение"} {
+				if !strings.Contains(r.String(), s) {
+					t.Errorf("Missing %q in %s", s, r.String())
+				}
+			}
+		})
+	}
+}
+
+func TestSubprocessFailures(t *testing.T) {
+	for _, mode := range []string{"missing", "partial", "crash"} {
+		t.Run(mode, func(t *testing.T) {
+			r, err := Run(context.Background(), fixture(t, mode), nil)
+			if err == nil || r != (Result{}) {
+				t.Fatalf("%s returned %v %v", mode, r, err)
+			}
+			if mode == "crash" && !strings.Contains(err.Error(), "20") {
+				t.Fatalf("Not the expected crash: %v", err)
+			}
+		})
+	}
+}
+
+func TestCancellation(t *testing.T) {
+	for _, mode := range []string{"before", "during", "timeout"} {
+		t.Run(mode, func(t *testing.T) {
+			c := fixture(t, "hang")
+			deadline := 6 * time.Second
+			expected := context.Canceled
+			if mode == "timeout" {
+				deadline = 200 * time.Millisecond
+				expected = context.DeadlineExceeded
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), deadline)
+			defer cancel()
+			if mode == "before" {
+				cancel()
+			}
+			r, err := Run(ctx, c, func(n int, _ string) {
+				if n == 60 && mode == "during" {
+					cancel()
+				}
+			})
+			if !errors.Is(err, expected) || r != (Result{}) {
+				t.Fatalf("%s returned %v %v", mode, r, err)
+			}
+		})
+	}
+}
+
+func TestSettings(t *testing.T) {
+	c := fixture(t, "unused")
+	c.Settings = map[string]string{"display.lighting": "classic", "install.ja": c.K1}
+	settings, err := c.settings()
+	if err != nil || settings["display.size"] != "1920x1080" || settings["display.lighting"] != "classic" || !slices.Contains(c.environment(t.TempDir()), "KJK_JA="+c.K1) {
+		t.Fatalf("Unexpected defaults %v %v", settings, err)
+	}
+	for _, size := range []string{"{}", "0x720", "800x99999", "-1024x768", "800x600 --cmds quit"} {
+		c.Settings["display.size"] = size
+		if _, err := c.settings(); err == nil {
+			t.Fatalf("Accepted size %q", size)
+		}
+	}
+	c.Settings = nil
+	for _, change := range []func(*Config){
+		func(c *Config) { c.Exe = "kjk.exe" }, func(c *Config) { c.Profile = c.K1 },
+		func(c *Config) { c.K2 = c.Profile }, func(c *Config) { c.Grass = "bad" },
+	} {
+		other := c
+		change(&other)
+		if _, err := other.settings(); err == nil {
+			t.Fatalf("Accepted %#v", other)
+		}
+	}
+}
+
+func TestMeasurements(t *testing.T) {
+	dir := t.TempDir()
+	check := func(s string) (Result, error) {
+		t.Helper()
+		for name, data := range map[string]string{"start": before, "end": s} {
+			if err := os.WriteFile(filepath.Join(dir, name+".json"), []byte(data), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return readResult(dir)
+	}
+	for _, change := range [][2]string{
+		{"danm14aa", "end_m01aa"}, {"1800", "800"}, {"524", "123"}, {"15120", "15099"}, {"15120", "0"},
+		{"27.7", "4.1"}, {"18.4", "null"}, {"27.7", "1e999"}, {"401", "400"}, {`"mean":6`, `"mean":0`},
+		{`"failed":0`, `"failed":1`}, {`"vitals"`, `"junk"`}, {`"elapsed_ms"`, `"old"`}, {"{", "["},
+	} {
+		if r, err := check(strings.Replace(after, change[0], change[1], 1)); err == nil || r != (Result{}) {
+			t.Errorf("Accepted %v: %v", change, r)
+		}
+	}
+	capped := strings.NewReplacer("524", "5123", "401", "4000", "18.4", "1.5", "27.7", "2.1").Replace(after)
+	r, err := check(capped)
+	if err != nil || r.Samples != 4000 || r.Frames != 5000 || !strings.Contains(r.String(), "последним 4000") {
+		t.Fatalf("Incorrect sample window %#v %v", r, err)
+	}
+}
+
+func TestRunFolder(t *testing.T) {
+	work := t.TempDir()
+	for i := 0; i < 2; i++ {
+		path := filepath.Join(work, "home", "logs", fmt.Sprint(i))
+		if err := os.MkdirAll(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := runFolder(work); err == nil {
+		t.Fatal("Accepted ambiguous result folder")
+	}
+}
+
+func TestLinkedOutput(t *testing.T) {
+	work, other := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(work, "home", "logs"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(other, filepath.Join(work, "home", "logs", "id")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := runFolder(work); err == nil {
+		t.Fatal("Followed linked output folder")
+	}
+	file := filepath.Join(other, "data.json")
+	if err := os.WriteFile(file, []byte(after), 0600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(work, "end.json")
+	if err := os.Symlink(file, link); err != nil {
+		t.Skip(err)
+	}
+	if _, err := readDump(link); err == nil {
+		t.Fatal("Followed linked dump")
+	}
+}

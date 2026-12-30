@@ -17,10 +17,11 @@ import (
 var resources embed.FS
 
 const (
-	version     = "1.0.0"
-	upstream    = "5a13aa7ed31306242c46bd0d2c51ba545148d944"
-	patch       = "8c93e1a88d87ac7e63b5dba6a4c8b67fba409bc9e0c7c9eebcf22a1df4fbc959"
-	standardSHA = "f1b2fedb1bc3c916c766a7bbaa4231d81cb006fdcf1738dff6376988aae7fc40"
+	version       = "1.1.0"
+	engineVersion = "1.0.0"
+	upstream      = "5a13aa7ed31306242c46bd0d2c51ba545148d944"
+	patch         = "8c93e1a88d87ac7e63b5dba6a4c8b67fba409bc9e0c7c9eebcf22a1df4fbc959"
+	standardSHA   = "f1b2fedb1bc3c916c766a7bbaa4231d81cb006fdcf1738dff6376988aae7fc40"
 )
 
 var packs = map[string]string{
@@ -153,7 +154,7 @@ func extract(archive *zip.Reader, dir string, engine, patched bool) error {
 			return err
 		}
 		sha, err := fileDigest(filepath.Join(dir, "kjk.exe"))
-		if err != nil || json.Unmarshal(data, &m) != nil || m.Engine != "0.26.1" || m.Spire != version || m.Commit != upstream || m.Patch != patch || sha != m.SHA256 {
+		if err != nil || json.Unmarshal(data, &m) != nil || m.Engine != "0.26.1" || m.Spire != engineVersion || m.Commit != upstream || m.Patch != patch || sha != m.SHA256 {
 			return fmt.Errorf("Движок не прошёл проверку версии и контрольной суммы.")
 		}
 	}

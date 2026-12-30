@@ -1,0 +1,145 @@
+package benchmark
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// FPS and MeanMS cover the entire window. KJK retains the last Samples
+// frame times (up to 4000) for its median and 95th percentile.
+type Result struct {
+	FPS, MeanMS, P50MS, P95MS, Seconds float64
+	Frames, Samples                    int
+	Size                               string
+	BakedFallback                      bool
+}
+
+func (r Result) String() string {
+	number := func(n float64, digits int) string {
+		return strings.Replace(strconv.FormatFloat(n, 'f', digits, 64), ".", ",", 1)
+	}
+	line := fmt.Sprintf("Дантуин · %s · %s FPS\nКадров за %s с — %d. Среднее время кадра — %s мс.\nМедиана — %s мс. 95%% кадров — до %s мс.",
+		strings.ReplaceAll(r.Size, "x", "×"), number(r.FPS, 1), number(r.Seconds, 2), r.Frames,
+		number(r.MeanMS, 2), number(r.P50MS, 2), number(r.P95MS, 2))
+	if r.Samples < r.Frames {
+		line += fmt.Sprintf("\nМедиана и порог 95%% рассчитаны по последним %d кадрам.", r.Samples)
+	}
+	if r.BakedFallback {
+		line += "\nВ тесте использовано улучшенное освещение без загруженных карт света."
+	}
+	return line
+}
+
+func plainDir(path string) bool {
+	st, err := os.Lstat(path)
+	return err == nil && st.IsDir() && !linked(st)
+}
+
+// Player builds use KJK_HOME/logs/<id>. Builds with KJK's checks feature
+// use cwd/kjk-artifacts/runs/<id> (crates/game/src/run_files.rs).
+func runFolder(work string) (string, error) {
+	var found string
+	for _, pair := range [][2]string{{"home", "logs"}, {"kjk-artifacts", "runs"}} {
+		base := filepath.Join(work, pair[0])
+		parent := filepath.Join(base, pair[1])
+		if !plainDir(base) || !plainDir(parent) {
+			continue
+		}
+		entries, err := os.ReadDir(parent)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			path := filepath.Join(parent, e.Name())
+			if !plainDir(path) {
+				continue
+			}
+			if found != "" {
+				return "", errors.New("Найдено несколько папок с результатами теста.")
+			}
+			found = path
+		}
+	}
+	if found == "" {
+		return "", errors.New("KJK не создал папку с результатами теста.")
+	}
+	return found, nil
+}
+
+type snapshot struct {
+	Frame   int
+	Elapsed int `json:"elapsed_ms"`
+	Facts   struct {
+		Sim struct {
+			Module string
+			Tick   int64
+		}
+		Pipelines struct{ Failed int }
+		Vitals    struct {
+			Frames  int
+			FrameMS struct{ P50, P95 float64 } `json:"frame_ms"`
+			Views   struct{ Mean float64 }
+		}
+	}
+}
+
+func readDump(path string) (snapshot, error) {
+	var s snapshot
+	const limit = 64 << 20
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || linked(st) || st.Size() > limit {
+		return s, errors.New("KJK не записал корректный отчёт о кадрах.")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return s, fmt.Errorf("Не удалось прочитать отчёт KJK. %w", err)
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) {
+		return s, errors.New("Отчёт KJK изменился во время проверки.")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || len(data) > limit || json.Unmarshal(data, &s) != nil {
+		return s, errors.New("Повреждён отчёт KJK о времени кадров.")
+	}
+	if !strings.EqualFold(s.Facts.Sim.Module, module) || s.Facts.Sim.Tick <= 0 {
+		return s, errors.New("KJK не подтвердил запуск сцены на Дантуине.")
+	}
+	if s.Facts.Pipelines.Failed != 0 || s.Facts.Vitals.Views.Mean <= 0 {
+		return s, errors.New("KJK не подтвердил корректную отрисовку сцены. Проверьте драйвер видеокарты.")
+	}
+	return s, nil
+}
+
+func readResult(folder string) (Result, error) {
+	start, err := readDump(filepath.Join(folder, "start.json"))
+	if err != nil {
+		return Result{}, err
+	}
+	end, err := readDump(filepath.Join(folder, "end.json"))
+	if err != nil {
+		return Result{}, err
+	}
+	if start.Frame <= 0 || start.Elapsed < warmup*1000 || end.Frame <= start.Frame || end.Elapsed <= start.Elapsed || end.Facts.Sim.Tick <= start.Facts.Sim.Tick {
+		return Result{}, errors.New("Сцена остановилась или счётчики KJK некорректны.")
+	}
+	frames, ms := end.Frame-start.Frame, end.Elapsed-start.Elapsed
+	if frames < 2 || ms < measure*1000 || int64(ms) > timeout.Milliseconds() {
+		return Result{}, errors.New("Интервал измерения KJK неполный или некорректный.")
+	}
+	v := end.Facts.Vitals
+	if v.Frames != min(frames, 4000) || v.FrameMS.P50 <= 0 || v.FrameMS.P95 < v.FrameMS.P50 || v.FrameMS.P95 > float64(ms)+1 {
+		return Result{}, errors.New("KJK не подтвердил статистику времени кадров за измеренный интервал.")
+	}
+	return Result{
+		Frames: frames, Seconds: float64(ms) / 1000, FPS: 1000 * float64(frames) / float64(ms), MeanMS: float64(ms) / float64(frames),
+		Samples: v.Frames, P50MS: v.FrameMS.P50, P95MS: v.FrameMS.P95,
+	}, nil
+}

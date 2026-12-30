@@ -1,8 +1,12 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"spirelight/lighting"
+	"spirelight/mods"
+	"strings"
 	"testing"
 )
 
@@ -36,6 +40,48 @@ func TestPackagedPlayer(t *testing.T) {
 	}
 	if err := validateProfile(s.root, changed); err != nil {
 		t.Fatal(err)
+	}
+	state, err := loadSession(s.root, changed)
+	testOK(t, err)
+	state.p.Preset = "high"
+	state.p.Haze = false
+	state.settings["game.combat_mode"] = classic
+	dir := filepath.Join(filepath.Dir(s.root), "test mod")
+	putTest(t, filepath.Join(dir, "mod.toml"), `[mod]
+id="demo-addon"
+name="Demo Addon"
+version="1.0.0"
+game="k1"
+engine_api="0.4"
+tier=1
+[capabilities]
+assets=true
+`)
+	putTest(t, filepath.Join(dir, "Override/demo.tga"), string(b))
+	_, err = mods.Import(s.root, dir)
+	testOK(t, err)
+	ctx := context.Background()
+	testOK(t, state.prepare(ctx))
+	list, err := state.command(ctx, "mod", "list", "--game", "k1", "--json").Output()
+	testOK(t, err)
+	t.Logf("Session: %s", list)
+	for _, want := range []string{"demo-addon", "spire-light-full", "spire-light-characters", "spire-session"} {
+		if !strings.Contains(string(list), want) {
+			t.Fatal("missing", want)
+		}
+	}
+	if strings.Contains(string(list), "spire-light-dantooine-haze") {
+		t.Fatal("disabled layer loaded")
+	}
+	_, err = lighting.Status(ctx, state.command)
+	testOK(t, err)
+	folder := filepath.Join(filepath.Dir(s.root), "JA")
+	putTest(t, filepath.Join(folder, "GameData/base/assets0.pk3"), "")
+	putTest(t, filepath.Join(folder, "GameData/base/ext_data/sabers/fake"), "")
+	_, err = state.academy(ctx, folder)
+	testOK(t, err)
+	if _, err = state.academy(ctx, o.K1); err == nil {
+		t.Fatal("KOTOR was accepted as JA")
 	}
 	testOK(t, s.uninstall())
 	if readTest(t, filepath.Join(s.root, "User/saves/slot/test.sav")) != "retained" {

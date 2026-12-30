@@ -1,0 +1,176 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"path/filepath"
+
+	"spirelight/characters"
+	"spirelight/desktop"
+	"spirelight/mods"
+)
+
+func (h *hub) modPages() {
+	h.head(addons, "Моды", "Настройки встроенных пакетов и порядок дополнительных модов KJK для первой части.")
+	h.pair(addons, "ship", "Эндар Спайр", 264, 153, 328, func() { h.change(func(s *session) { s.p.Ship = !s.p.Ship }) })
+	h.pair(addons, "haze", "Дымка Дантуина", 622, 153, 328, func() { h.change(func(s *session) { s.p.Haze = !s.p.Haze }) })
+	h.pair(addons, "chars", "Модели сообщества", 264, 207, 328, func() {
+		if !h.s.p.LocalModels && !h.s.base.Models {
+			h.show(models)
+			return
+		}
+		h.change(func(s *session) { s.p.Characters = !s.p.Characters })
+	})
+	h.btn(addons, "", "Выбрать модели…", 622, 207, 328, 40, "accent", func() { h.show(models) })
+	h.sub(addons, "Дополнительные пакеты", 279)
+	h.btn(addons, "", "Из папки…", 622, 272, 153, 40, "", func() {
+		if dir := desktop.Folder(h.hwnd, "Папка мода KJK с mod.toml"); dir != "" {
+			h.importMod(dir)
+		}
+	})
+	h.btn(addons, "", "Из ZIP…", 785, 272, 165, 40, "", func() {
+		if file := desktop.Zip(h.hwnd, "Архив мода KJK"); file != "" {
+			h.importMod(file)
+		}
+	})
+	h.btn(addons, "prev", "‹", 264, 336, 51, 47, "", func() { h.selectMod(-1) })
+	h.txt(addons, "modName", "", 331, 336, 554, 47, 17, snow, true)
+	h.btn(addons, "next", "›", 899, 336, 51, 47, "", func() { h.selectMod(1) })
+	for j, key := range []string{"enable", "earlier", "later", "remove"} {
+		h.btn(addons, key, []string{"Включить", "Раньше", "Позже", "Удалить"}[j], 264+j*175, 409, 161, 42, choose(j == 3, "warn", ""), func() { h.editMod(key) })
+	}
+	h.line(addons, "", "Поддерживаются моды K1 с mod.toml без исполняемого кода.", 477)
+	h.line(addons, "", "При замене одного и того же файла приоритет у загруженного позже.", 504)
+	h.head(models, "Модели сообщества", "Нажмите на имя автора, чтобы открыть страницу мода. Для 7z и RAR выберите папку.")
+	for j, src := range characters.Sources {
+		y := 151 + 48*j
+		h.txt(models, "", src.Label, 264, y, 199, 38, 15, snow, true)
+		h.btn(models, "", src.Author+" ↗", 465, y, 144, 38, "small", func() { browse(h.hwnd, src.URL) })
+		h.txt(models, "file"+src.Key, "—", 623, y, 120, 38, 14, soft, false)
+		h.btn(models, "", "Папка", 750, y, 82, 38, "small", func() {
+			if p := desktop.Folder(h.hwnd, src.Label); p != "" {
+				h.selectInput(src.Key, p)
+			}
+		})
+		h.btn(models, "", "ZIP", 840, y, 57, 38, "small", func() {
+			if p := desktop.Zip(h.hwnd, src.Label); p != "" {
+				h.selectInput(src.Key, p)
+			}
+		})
+		h.btn(models, "", "×", 905, y, 45, 38, "", func() { h.selectInput(src.Key, "") })
+	}
+	h.line(models, "modelNote", "", 445)
+	h.btn(models, "", "Назад", 264, 490, 105, 42, "", func() { h.show(addons) })
+	h.btn(models, "resetModels", "Удалить свой набор", 382, 490, 237, 42, "warn", func() { h.assemble(true) })
+	h.btn(models, "", "Собрать и включить", 633, 490, 317, 42, "accent", func() { h.assemble(false) })
+}
+func (h *hub) selectInput(key, path string) {
+	if path == "" {
+		delete(h.inputs, key)
+		h.put("file"+key, "—")
+	} else {
+		h.inputs[key] = path
+		h.put("file"+key, filepath.Base(path))
+	}
+}
+func (h *hub) assemble(reset bool) {
+	inputs := maps.Clone(h.inputs)
+	if reset {
+		if !h.s.p.LocalModels || !alert(h.hwnd, "Удалить собранный в лаунчере набор? Исходные архивы и модели из установщика останутся.", 0x124) {
+			return
+		}
+		inputs = nil
+	} else if len(inputs) == 0 {
+		h.message("Выберите ZIP или папку хотя бы в одной строке")
+		return
+	} else if h.s.p.LocalModels && !alert(h.hwnd, "Заменить текущий набор всеми выбранными источниками?", 0x124) {
+		return
+	}
+	h.work("Проверяем модели…", false, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
+		err := s.changeModels(inputs, func(t string) { report(50, t) })
+		return func() {
+			h.s.p = s.p
+			for k := range h.inputs {
+				h.selectInput(k, "")
+			}
+			h.show(addons)
+			h.message(choose(reset, "Локальный набор удалён", "Модели подключены. Сглаживание отключено."))
+		}, err
+	})
+}
+func (h *hub) selectMod(delta int) {
+	n := len(h.items)
+	if n > 0 {
+		h.cursor = (h.cursor + delta + n) % n
+		h.refreshMods()
+	}
+}
+func (h *hub) refreshMods() {
+	if !h.demo && h.page == addons {
+		rows, err := mods.List(h.root)
+		if err != nil {
+			h.message(err.Error())
+		}
+		h.items = rows
+	}
+	h.put("modelNote", choose(h.s.p.LocalModels, "Установлен свой набор. Повторная сборка заменит его целиком.", "Выберите один или несколько источников. Архивы останутся у вас."))
+	allowed := func(k string, ok bool) {
+		var x uintptr
+		if ok {
+			x = 1
+		}
+		enableWin.Call(h.fields[k], x)
+	}
+	allowed("resetModels", h.s.p.LocalModels)
+	n := len(h.items)
+	h.cursor = max(0, min(h.cursor, n-1))
+	allowed("enable", n > 0)
+	allowed("remove", n > 0)
+	allowed("earlier", h.cursor > 0)
+	allowed("later", h.cursor < n-1)
+	allowed("prev", n > 1)
+	allowed("next", n > 1)
+	if n == 0 {
+		h.put("modName", "Внешние пакеты ещё не добавлены")
+		return
+	}
+	m := h.items[h.cursor]
+	h.put("modName", fmt.Sprintf("%d / %d    ·    %s    ·    %s    %s", h.cursor+1, n, choose(m.Enabled, "Вкл.", "Выкл."), m.Name, m.Version))
+	h.put("enable", choose(m.Enabled, "Отключить", "Включить"))
+}
+func (h *hub) importMod(path string) {
+	h.work("Проверяем файлы мода…", false, func(_ context.Context, s session, _ func(int, string)) (func(), error) {
+		entry, err := mods.Import(s.root, path)
+		return func() {
+			h.cursor = len(h.items) - 1
+			h.refreshMods()
+			h.message("Добавлен мод " + entry.Name)
+		}, err
+	})
+}
+func (h *hub) editMod(key string) {
+	if len(h.items) == 0 {
+		return
+	}
+	entry, position := h.items[h.cursor], h.cursor
+	if key == "remove" && !alert(h.hwnd, "Удалить копию «"+entry.Name+"» из лаунчера? Исходный пакет останется на диске.", 0x124) {
+		return
+	}
+	h.work("Обновляем список модов…", false, func(_ context.Context, s session, _ func(int, string)) (func(), error) {
+		var err error
+		switch key {
+		case "remove":
+			err = mods.Remove(s.root, entry.ID)
+		case "enable":
+			err = mods.SetEnabled(s.root, entry.ID, !entry.Enabled)
+		case "earlier":
+			err = mods.Move(s.root, entry.ID, -1)
+			position--
+		case "later":
+			err = mods.Move(s.root, entry.ID, 1)
+			position++
+		}
+		return func() { h.cursor = position; h.refreshMods(); h.message("Список модов обновлён") }, err
+	})
+}

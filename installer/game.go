@@ -86,6 +86,9 @@ func (i installation) settings(old []byte) ([]byte, error) {
 	for k, v := range discover.Settings(i.Preset) {
 		values[k] = v
 	}
+	if values["game.combat_mode"] == "" {
+		values["game.combat_mode"] = classic
+	}
 	values["mods.profile.k1"] = "spire-light"
 	values["install.k1"] = i.K1
 	values["install.tsl"] = i.K2
@@ -182,24 +185,13 @@ func validateProfile(root string, i installation) error {
 	return nil
 }
 
-func play(root string) error {
-	i, err := readRecord(root)
-	if err != nil {
-		return err
-	}
-	if err = discover.Validate(i.K1, i.K2); err != nil {
+func trusted(root string, i installation) error {
+	if err := plain(root, playerPath); err != nil {
 		return err
 	}
 	hash, err := fileDigest(filepath.Join(root, playerPath))
 	if err != nil || hash != i.PlayerSHA {
 		return fmt.Errorf("Файлы движка изменились. Запустите установщик заново.")
 	}
-	if err = checkProfile(root, i); err != nil {
-		return err
-	}
-	cmd := i.command(context.Background(), root, "--game", "k1", "--profile", filepath.Join(root, profilePath))
-	if err = cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
+	return nil
 }
