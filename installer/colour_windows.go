@@ -1,0 +1,142 @@
+package main
+
+// Values map directly to KJK 0.26.1's graphics menu. Read defaults without
+// populating absent keys or rewriting values selected in the game.
+type lightOption struct {
+	graphicOption
+	initial string
+}
+
+var colourRows = []lightOption{
+	{graphicOption{"display.water", "Вода", []string{"classic", "enhanced"}, []string{"Классика", "Улучш."}}, "enhanced"},
+	{graphicOption{"display.ssr_strength", "Сила отражений", []string{"0.25", "0.50", "0.75", "1.00", "1.25", "1.50"}, []string{"25 %", "50 %", "75 %", "100 %", "125 %", "150 %"}}, "1.00"},
+	{graphicOption{"display.volumetrics_strength", "Объёмный свет", []string{"0.25", "0.50", "0.75", "1.00", "1.25", "1.50", "2.00"}, []string{"25 %", "50 %", "75 %", "100 %", "125 %", "150 %", "200 %"}}, "1.00"},
+	{graphicOption{"display.bloom", "Свечение", []string{"0.00", "0.25", "0.50", "0.75", "1.00", "1.25", "1.50", "2.00"}, []string{"Выкл.", "25 %", "50 %", "75 %", "100 %", "125 %", "150 %", "200 %"}}, "1.00"},
+	{graphicOption{"display.exposure_bias", "Экспозиция", []string{"-1.0", "-0.6", "-0.3", "0.0", "0.3", "0.6", "1.0"}, []string{"−1 EV", "−0,6 EV", "−0,3 EV", "0 EV", "+0,3 EV", "+0,6 EV", "+1 EV"}}, "0.0"},
+	{graphicOption{"display.tonemap", "Цветопередача", []string{"agx", "agx_punchy", "aces", "rolloff", "off"}, []string{"AgX", "AgX яркий", "ACES", "Rolloff", "Выкл."}}, "agx"},
+}
+
+var rayRows = []lightOption{
+	{graphicOption{"display.rt_direct", "Прямой свет", []string{"off", "auto", "all"}, []string{"Выкл.", "Авто", "Все"}}, "off"},
+	{graphicOption{"display.rt_reflections", "Отражения RT", []string{"false", "true"}, []string{"Выкл.", "Вкл."}}, "false"},
+	{graphicOption{"display.rt_gi", "Непрямой свет RT", []string{"false", "true"}, []string{"Выкл.", "Вкл."}}, "false"},
+	{graphicOption{"display.rt_gi_strength", "Сила непрямого света", []string{"0.25", "0.50", "0.75", "1.00", "1.25", "1.50"}, []string{"25 %", "50 %", "75 %", "100 %", "125 %", "150 %"}}, "1.00"},
+}
+
+func (s session) lightValue(row lightOption) string {
+	return fallback(s.settings[row.key], row.initial)
+}
+
+func (s *session) cycleLight(row lightOption) {
+	s.settings[row.key] = row.next(s.lightValue(row))
+	s.settings["display.preset"] = "custom"
+}
+
+func (h *hub) lightPairs(page, y int, rows []lightOption) {
+	for n, row := range rows {
+		h.pair(page, row.key, row.name, 264+n%2*358, y+n/2*53, 328, func() {
+			h.change(func(s *session) { s.cycleLight(row) })
+		})
+	}
+}
+
+func (h *hub) colourPage() {
+	h.head(colour, "Свет и вода", "Сила отражений и объёмного света действует только при включённом эффекте.")
+	h.lightPairs(colour, 158, colourRows)
+	h.sub(colour, "Фильтры границ · эксперимент", 322)
+	h.pair(colour, "edgeSSR", "Отражения", 264, 365, 328, func() {
+		if h.s.edgeSupport {
+			h.change(func(s *session) { s.p.Edges.SSR = !s.p.Edges.SSR })
+		}
+	})
+	h.pair(colour, "edgeContact", "Контактные тени", 622, 365, 328, func() {
+		if h.s.edgeSupport {
+			h.change(func(s *session) { s.p.Edges.Contact = !s.p.Edges.Contact })
+		}
+	})
+	h.line(colour, "edgeHint", "", 424)
+	h.btn(colour, "", "К эффектам", 264, 497, 210, 43, "", func() { h.show(effects) })
+	h.btn(colour, "", "Сбросить цвет", 486, 497, 212, 43, "", func() {
+		h.change(func(s *session) { s.resetColour() })
+	})
+	h.btn(colour, "", "Трассировка лучей", 710, 497, 240, 43, "accent", func() { h.show(rays) })
+}
+
+// Leave the water, lighting, reflection and shadow settings intact.
+func (s *session) resetColour() {
+	for _, row := range colourRows {
+		switch row.key {
+		case "display.exposure_bias", "display.tonemap", "display.bloom":
+			s.settings[row.key] = row.initial
+		}
+	}
+	s.settings["display.preset"] = "custom"
+}
+
+func (h *hub) rayPage() {
+	h.head(rays, "Трассировка лучей", "Требуются поддержка GPU, улучшенное освещение, TAA или FSR и тени «Ультра».")
+	h.btn(rays, "rayOn", "Тени · Ультра", 264, 158, 328, 43, "accent", func() {
+		if !h.s.canEnableRays() {
+			h.message("Выберите улучшенное освещение и TAA или FSR")
+			return
+		}
+		h.change(func(s *session) { s.setUltra(true) })
+	})
+	h.btn(rays, "rayOff", "Тени · Высокие", 622, 158, 328, 43, "", func() {
+		h.change(func(s *session) { s.setUltra(false) })
+	})
+	h.lightPairs(rays, 226, rayRows)
+	h.sub(rays, "Проверка работы", 344)
+	h.line(rays, "rayHint", "", 383)
+	h.line(rays, "", "На видеокарте без поддержки RT движок может сохранить обычные тени.", 411)
+	h.line(rays, "", "Для отражений RT включите отражения в разделе «Графика».", 439)
+	h.btn(rays, "", "К свету и воде", 264, 497, 328, 43, "", func() { h.show(colour) })
+	h.btn(rays, "", "Тест FPS", 622, 497, 328, 43, "accent", func() { h.show(speed) })
+}
+
+func (s session) canEnableRays() bool {
+	mode := s.settings["display.lighting"]
+	return (mode == "enhanced" || mode == "baked") && selectedScale(s.settings["display.msaa"]) != ""
+}
+
+func (s *session) setUltra(on bool) {
+	if on && !s.canEnableRays() {
+		return
+	}
+	s.settings["display.shadows"] = choose(on, "ultra", "high")
+	s.settings["display.preset"] = "custom"
+}
+
+func (h *hub) refreshColour() {
+	for _, rows := range [][]lightOption{colourRows, rayRows} {
+		for _, row := range rows {
+			h.put(row.key, row.label(h.s.lightValue(row)))
+		}
+	}
+	edges := h.s.edgeFilters()
+	var enabled uintptr
+	if h.s.edgeSupport && !h.busy {
+		enabled = 1
+	}
+	for key, on := range map[string]bool{"edgeSSR": edges.SSR, "edgeContact": edges.Contact} {
+		b := h.fields[key]
+		h.active[b] = on
+		h.put(key, choose(h.s.edgeSupport, choose(on, "Вкл.", "Выкл."), "Недоступно"))
+		enableWin.Call(b, enabled)
+	}
+	h.put("edgeHint", choose(h.s.edgeSupport, "Фильтры работают при включённых отражениях или контактных тенях.", "Для фильтров нужен движок Spire Light с патчем границ."))
+	shadows := h.s.settings["display.shadows"]
+	h.active[h.fields["rayOn"]] = shadows == "ultra"
+	h.active[h.fields["rayOff"]] = shadows == "high"
+	if shadows == "ultra" {
+		h.put("display.shadows", "Ультра")
+	}
+	switch {
+	case shadows != "ultra":
+		h.put("rayHint", "Настройки лучей сохраняются. Чтобы задействовать их, выберите «Ультра».")
+	case !h.s.canEnableRays():
+		h.put("rayHint", "Проверьте освещение и сглаживание. Для проверки выберите TAA или FSR.")
+	default:
+		h.put("rayHint", "Выбрано «Ультра». Проверьте статус трассировки в отчёте теста FPS.")
+	}
+}

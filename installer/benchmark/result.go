@@ -19,6 +19,8 @@ type Result struct {
 	Frames, Samples                    int
 	Size                               string
 	BakedFallback                      bool
+	EdgeFilters                        string
+	RaysRequested, RaysActive          bool
 	MergeTransparency                  bool
 	FSRRequested, FSRReady             bool
 	TrackedBytes                       uint64
@@ -39,6 +41,9 @@ func (r Result) String() string {
 	} else {
 		line += "\nПрозрачные слои — раздельно."
 	}
+	if r.EdgeFilters != "" {
+		line += "\nЗапрошены фильтры границ — " + r.EdgeFilters + "."
+	}
 	if r.BakedFallback {
 		line += "\nВ тесте использовано улучшенное освещение без загруженных карт света."
 	}
@@ -48,6 +53,11 @@ func (r Result) String() string {
 		} else {
 			line += "\nFSR запрошен, но KJK не подтвердил его работу без ошибок."
 		}
+	}
+	if r.RaysActive {
+		line += "\nТрассировка лучей активна в начале и конце замера."
+	} else if r.RaysRequested {
+		line += "\nВыбрано «Ультра». Движок не подтвердил трассировку на обеих границах замера."
 	}
 	if r.TrackedBytes > 0 {
 		line += "\nРесурсы, учтённые KJK к концу теста — " + number(float64(r.TrackedBytes)/(1<<20), 1) + " МиБ. Это часть расхода видеопамяти."
@@ -91,6 +101,17 @@ func runFolder(work string) (string, error) {
 	return found, nil
 }
 
+// Require live scene structures and a tracing pass, not just device support.
+// A positive result does not imply a particular GI or reflection pass ran.
+type rayStats struct {
+	Available, Traced, Held bool
+	Frames, Instances       int
+}
+
+func (r rayStats) active() bool {
+	return r.Available && r.Traced && !r.Held && r.Frames > 0 && r.Instances > 0
+}
+
 type snapshot struct {
 	Frame   int
 	Elapsed int `json:"elapsed_ms"`
@@ -100,6 +121,7 @@ type snapshot struct {
 			Tick   int64
 		}
 		Pipelines struct{ Failed int }
+		Rays      rayStats `json:"ray_structures"`
 		FSR       struct {
 			State        string
 			HoldsContext bool `json:"holds_context"`
@@ -170,6 +192,7 @@ func (scene Scene) readResult(folder string) (Result, error) {
 	return Result{
 		FSRReady:     fsr.State == "ready" && fsr.HoldsContext && fsr.Failures != nil && *fsr.Failures == 0 && string(fsr.Fallback) == "null",
 		TrackedBytes: end.Facts.Ledger.Bytes,
+		RaysActive:   start.Facts.Rays.active() && end.Facts.Rays.active(),
 		Scene:        scene, Frames: frames, Seconds: float64(ms) / 1000, FPS: 1000 * float64(frames) / float64(ms), MeanMS: float64(ms) / float64(frames),
 		Samples: v.Frames, P50MS: v.FrameMS.P50, P95MS: v.FrameMS.P95,
 	}, nil

@@ -29,6 +29,7 @@ type installation struct {
 	Enhanced, Models                         bool
 	Files                                    map[string]string
 	mergeTransparency                        bool
+	edges                                    discover.EdgeFilters
 	portraits                                bool // resolved for this run, never part of install.json
 	detail                                   modelDetail
 }
@@ -125,7 +126,7 @@ func (i installation) environment(root string) []string {
 	if i.Preset == "lite" {
 		grass = "lite"
 	}
-	return append(vars,
+	return append(i.edges.Environment(vars),
 		"KJK_HOME="+filepath.Join(root, "User"),
 		"KJK_SETTINGS="+filepath.Join(root, configPath),
 		"KJK_SAVES="+filepath.Join(root, "User", "saves"),

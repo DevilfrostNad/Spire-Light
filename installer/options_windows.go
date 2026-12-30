@@ -359,8 +359,8 @@ func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progre
 		exe := filepath.Join(s.root, playerPath)
 		result, err = benchmark.Run(ctx, benchmark.Config{
 			Scene: scene, Exe: exe, Profile: profile,
-			MergeTransparency: i.mergeTransparency,
-			K1:                i.K1, K2: i.K2, Settings: s.settings,
+			MergeTransparency: i.mergeTransparency, Edges: i.edges,
+			K1: i.K1, K2: i.K2, Settings: s.settings,
 			Geometry: i.Geometry, Portraits: i.portraits, Detail: i.detail.flag(),
 			Grass: choose(i.Preset == "lite", "lite", "full"),
 		}, progress)

@@ -29,8 +29,9 @@ type preferences struct {
 	Preset                                       string
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
-	MergeTransparency                            bool `json:",omitempty"`
-	Portraits                                    bool `json:",omitempty"`
+	Edges                                        discover.EdgeFilters `json:",omitzero"`
+	MergeTransparency                            bool                 `json:",omitempty"`
+	Portraits                                    bool                 `json:",omitempty"`
 	Russian, LocalModels, UseOverride, AutoCheck bool
 	RussianK1                                    string
 	AutoInstall                                  bool
@@ -38,10 +39,11 @@ type preferences struct {
 	ModelFiles                                   map[string]string `json:",omitempty"`
 }
 type session struct {
-	root     string
-	base     installation
-	p        preferences
-	settings map[string]string
+	edgeSupport bool
+	root        string
+	base        installation
+	p           preferences
+	settings    map[string]string
 }
 
 func loadSession(root string, i installation) (session, error) {
@@ -66,6 +68,7 @@ func loadSession(root string, i installation) (session, error) {
 	if s.settings["game.combat_mode"] == "" {
 		s.settings["game.combat_mode"] = classic
 	}
+	s.edgeSupport = supportsEdges(root, i)
 	if !i.Enhanced {
 		s.p.Geometry = false
 		s.p.Detail = modelDetail{}
@@ -89,6 +92,7 @@ func (s session) effective() installation {
 	}
 	i.Preset = s.p.Preset
 	i.mergeTransparency = s.p.MergeTransparency
+	i.edges = s.edgeFilters()
 	if i.Enhanced {
 		i.detail = s.p.Detail
 	}

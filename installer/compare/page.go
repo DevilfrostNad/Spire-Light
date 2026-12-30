@@ -105,6 +105,9 @@ func (cfg Config) page(before []byte, after shot, pack bool) []byte {
 		changes = append(changes, "Кожа, глаза и волосы")
 		info = append(info, after.materials.report())
 	}
+	if edges := cfg.Edges.Description(); edges != "" {
+		info = append(info, "На обоих кадрах запрошены фильтры границ — "+edges+".")
+	}
 	if cfg.MergeTransparency {
 		info = append(info, "На обоих кадрах включено объединение прозрачных слоёв.")
 	} else {

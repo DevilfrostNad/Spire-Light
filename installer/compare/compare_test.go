@@ -223,9 +223,14 @@ func TestTransparencyMatchesInBothFrames(t *testing.T) {
 	t.Setenv("KJK_LEGACY_BLEND_MERGE", "stale")
 	for merge, flag := range map[bool]string{true: "1", false: "0"} {
 		cfg := Config{MergeTransparency: merge}
+		cfg.Edges.SSR = true
 		for _, after := range []bool{false, true} {
 			var seen []string
-			for _, pair := range cfg.environment("work", after) {
+			env := cfg.environment("work", after)
+			if !slices.Contains(env, "KJK_SPIRE_SSR_EDGES=on") || !slices.Contains(env, "KJK_SPIRE_CONTACT_EDGES=off") {
+				t.Fatal("filters differed between frames")
+			}
+			for _, pair := range env {
 				k, v, _ := strings.Cut(pair, "=")
 				if strings.EqualFold(k, "KJK_LEGACY_BLEND_MERGE") {
 					seen = append(seen, v)

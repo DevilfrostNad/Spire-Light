@@ -45,6 +45,7 @@ func (h *hub) effectsPage() {
 		h.clearMeasurement()
 	})
 	h.sub(effects, "Свет и прозрачность", 324)
+	h.btn(effects, "", "Свет и вода", 724, 319, 226, 40, "accent", func() { h.show(colour) })
 	h.line(effects, "particleStatus", "", 366)
 	h.line(effects, "", "Если остались зелёные блоки, попробуйте низкое качество эффектов.", 396)
 	h.line(effects, "", "Свет в тёмных зонах помогает разглядеть лица. Для исходного света выберите 0 %.", 426)

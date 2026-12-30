@@ -194,6 +194,18 @@ func TestSetupEXE(t *testing.T) {
 	button("Вместе")
 	click("0 %")
 	button("35 %")
+	click("Свет и вода")
+	control("STATIC", "Экспозиция")
+	click("0 EV")
+	button("+0,3 EV")
+	click("Сбросить цвет")
+	button("0 EV")
+	click("Трассировка лучей")
+	click("Тени · Ультра")
+	control("STATIC", "Выбрано «Ультра». Проверьте статус трассировки в отчёте теста FPS.")
+	click("Тени · Высокие")
+	click("К свету и воде")
+	click("К эффектам")
 	click("Масштаб и кадры")
 	button("FSR · Качество")
 	click("Профиль 60 FPS")
@@ -249,6 +261,9 @@ func TestSetupEXE(t *testing.T) {
 	}
 	if state.settings["display.msaa"] != "fsr_quality" || state.settings["display.frame_gen"] != "off" || state.settings["display.frame_limit"] != "60" || state.settings["display.effects"] != "low" {
 		t.Fatal("portable settings did not persist")
+	}
+	if state.settings["display.shadows"] != "high" || state.settings["display.exposure_bias"] != "0.0" {
+		t.Fatal("RT and colour choices did not persist")
 	}
 	if state.settings["display.dark_room_light"] != "0.35" {
 		t.Fatal("room light did not persist")
