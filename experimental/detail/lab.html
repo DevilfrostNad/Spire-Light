@@ -1,0 +1,32 @@
+<style>
+#subjects{display:flex;gap:26px;margin:0 0 16px;border-bottom:1px solid var(--line);overflow-x:auto}
+#subjects button{padding:9px 0 11px;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);white-space:nowrap;min-height:44px}
+#subjects button[aria-pressed=true]{color:var(--teal);border-color:currentColor}
+#subjects button:hover{color:var(--ink)}
+#subjects button:focus-visible{outline-offset:-2px}
+#partName{margin:0;color:var(--ink);font-weight:550;align-self:center}
+#counts[hidden],#angles[hidden],#accuracy[hidden]{display:none}
+#accuracy{display:grid;grid-template-columns:1fr max-content;gap:5px 20px;align-items:center}
+#accuracy p{margin:0;grid-column:1/-1}
+#distance{font:15px var(--mono);color:var(--teal)}
+@media(max-width:675px){
+ #subjects{gap:12px;justify-content:space-between;margin-bottom:12px}
+ #subjects button{font-size:clamp(11px,3.3vw,13px)}
+ #partName{font-size:14px}
+ #accuracy{grid-template-columns:1fr}
+}
+</style>
+<div id="subjects" role="group" aria-label="Учебные модели">
+<button id="people" aria-pressed="true">Персонаж</button>
+<button id="armor" aria-pressed="false">Броня</button>
+<button id="weapons" aria-pressed="false">Оружие</button>
+<button id="droids" aria-pressed="false">Дроиды</button>
+</div>
+<!-- toolbar -->
+<p id="partName" hidden></p>
+<!-- report -->
+<div class="report" id="accuracy" aria-live="polite" hidden>
+<b>Среднее отклонение от заданной поверхности</b>
+<output id="distance"></output>
+<p>Слева и справа измерены одни и те же участки. Сравниваем середины разделённых рёбер с точками, которые добавил движок. Края и швы в расчёт не входят.</p>
+</div>

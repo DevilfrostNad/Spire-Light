@@ -13,11 +13,40 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
+def viewer(parts, metal):
+    """Share the 0.7 renderer and its controls with the new geometry samples."""
+    page = (HERE.parent / "models/viewer.html").read_text(encoding="utf-8")
+    tabs, widgets = (HERE / "lab.html").read_text(encoding="utf-8").split("<!-- toolbar -->")
+    caption, metrics = widgets.split("<!-- report -->")
+    style, tabs = tabs.split("</style>")
+    script = (HERE / "lab.js").read_text(encoding="utf-8")
+    assert [part["id"] for part in metal] == ["armor", "weapons", "droids"]
+    data = json.dumps({"parts": parts, "metal": metal}, separators=(",", ":"), allow_nan=False).encode()
+    for anchor, replacement in (
+        ("Эндар Спайр · 3D", "1.5 Preview 1 · 3D"),
+        ("Эндар Спайр · Геометрия персонажа", "1.5 · Геометрия моделей"),
+        ("<h1>Геометрия персонажа</h1>", "<h1>Геометрия моделей</h1>"),
+        ("Авторская учебная модель вне игры.", "Учебные образцы без ресурсов игры."),
+        ("<strong>До</strong>", "<strong>Исходная</strong>"),
+        ("<strong>После</strong>", "<strong>Детализация</strong>"),
+        ("</head>", style + "</style>\n</head>"),
+        ('<div class="toolbar">', tabs + '<div class="toolbar">' + caption),
+        ("<noscript>", metrics + "<noscript>"),
+        ("async function load(){", script + "\nasync function load(){"),
+        ("const {parts}=await", "const {parts,metal}=await"),
+        ("report(parts);controls();draw();", "report(parts);controls();subjects(metal);draw();"),
+        ("__MODEL__", base64.b64encode(gzip.compress(data, mtime=0)).decode("ascii")),
+    ):
+        assert page.count(anchor) == 1, anchor
+        page = page.replace(anchor, replacement)
+    (HERE / "Spire-Light-Detail.html").write_bytes(page.encode())
+
+
 def rust(root, demo=False):
     # Reuse the existing model lab's synthetic MeshIr and SkinIr constructors.
     fixture = (HERE.parent / "models/check_models.rs").read_text(encoding="utf-8")
     program = fixture[:fixture.index("fn main()")]
-    for name in ("checks.rs", "sample.rs"):
+    for name in ("checks.rs", "sample.rs", "metal.rs"):
         program += (HERE / name).read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="spire-detail-") as work:
         project = Path(work)
@@ -75,14 +104,16 @@ serde_json = "=1.0.157"
         totals = [sum(len(p.get(field, p)["indices"]) for p in parts) // 3
                   for field in ("before", "after")]
         print("Synthetic triangles, original and detail", totals)
+        env["KJK_SPIRE_DETAIL"] = "armor,weapons,droids"
+        result = subprocess.check_output(["cargo", "run", "--offline", "--quiet", "--manifest-path",
+                                          str(project / "Cargo.toml"), "--", "metal"], cwd=root, env=env)
+        metal = json.loads(result)["parts"]
+        for part in metal:
+            print(part["id"], "triangles", len(part["indices"]) // 3, "->",
+                  len(part["after"]["indices"]) // 3, "radial error (mm)",
+                  part["error_before_mm"], "->", part["error_after_mm"])
         if demo:
-            page = (models / "viewer.html").read_text(encoding="utf-8")
-            page = page.replace("Эндар Спайр · 3D", "1.5 Preview 1 · 3D").replace(
-                "Эндар Спайр · Геометрия персонажа", "1.5 · Геометрия персонажа")
-            page = page.replace("<strong>До</strong>", "<strong>Исходная</strong>").replace(
-                "<strong>После</strong>", "<strong>Детализация</strong>")
-            data = base64.b64encode(gzip.compress(raw, mtime=0)).decode("ascii")
-            (HERE / "Spire-Light-Detail.html").write_bytes(page.replace("__MODEL__", data).encode())
+            viewer(parts, metal)
     print(f"Rust geometry checks passed for {len(values)} configurations")
 
 

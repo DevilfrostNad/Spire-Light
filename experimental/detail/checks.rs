@@ -62,6 +62,10 @@ fn verify(mut ir: ModelIr, kind: DetailKind, expected: bool, cap: f32, budget: u
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("metal") {
+        metal();
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("sample") {
         sample();
         return;

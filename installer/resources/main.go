@@ -165,13 +165,18 @@ func object() data {
 }
 
 func main() {
-	// Bundle the project's own cover without storing a second copy in Git.
-	cover, err := os.ReadFile("../docs/assets/spire-light.jpg")
-	if err != nil {
-		panic(err)
-	}
-	if err = os.WriteFile("assets/cover.jpg", cover, 0644); err != nil {
-		panic(err)
+	// Embed the same cover and interactive comparison used in the documentation.
+	for source, dest := range map[string]string{
+		"../docs/assets/spire-light.jpg":                 "assets/cover.jpg",
+		"../experimental/detail/Spire-Light-Detail.html": "assets/detail.html",
+	} {
+		data, err := os.ReadFile(source)
+		if err != nil {
+			panic(err)
+		}
+		if err = os.WriteFile(dest, data, 0644); err != nil {
+			panic(err)
+		}
 	}
 
 	const target = "spire_windows_amd64.syso"

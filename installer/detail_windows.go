@@ -25,7 +25,16 @@ func (h *hub) detailPage() {
 		h.txt(detail, "", row.hint, 563, y, 387, 47, 15, soft, false)
 	}
 	h.txt(detail, "detailNote", "", 264, 413, 686, 27, 16, ice, false)
-	h.txt(detail, "", "Сравнить лицо и форму Траска можно в «Графике».", 264, 446, 430, 37, 15, soft, false)
+	h.btn(detail, "detailViewer", "3D-пример", 264, 446, 182, 37, "small", func() {
+		path, err := prepareDetailViewer(h.root)
+		if err != nil {
+			h.fail(err)
+			return
+		}
+		browse(h.hwnd, path)
+		h.message("Учебные модели для сравнения · User\\Tools")
+	})
+	h.btn(detail, "", "Сравнить Траска", 458, 446, 240, 37, "small", func() { h.show(portraits) })
 	h.btn(detail, "detailReport", "Отчёт за последний запуск", 710, 446, 240, 37, "small", func() {
 		h.work("Проверяем журнал KJK…", false, func(_ context.Context, s session, _ func(int, string)) (func(), error) {
 			report, err := lastDetailReport(s.root)
