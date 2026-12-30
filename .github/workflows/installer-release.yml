@@ -1,4 +1,4 @@
-name: Spire Light · Single-file Windows installer
+name: Spire Light · Windows launcher and setup
 on:
   workflow_dispatch:
   push:
@@ -38,7 +38,7 @@ jobs:
           $zip = "$env:RUNNER_TEMP\engine.zip"
           Invoke-WebRequest 'https://github.com/DevilfrostNad/Spire-Light/releases/download/spire-engine-1.0.0/Spire-Light-Engine-K1-1.0.0-windows-x64.zip' -OutFile $zip
           python -B tools/prepare.py --engine $zip --sha256 $env:ENGINE_SHA256
-      - name: Verify the Windows install, active K1 profile, model import, update and removal
+      - name: Verify the K1 profile, launcher settings, mods, language detection, update and removal
         working-directory: installer
         env:
           SPIRE_PACKAGED_TEST: '1'
@@ -55,7 +55,7 @@ jobs:
         with:
           name: spire-light-setup
           path: |
-            installer/out/Spire-Light-Setup-1.0.0-x64.exe
+            installer/out/Spire-Light-Setup-1.1.0-x64.exe
             installer/out/SHA256SUMS
           compression-level: 0
           if-no-files-found: error
@@ -75,26 +75,36 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          file=Spire-Light-Setup-1.0.0-x64.exe
+          file=Spire-Light-Setup-1.1.0-x64.exe
           test -f "$file"
           sha256sum --check SHA256SUMS
-          if gh release view v1.0.0 >/dev/null 2>&1; then
-            echo "v1.0.0 already exists, leaving it untouched."
+          if gh release view v1.1.0 >/dev/null 2>&1; then
+            echo "v1.1.0 already exists, leaving it untouched."
             exit 0
           fi
           cat > "$RUNNER_TEMP/release.md" <<'NOTES'
-          **Скачайте только [Spire-Light-Setup-1.0.0-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.0.0/Spire-Light-Setup-1.0.0-x64.exe)** для Windows x64. Установщик на русском языке.
+          **[Скачать Spire-Light-Setup-1.1.0-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.1.0/Spire-Light-Setup-1.1.0-x64.exe)** · Windows x64 · Интерфейс на русском языке
 
-          1. Установите KOTOR I и KOTOR II. Для классического режима этих двух игр достаточно.
-          2. Проверьте найденные папки и выберите графику. Начните со сбалансированной.
-          3. Нажмите **Установить → Играть**. При первом запуске дождитесь импорта в KJK. Если он предложит выбор, нажмите **Import and play**. Дальше запускайте игру ярлыком **Spire Light**.
+          1. Установи KOTOR I и KOTOR II. Для классического боя этих двух игр достаточно.
+          2. Проверь папки Steam и нажми **Установить**. Если уже есть Spire Light 1.0.0, закрой игру и нажми **Обновить установку**. Удалять прежнюю версию не нужно.
+          3. Выбери **Открыть лаунчер → Играть**. Дождись первого импорта KJK. Если появится **Import and play**, нажми эту кнопку. Ярлык **Spire Light** теперь открывает лаунчер.
 
-          Внутри уже есть KJK 0.26.1 с пятью правками рендеринга, материалы «Эндар Спайр», дымка Дантуина и сборщик персонажей. Оригинальные игры, сторонние модели и дополнительные карты света KJK в комплект не входят. Для моделей есть ссылки на страницы авторов.
+          ![Главная страница лаунчера](https://raw.githubusercontent.com/DevilfrostNad/Spire-Light/v1.1.0/docs/assets/launcher-v11.png)
 
-          EXE без цифровой подписи. Контрольная сумма находится в SHA256SUMS. Проверены установка, обновление и удаление в Windows на тестовых каталогах. Качество графики и производительность на реальных игровых данных ещё требуют проверки.
+          ### В лаунчере
 
-          [Инструкция и удаление](https://github.com/DevilfrostNad/Spire-Light/blob/main/installer/README.md) · [Сообщить о проблеме](https://github.com/DevilfrostNad/Spire-Light/issues)
+          - Три набора графики и отдельные настройки теней, отражений, объёмного света, ткани, PBR, травы и сглаживания моделей.
+          - Классический бой с паузой или режим Jedi Academy при наличии этой игры.
+          - Управление встроенными пакетами, сборка моделей и импорт модов KJK для K1 без исполняемого кода.
+          - Выбор основной или переведённой копии KOTOR I. [Русский текст и озвучка](https://rgmvo.ru/game/star-wars-knights-of-the-old-republic/) скачиваются у авторов. В разделе **Русификаторы** укажи папку игры с уже установленным переводом.
+          - Загрузка дополнительных карт освещения KJK для первой части (1,36 ГБ), тест FPS на Дантуине и проверка обновлений на GitHub.
+
+          В комплект входят KJK 0.26.1 с пятью правками рендеринга, «Эндар Спайр» Lite и Full, дымка Дантуина и сборщик персонажей. Игры, сторонние модели и русификатор в EXE не входят.
+
+          EXE без цифровой подписи. Контрольная сумма находится в SHA256SUMS. Интерфейс и профили проверены на Windows с тестовыми папками. Графику, FPS и русскую озвучку на реальных данных ещё предстоит проверить.
+
+          [Инструкция со снимками экрана](https://github.com/DevilfrostNad/Spire-Light/blob/v1.1.0/installer/README.md) · [Сообщить о проблеме](https://github.com/DevilfrostNad/Spire-Light/issues)
           NOTES
-          gh release create v1.0.0 "$file" SHA256SUMS --target "$GITHUB_SHA" --latest \
-            --title "Spire Light 1.0.0 · Единый установщик для Windows x64" \
+          gh release create v1.1.0 "$file" SHA256SUMS --target "$GITHUB_SHA" --latest \
+            --title "Spire Light 1.1.0 · Лаунчер для Windows x64" \
             --notes-file "$RUNNER_TEMP/release.md"

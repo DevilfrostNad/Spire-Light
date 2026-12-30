@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>WINDOWS SETUP 1.0.0</strong>
+  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>WINDOWS LAUNCHER 1.1.0</strong>
 </p>
 <p align="center">
   <a href="../README.md">Русский</a>　·　<a href="#downloads">Endar Spire</a>　·　<a href="#dialogue-lighting--030-experiment">Dialogue</a>　·　<a href="../LORE.md">Art direction (RU)</a>　·　<a href="../source/README.md">Build guide (RU)</a>
@@ -13,19 +13,19 @@
 
 ## Windows x64 setup
 
-**[↓ Spire-Light-Setup-1.0.0-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.0.0/Spire-Light-Setup-1.0.0-x64.exe)**　·　[Release and SHA-256](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.0.0)　·　[Illustrated guide (RU)](../installer/README.md)
+**[↓ Spire-Light-Setup-1.1.0-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.1.0/Spire-Light-Setup-1.1.0-x64.exe)**　·　[Release and SHA-256](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.1.0)　·　[Illustrated guide (RU)](../installer/README.md)
 
-1. Install both **KOTOR I and KOTOR II**. KJK uses the first game for the campaign and the second for the menus. Jedi Academy is optional.
-2. Open the Russian-language installer. Check both Steam paths and select a preset. The middle button is Balanced. **Установить** installs the package, then **Играть** starts it.
-3. Complete KJK's first import with **Import and play** if prompted. Use the **Spire Light** desktop shortcut for future sessions.
-
-The EXE includes KJK 0.26.1 with all five engine changes, Endar Spire Full and Lite, Dantooine Haze and the character importer. No compiler or Python installation is required. Optional community packs come from their authors. Additional face lighting in dialogue needs compatible KJK Enhanced Lightmaps data.
+1. Install both **KOTOR I and KOTOR II**. Classic combat is the default on a fresh install. The optional Jedi Academy mode requires Jedi Academy.
+2. Open the Russian-language EXE and check both Steam paths. Select **Установить** to install or **Обновить установку** to upgrade an existing copy.
+3. Click **Открыть лаунчер → Играть**. Complete the first KJK import with **Import and play** if prompted. The **Spire Light** shortcut opens the launcher from then on.
 
 <p align="center">
-  <a href="../installer/README.md"><img src="assets/setup-v1.png" width="680" alt="Spire Light Windows setup with example library paths and three graphics presets"></a>
+  <a href="../installer/README.md"><img src="assets/launcher-v11.png" width="900" alt="Spire Light launcher showing Balanced graphics, Classic KOTOR and the primary KOTOR I installation"></a>
 </p>
 
-Run the downloaded installer again to change presets or remove the package. **Обновить установку** updates it and **Удалить** removes it. Game directories are left intact. Saves remain under `%LOCALAPPDATA%\SpireLight\User\saves`. The EXE is unsigned. Windows tests cover installation with synthetic directories. In-game visuals and performance still need testing.
+The launcher lets you adjust graphics, switch combat modes, manage K1 data mods and character packs, install optional KJK lightmaps, run a Dantooine performance test and check for stable releases. **Русификаторы** links to the Russian localization authors and switches between a primary and a localized KOTOR I installation. Voice playback in KJK still needs in-game verification.
+
+The EXE includes KJK 0.26.1 with five rendering changes, Endar Spire Full and Lite, Dantooine Haze and the character importer. Get community packs and translations separately from their authors. To uninstall, run the downloaded installer again and select **Удалить**. Saves remain under `%LOCALAPPDATA%\SpireLight\User\saves`. The EXE is unsigned. Windows tests cover installation and the interface with synthetic game directories. Visual quality and performance still need testing with game data.
 
 ---
 
