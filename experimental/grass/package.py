@@ -21,7 +21,7 @@ CHECKS = (
 )
 INTRO = """# Spire Light 0.4.0 · Дантуин
 
-Распакуй этот комплект в отдельную папку. Для установки через меню Mods в лаунчере KJK скачай [Dantooine Haze](https://github.com/DevilfrostNad/Spire-Light/raw/spire-light-v0.4.0/dist/0.4.0/Spire-Light-Dantooine-Haze-0.4.0.zip).
+Распакуй этот комплект в отдельную папку. Для установки через меню Mods в лаунчере KJK скачай [Dantooine Haze](https://github.com/DevilfrostNad/Spire-Light/raw/main/dist/0.4.0/Spire-Light-Dantooine-Haze-0.4.0.zip).
 
 - [Интерактивная схема без игры](experimental/grass/Spire-Light-Grass.html)
 - [Проверка дымки в стандартном KJK и сравнение травы в изменённом клиенте](testing/dantooine/README.md)
