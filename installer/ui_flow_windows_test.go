@@ -41,12 +41,16 @@ func TestSetupEXE(t *testing.T) {
 		}
 	}()
 	var host uintptr
+	var checkAlert func(string)
 	waitFor := func(step string, timeout time.Duration, find func() uintptr) uintptr {
 		t.Helper()
 		until := time.Now().Add(timeout)
 		for time.Now().Before(until) && ctx.Err() == nil {
 			if h := find(); h != 0 {
 				return h
+			}
+			if checkAlert != nil {
+				checkAlert(step)
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
@@ -71,10 +75,45 @@ func TestSetupEXE(t *testing.T) {
 	// Enumerate controls in our window. Control IDs grow with each new page,
 	// including controls that are currently hidden.
 	nextControl := user32.NewProc("FindWindowExW")
+	// An error dialog stops the flow before the next button becomes visible.
+	// Report the actual message from our fixture instead of timing out. Bound
+	// WM_GETTEXT as well so a stalled UI cannot hang the test indefinitely.
+	captionOf := func(h uintptr) string {
+		var b [1024]uint16
+		var n uintptr
+		ok, _, _ := user32.NewProc("SendMessageTimeoutW").Call(h, 0x0d, uintptr(len(b)),
+			uintptr(unsafe.Pointer(&b[0])), 2, 1000, uintptr(unsafe.Pointer(&n)))
+		if ok == 0 || n >= uintptr(len(b)) {
+			return ""
+		}
+		return syscall.UTF16ToString(b[:n])
+	}
+	checkAlert = func(step string) {
+		if host == 0 || !owner(host) {
+			return
+		}
+		popup, _, _ := user32.NewProc("GetWindow").Call(host, 6) // GW_ENABLEDPOPUP
+		if popup == 0 || popup == host || !owner(popup) {
+			return
+		}
+		class := utf("STATIC")
+		var h uintptr
+		for {
+			h, _, _ = nextControl.Call(popup, h, ptr(class), 0)
+			runtime.KeepAlive(class)
+			if h == 0 {
+				return
+			}
+			if owner(h) {
+				if msg := captionOf(h); msg != "" {
+					t.Fatalf("setup dialog while waiting for %s: %s", step, msg)
+				}
+			}
+		}
+	}
 	findControl := func(kind, caption string, enabled bool) uintptr {
 		class := utf(kind)
 		return waitFor(kind+" "+caption, 65*time.Second, func() uintptr {
-			var b [160]uint16
 			var h uintptr
 			for {
 				h, _, _ = nextControl.Call(host, h, ptr(class), 0)
@@ -91,12 +130,10 @@ func TestSetupEXE(t *testing.T) {
 				if on, _, _ := user32.NewProc("IsWindowEnabled").Call(h); (on != 0) != enabled {
 					continue
 				}
-				n, _, _ := sendMsg.Call(h, 0x0d, uintptr(len(b)), uintptr(unsafe.Pointer(&b[0])))
-				if n > 0 && n < uintptr(len(b)) && syscall.UTF16ToString(b[:n]) == caption {
+				if captionOf(h) == caption {
 					return h
 				}
 			}
-			runtime.KeepAlive(b)
 			return 0
 		})
 	}
@@ -118,6 +155,7 @@ func TestSetupEXE(t *testing.T) {
 	control("STATIC", "Броня, оружие, дроиды")
 	click("Готово")
 	click("Высокая")
+	control("STATIC", "Эндар Спайр Full   ·   отражения в полном разрешении   ·   высокие тени и объёмный свет")
 	click("Установить")
 	button("Открыть лаунчер")
 	i, err := readRecord(s.root)
