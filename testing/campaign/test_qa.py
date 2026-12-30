@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from build_qa import ROOT, rules
+from run_chain import verify_binary
 
 
 class CampaignBuild(unittest.TestCase):
@@ -29,6 +30,13 @@ class CampaignBuild(unittest.TestCase):
                 (stage / name).write_bytes(b"synthetic notice")
             archive = stage / "qa.zip"
             qa.pack(stage, archive)
+            player = stage / "kjk.exe"
+            verify_binary(player, qa.sha(player))
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                verify_binary(player, "0" * 64)
+            (stage / "SPIRE-ENGINE.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                verify_binary(player, qa.sha(player))
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(archive, standard=False)
 
