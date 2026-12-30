@@ -143,7 +143,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 		return "", errors.New("KJK не подтвердил сглаживание модели Траска. Добавьте лицо Траска или форму Республики.")
 	}
 	if left.pixels == right.pixels {
-		return "", errors.New("Кадры в области портрета совпадают. Проверьте комплект персонажей и сглаживание.")
+		return "", errors.New("Кадры в области портрета совпадают. Проверьте комплект персонажей, материалы и сглаживание.")
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err

@@ -140,17 +140,20 @@ func modelResult(reset, motion bool, files map[string]string) string {
 	if reset {
 		return "Локальный набор удалён"
 	}
-	if !motion {
-		return "Модели подключены. Сглаживание отключено."
-	}
-	var count int
+	// Only count files that survived source priority and were actually
+	// installed, including the case where a browser renamed the download.
+	var profiles, masks int
 	for name := range files {
 		if strings.HasPrefix(name, "models/") && strings.HasSuffix(name, ".toml") {
-			count++
+			profiles++
+		}
+		if strings.HasPrefix(name, "Override/") && strings.HasSuffix(name, "_slp.tga") {
+			masks++
 		}
 	}
-	if count == 0 {
-		return "Набор подключён. Подходящих голов для мимики нет."
+	summary := fmt.Sprintf("Набор подключён. Масок — %d.", masks)
+	if !motion {
+		return summary + " Сглаживание выкл."
 	}
-	return fmt.Sprintf("Модели подключены. Профилей мимики — %d.", count)
+	return fmt.Sprintf("%s Профилей мимики — %d.", summary, profiles)
 }

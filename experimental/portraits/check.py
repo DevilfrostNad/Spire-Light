@@ -74,7 +74,8 @@ def shader(root):
         maps[maps.index("struct PbrProps"):maps.index("fn compute_shading_normal(")],
         brdf[brdf.index("var<private> spire_weights"):brdf.index("fn pbr_specular_scale(")],
         ggx,
-    ]) + """
+    ])
+    program = code + """
 @group(0) @binding(0) var<storage, read> samples: array<vec4<f32>>;
 @group(0) @binding(1) var<storage, read_write> outp: array<vec4<f32>>;
 @compute @workgroup_size(1)
@@ -112,7 +113,7 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
              (-6, .5, 0, 0), (-6, 1, 1, 0)]
     rows += [(-i, .41, .62, .83) for i in range(1, 6)]
     data = array("f", (v for sample in rows for v in sample))
-    raw = compute_with_buffers({0: data}, {1: (24 * len(rows), "f")}, code, n=len(rows))[1]
+    raw = compute_with_buffers({0: data}, {1: (24 * len(rows), "f")}, program, n=len(rows))[1]
     result = [list(raw[24*i:24*i+24]) for i in range(len(rows))]
 
     def equal(got, expected):
@@ -140,6 +141,51 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     if not (result[3][14] < result[3][12] <= .30001 and result[4][14] < result[4][20] < result[4][15]):
         raise ValueError("Unexpected corneal or directional hair highlight")
     print(f"WGSL profiles, masks and GGX OK ({len(rows)} samples)")
+
+    # Rotate the key light from behind the cheek to straight on, then
+    # repeat for multiple camera angles and mirrored / rotated UV islands.
+    sweep = code + """
+@group(0) @binding(0) var<storage, read> rays: array<vec4<f32>>;
+@group(0) @binding(1) var<storage, read_write> radiance: array<vec4<f32>>;
+@compute @workgroup_size(1)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    let v = rays[id.x];
+    let n = vec3<f32>(0.0, 0.0, 1.0);
+    let dx = vec3<f32>(1.0, 0.0, 0.0);
+    let dy = vec3<f32>(0.0, 1.0, 0.0);
+    let eye = vec3<f32>(v.y, 0.0, sqrt(max(0.0, 1.0-v.y*v.y)));
+    let light = vec3<f32>(sqrt(max(0.0, 1.0-v.z*v.z)), 0.0, v.z);
+    let u = select(dx.xy, dy.xy, v.w > 1.5);
+    let t = select(dy.xy, dx.xy, v.w > 1.5);
+    spire_strand = spire_hair_axis(n, dx, dy, u * sign(v.w), t);
+    spire_weights = spire_profile(v.x, false, vec3<f32>(0.0));
+    let p = spire_portrait(derive_pbr(vec3<f32>(0.6), 1.0, vec4<f32>(0.0)), spire_weights);
+    let frame = ggx_surface_prep(n, eye, p.roughness, p.f0);
+    radiance[id.x] = vec4<f32>(ggx_spec(n,eye,light,p.roughness,p.f0).x,
+        ggx_spec_fast(frame,n,eye,light).x, spire_diffuse(v.z), p.roughness);
+}
+"""
+    rays = [(tag, camera, step/100, uv) for tag in (2, 4, 5)
+            for camera in (-1, -.95, -.5, 0, .5, .95, 1)
+            for step in range(-100, 101) for uv in (1, -1, 2)]
+    buf = array("f", (v for ray in rays for v in ray))
+    out = compute_with_buffers({0: buf}, {1: (4 * len(rays), "f")}, sweep, n=len(rays))[1]
+    for i, (tag, camera, light, uv) in enumerate(rays):
+        spec, fast, diffuse, _ = out[4*i:4*i+4]
+        expected = max(0, light)
+        if tag == 2 and abs(light) < .20:
+            expected = (light + .20)**2 / .80
+        equal([fast, diffuse], [spec, expected])
+        if not math.isfinite(spec) or spec < 0 or (tag == 4 and spec > .30001):
+            raise ValueError(f"Bad specular response at {rays[i]}")
+        if light <= 0:
+            equal([spec], [0])
+        if uv == -1 or (uv == 2 and tag != 5):
+            equal([spec], [out[4*(i - i%3)]])
+        elif tag == 5 and uv == 2 and camera == 0 and .2 < light < .97:
+            if spec <= out[4*(i-2)]:
+                raise ValueError(f"Hair highlight did not rotate at {rays[i]}")
+    print(f"WGSL lighting sweep OK ({len(rays)} rays)")
 
 
 if __name__ == "__main__":

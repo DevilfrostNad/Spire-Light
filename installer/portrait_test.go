@@ -176,3 +176,19 @@ func TestPortraitMaskSelection(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestModelResultCountsInstalledMasks(t *testing.T) {
+	files := map[string]string{
+		"Override/p_carthh01_slp.tga": "a",
+		"Override/n_traskh_slp.tga":   "b",
+		"Override/pmha01_slp (1).tga": "c",
+		"Override/n_traskh.tga":       "d",
+		"models/n_traskh.toml":        "e",
+	}
+	if got := modelResult(false, true, files); !strings.Contains(got, "Масок — 2") || !strings.Contains(got, "мимики — 1") {
+		t.Fatal(got)
+	}
+	if got := modelResult(false, false, nil); !strings.Contains(got, "Масок — 0") {
+		t.Fatal(got)
+	}
+}
