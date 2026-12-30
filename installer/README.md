@@ -6,7 +6,7 @@
 
 [← На главную](../README.md) · [Моды](#моды) · [Nexus](#nexus-mods) · [K1R](#kotor-1-restoration) · [Русификаторы](#русификаторы) · [Обновления](#как-обновить-сменить-графику-или-удалить) · [Сравнение графики](#сравнение-с-оригиналом-и-kjk)
 
-Эта инструкция относится к стабильной версии. Для проверки моделей смотри [1.4 Preview 1](../docs/preview-1.4.md). Сборка из `main` сейчас создаёт предварительную версию.
+Эта инструкция относится к стабильной версии. Для проверки материалов персонажей смотри [1.4 Preview 2](../docs/preview-1.4-2.md). Сборка из `main` сейчас создаёт предварительную версию.
 
 ## Первый запуск со Steam
 
@@ -208,10 +208,10 @@ EXE без цифровой подписи. Чтобы проверить ска
 
 ## Сборка для разработчиков
 
-Из папки `installer` в Windows x64 с Python 3.11+ и Go 1.27.5 выполни команды в PowerShell. В качестве входа подойдёт [отдельно собранный движок](engine/README.md) с соответствующей суммой или архив из [технического выпуска](https://github.com/DevilfrostNad/Spire-Light/releases/tag/spire-engine-1.0.0). Для опубликованного архива контрольная сумма закреплена в [сценарии выпуска](../.github/workflows/installer-release.yml).
+Из папки `installer` в Windows x64 с Python 3.11+ и Go 1.27.5 выполни команды в PowerShell. В качестве входа подойдёт [отдельно собранный движок](engine/README.md) с соответствующей суммой или архив из [технического выпуска](https://github.com/DevilfrostNad/Spire-Light/releases/tag/spire-engine-1.1.0). Для опубликованного архива контрольная сумма закреплена в [сценарии выпуска](../.github/workflows/installer-release.yml).
 
 ```powershell
-$zip = '..\artifacts\Spire-Light-Engine-K1-1.0.0-windows-x64.zip'
+$zip = '..\artifacts\Spire-Light-Engine-K1-1.1.0-windows-x64.zip'
 $hash = ((Get-Content "$zip.sha256" -Raw) -split '\s+')[0]
 python -B tools/prepare.py --engine $zip --sha256 $hash
 go run -buildvcs=false ./resources

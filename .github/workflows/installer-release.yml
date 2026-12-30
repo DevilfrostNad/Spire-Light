@@ -11,14 +11,57 @@ concurrency:
   group: spire-setup-release
   cancel-in-progress: false
 
+env:
+  ENGINE_SHA256: '86281f556e90436d00a5b88ca0d9c21e26b9149e7abd240ed4bc698f82be9847'
+
 jobs:
+  # The Windows job succeeded at 11b184a. Publish those exact, verified
+  # bytes from the current main revision, which contains both engine patches.
+  engine:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Check for the pinned engine release
+        id: published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view spire-engine-1.1.0 > /dev/null 2>&1; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: steps.published.outputs.ready != 'true'
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52759978418
+          name: spire-engine-x64
+      - name: Publish the verified engine from the Windows build
+        if: steps.published.outputs.ready != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          file=Spire-Light-Engine-K1-1.1.0-windows-x64.zip
+          test -f "$file"
+          test ! -L "$file"
+          echo "$ENGINE_SHA256  $file" | sha256sum --check -
+          printf '%s  %s\n' "$ENGINE_SHA256" "$file" > "$RUNNER_TEMP/$file.sha256"
+          gh release create spire-engine-1.1.0 "$file" "$RUNNER_TEMP/$file.sha256" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "Spire Light Engine 1.1.0 · KJK 0.26.1 for Windows x64" \
+            --notes "Технический выпуск движка с материалами персонажей для KOTOR I. [Исходники сборки](https://github.com/DevilfrostNad/Spire-Light/commit/11b184ad633860a891bf5197cae22e99bfa3ba06) · [Сборка Windows](https://github.com/DevilfrostNad/Spire-Light/actions/runs/52759978418). Игровые ресурсы в архив не входят."
+
   build:
+    needs: engine
     if: github.ref == 'refs/heads/main'
     runs-on: windows-2025
     timeout-minutes: 20
     env:
       CGO_ENABLED: '0'
-      ENGINE_SHA256: 'c1a313a446bc1e18f6a770ef34ba9157836697c2f6137f9a640c48d486b5604a'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -30,13 +73,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
+      - name: Test the local TGA and TPC mask editor
+        run: node --test installer/tools/test-mask.cjs
       - name: Verify the packager and embed the pinned Spire Light engine
         working-directory: installer
         run: |
           python -B -m unittest discover -s tools -v
           if ($LASTEXITCODE) { exit 1 }
           $zip = "$env:RUNNER_TEMP\engine.zip"
-          Invoke-WebRequest 'https://github.com/DevilfrostNad/Spire-Light/releases/download/spire-engine-1.0.0/Spire-Light-Engine-K1-1.0.0-windows-x64.zip' -OutFile $zip
+          Invoke-WebRequest 'https://github.com/DevilfrostNad/Spire-Light/releases/download/spire-engine-1.1.0/Spire-Light-Engine-K1-1.1.0-windows-x64.zip' -OutFile $zip
           python -B tools/prepare.py --engine $zip --sha256 $env:ENGINE_SHA256
       - name: Verify the K1 profile, launcher settings, mods, language detection, update and removal
         working-directory: installer
@@ -64,7 +109,7 @@ jobs:
         with:
           name: spire-light-setup
           path: |
-            installer/out/Spire-Light-Setup-1.4.0-preview.1-x64.exe
+            installer/out/Spire-Light-Setup-1.4.0-preview.2-x64.exe
             installer/out/SHA256SUMS
             installer/out/sl-hills-1.0.0.zip
             installer/out/sl-panels-1.0.0.zip
@@ -86,33 +131,37 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          file=Spire-Light-Setup-1.4.0-preview.1-x64.exe
+          file=Spire-Light-Setup-1.4.0-preview.2-x64.exe
           test -f "$file"
           test "$(wc -l < SHA256SUMS)" -eq 3
           sha256sum --check SHA256SUMS
-          if gh release view v1.4.0-preview.1 >/dev/null 2>&1; then
-            echo "v1.4.0-preview.1 already exists, leaving it untouched."
+          if gh release view v1.4.0-preview.2 >/dev/null 2>&1; then
+            echo "v1.4.0-preview.2 already exists, leaving it untouched."
             exit 0
           fi
           cat > "$RUNNER_TEMP/release.md" <<'NOTES'
-          **[Скачать Spire-Light-Setup-1.4.0-preview.1-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.4.0-preview.1/Spire-Light-Setup-1.4.0-preview.1-x64.exe)** · Windows x64 · Предварительная версия
+          **[Скачать Spire-Light-Setup-1.4.0-preview.2-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.4.0-preview.2/Spire-Light-Setup-1.4.0-preview.2-x64.exe)** · Windows x64 · Предварительная версия
 
-          Для установки нужны KOTOR I и KOTOR II. Закрой игру и лаунчер, сохрани копию папки User, запусти EXE и выбери **Установить** или **Обновить установку**. Этот выпуск ставится вручную. [Стабильная версия 1.3.0](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0) по-прежнему доступна.
+          ### Как увидеть изменения
 
-          ### Что попробовать
+          1. Установи KOTOR I и KOTOR II. Закрой игру и лаунчер. При обновлении сохрани копию папки `User`. Запусти EXE и выбери **Установить** или **Обновить установку**.
+          2. Открой **Графика → Кожа, глаза и волосы**. Разреши включить Enhanced и PBR, если появится запрос. Для первого сравнения оставь сглаживание и модели сообщества выключенными.
+          3. Нажми **К сравнению → Сравнить кадры**. В локальном отчёте на Траске можно проверить, какие материалы движок распознал. Затем посмотри на лицо во время диалога.
 
-          - **Моды → До и после**. Сравни Траска на «Эндар Спайр» с исходными моделями и с изменениями. Для первого теста достаточно включить сглаживание лиц, волос и одежды в разделе **Графика**. Кадры с одной камерой и одинаковым светом сохраняются в локальном HTML.
-          - **Моды → Выбрать модели…**. Добавь свой комплект с картами нормалей, шероховатости и металличности, высоты и свечения. Лаунчер проверит соответствие базовой текстуре.
-          - **Мимика при сборке**. Для подходящих моделей Траска, Карта и Бастилы можно включить настройки переходов при речи и движения век. Для проверки нужно запустить диалог в игре.
+          ![Новый режим в разделе графики](https://raw.githubusercontent.com/DevilfrostNad/Spire-Light/v1.4.0-preview.2/docs/assets/graphics-v14p2.png)
 
-          ![Сравнение в лаунчере](https://raw.githubusercontent.com/DevilfrostNad/Spire-Light/v1.4.0-preview.1/docs/assets/portraits-v14p1.png)
+          ### Что нового
 
-          Проверены установка в Windows, интерфейс и профили KJK. В автотестах сравнения использованы искусственные кадры. Вид моделей, ракурс и мимика на реальной установке ещё требуют проверки. Экспериментальный шейдер в EXE не входит. Встроенный движок Spire Light 1.0.0 основан на KJK 0.26.1.
+          Встроенный Spire Light Engine 1.1.0 на базе KJK 0.26.1 смягчает переход от света к тени на коже. Блик на глазах зависит от источника света, а на волосах вытягивается вдоль направления текстуры. Сохраняются исходные черты, цвета и анимация. Режим выключен по умолчанию.
 
-          Игры и сторонние модели скачиваются отдельно. EXE без цифровой подписи. Контрольные суммы доступны в SHA256SUMS.
+          Отдельные участки движок распознаёт сам. Для глаз и волос, нарисованных на общей текстуре лица, можно разметить собственную маску через **Моды → Выбрать модели… → Редактор масок**. Редактор открывает TGA и TPC локально. Авторская карта `_rm` имеет приоритет.
 
-          [Инструкция со снимками экрана](https://github.com/DevilfrostNad/Spire-Light/blob/v1.4.0-preview.1/docs/preview-1.4.md) · [Сообщить о проблеме](https://github.com/DevilfrostNad/Spire-Light/issues)
+          Проверены вычисления шейдера на искусственных образцах, редактор, установка и профили в Windows. Вид и скорость работы на реальных игровых данных ещё требуют проверки. Файлы игр и чужие модели в установщик не входят.
+
+          Этот EXE устанавливается вручную и не имеет цифровой подписи. Контрольные суммы доступны в SHA256SUMS.
+
+          [Инструкция со снимками экрана](https://github.com/DevilfrostNad/Spire-Light/blob/v1.4.0-preview.2/docs/preview-1.4-2.md) · [Стабильная 1.3.0](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0) · [Сообщить о проблеме](https://github.com/DevilfrostNad/Spire-Light/issues)
           NOTES
-          gh release create v1.4.0-preview.1 "$file" SHA256SUMS sl-hills-1.0.0.zip sl-panels-1.0.0.zip --target "$GITHUB_SHA" --prerelease --latest=false \
-            --title "Spire Light 1.4 Preview 1 · Траск, материалы и мимика" \
+          gh release create v1.4.0-preview.2 "$file" SHA256SUMS sl-hills-1.0.0.zip sl-panels-1.0.0.zip --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Spire Light 1.4 Preview 2 · Кожа, глаза и волосы" \
             --notes-file "$RUNNER_TEMP/release.md"
