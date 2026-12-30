@@ -43,3 +43,15 @@ func TestWindowsUpdateLocks(t *testing.T) {
 		})
 	}
 }
+
+func TestRuntimeDiagnostic(t *testing.T) {
+	root := t.TempDir()
+	const missing = 0xc0000135
+	if !runtimeUnavailable(missing, root) || runtimeUnavailable(missing, "") || runtimeUnavailable(1, root) {
+		t.Fatal("incorrect runtime diagnosis")
+	}
+	putTest(t, filepath.Join(root, "System32", "VCRUNTIME140.dll"), "present")
+	if runtimeUnavailable(missing, root) {
+		t.Fatal("masked unrelated runtime issue")
+	}
+}

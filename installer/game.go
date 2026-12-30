@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -123,6 +124,8 @@ func (i installation) command(ctx context.Context, root string, args ...string) 
 	return cmd
 }
 
+var missingRuntime = errors.New("KJK не запустился. Windows не нашла VCRUNTIME140.dll. Установите пакет Microsoft Visual C++ для x64 и повторите установку.")
+
 func validateProfile(root string, i installation) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -136,6 +139,9 @@ func validateProfile(root string, i installation) error {
 	data, err := cmd.Output()
 	if err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {
+			if runtimeUnavailable(uint32(exit.ExitCode()), os.Getenv("SystemRoot")) {
+				return missingRuntime
+			}
 			data = append(data, exit.Stderr...)
 		}
 		return fmt.Errorf("KJK не подтвердил профиль. %v. %.480s", err, bytes.TrimSpace(data))

@@ -259,6 +259,13 @@ func (s installer) prepare(stage string, o options, old installation) (installat
 		return i, err
 	}
 	s.report(81, "Проверка файлов установки")
+	notice, err := resources.ReadFile("assets/GO-LICENSE.txt")
+	if err != nil {
+		return i, err
+	}
+	if err = save(stage, "App/GO-LICENSE.txt", notice); err != nil {
+		return i, err
+	}
 	if err = copyLauncher(s.self, filepath.Join(stage, launcherPath)); err != nil {
 		return i, err
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"time"
 	"unsafe"
@@ -53,4 +54,14 @@ func movePath(from, to string) error {
 		}
 		time.Sleep(delay)
 	}
+}
+
+// Do not mistake unrelated KJK errors for a missing MSVC runtime. Probe only
+// after Windows reports STATUS_DLL_NOT_FOUND, never load a DLL to detect it.
+func runtimeUnavailable(code uint32, root string) bool {
+	if code != 0xc0000135 || !filepath.IsAbs(root) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(root, "System32", "VCRUNTIME140.dll"))
+	return os.IsNotExist(err)
 }

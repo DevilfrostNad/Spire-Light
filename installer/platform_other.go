@@ -13,3 +13,5 @@ func running(string) bool           { return false }
 func main()                         {}
 
 func movePath(from, to string) error { return os.Rename(from, to) }
+
+func runtimeUnavailable(uint32, string) bool { return false }

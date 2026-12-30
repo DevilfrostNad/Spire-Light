@@ -67,7 +67,7 @@ func versionInfo() data {
 		{"FileDescription", "Spire Light Setup"},
 		{"FileVersion", "1.0.0"},
 		{"InternalName", "SpireLight"},
-		{"OriginalFilename", "Spire-Light-Setup-1.0.0.exe"},
+		{"OriginalFilename", "Spire-Light-Setup-1.0.0-x64.exe"},
 		{"ProductName", "Spire Light"},
 		{"ProductVersion", "1.0.0"},
 	} {

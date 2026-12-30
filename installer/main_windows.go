@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -275,7 +276,13 @@ func (u *ui) receive() {
 	case e.err != nil:
 		u.percent = 0
 		set(u.status, "Операция остановлена. Проверьте сообщение установщика.")
-		alert(u.hwnd, e.err.Error(), 0x10)
+		if errors.Is(e.err, missingRuntime) {
+			if alert(u.hwnd, e.err.Error()+"\n\nОткрыть страницу загрузки Microsoft?", 0x124) {
+				browse(u.hwnd, "https://learn.microsoft.com/ru-ru/cpp/windows/latest-supported-vc-redist?view=msvc-170")
+			}
+		} else {
+			alert(u.hwnd, e.err.Error(), 0x10)
+		}
 	case e.remove:
 		set(u.status, "Spire Light удалён. Сохранения и настройки оставлены в папке User.")
 	default:
