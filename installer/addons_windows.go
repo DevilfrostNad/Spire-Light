@@ -68,9 +68,10 @@ func (h *hub) modPages() {
 		h.refresh()
 	})
 	h.txt(models, "modelNote", "", 474, 444, 476, 36, 15, soft, false)
-	h.btn(models, "", "Назад", 264, 490, 105, 42, "", func() { h.show(addons) })
-	h.btn(models, "resetModels", "Удалить свой набор", 382, 490, 237, 42, "warn", func() { h.assemble(true) })
-	h.btn(models, "", "Собрать и включить", 633, 490, 317, 42, "accent", func() { h.assemble(false) })
+	h.btn(models, "", "Назад", 264, 490, 89, 42, "", func() { h.show(addons) })
+	h.btn(models, "", "Редактор масок", 363, 490, 161, 42, "", h.openMaskEditor)
+	h.btn(models, "resetModels", "Удалить свой набор", 534, 490, 190, 42, "warn", func() { h.assemble(true) })
+	h.btn(models, "", "Собрать и включить", 734, 490, 216, 42, "accent", func() { h.assemble(false) })
 }
 func (h *hub) selectInput(key, path string) {
 	if path == "" {

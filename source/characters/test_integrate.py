@@ -173,6 +173,62 @@ class Pack(unittest.TestCase):
         app.verify(self.dest)
         self.assertEqual(len(list(self.override.glob(stem + "*"))), 6)
 
+    def test_portrait_masks_from_zip(self):
+        source = self.home / "portraits.zip"
+        stems = ["n_traskh", "p_carthh01", "p_bastilah04", "pfhb05", "pmhc04d",
+                 "pmhc04d1", "pmhc04d2", "pmhc04d3"]
+        rgba = struct.pack("<2xB9xHHBB", 10, 1, 1, 32, 8) + b"\x80\xff\x00\x00\xff"
+        with zipfile.ZipFile(source, "w") as archive:
+            for stem in stems:
+                archive.writestr(f"Override/{stem}.tpc", fixture.tpc())
+                archive.writestr(f"Override/{stem.upper()}_SLP.TGA", rgba)
+            for name in ("p_carthh01_slp.txi", "p_carthh01_slp.tpc", "p_carthh02_slp.tga",
+                         "p_bastilah01_slp.tga", "n_traskh01_slp.tga", "pmha01d4_slp.tga",
+                         "pmha06_slp.tga", "n_dorakh_slp.tga", "n_repsold_fh01_slp.tga",
+                         "p_bastilabb01_slp.tga", "pmha01_n_slp.tga", "pmha01_slp.mdl"):
+                archive.writestr("Override/" + name, b"skip")
+        self.files["redrob"] = source
+        self.build("redrob")
+        app.verify(self.dest)
+        report = json.loads((self.dest / app.REPORT).read_text(encoding="utf-8"))
+        self.assertEqual(report["version"], "0.8.0")
+        self.assertEqual(len(report["files"]), 2 * len(stems))
+        for stem in stems:
+            self.assertEqual((self.override / (stem + "_slp.tga")).read_bytes(), rgba)
+
+    def test_portrait_mask_refusals(self):
+        source = self.home / "masks.zip"
+        self.files["redrob"] = source
+        for name, blob, reason in [
+                ("pmha01d1_slp.tga", fixture.tga(), "базовая"),
+                ("other/pmha01_slp.tga", fixture.tga(), "базовая"),
+                ("pmha01_slp.tga", struct.pack("<2xB9xHHBB4x", 3, 2, 2, 8, 0), "RGB"),
+                ("pmha01_slp.tga", struct.pack("<2xB9xHHBB8x", 2, 2, 2, 16, 0), "RGB"),
+                ("pmha01_slp.tga", struct.pack("<xBB9xHHBB12x", 1, 2, 2, 2, 24, 0), "RGB"),
+                ("pmha01_slp.tga", struct.pack("<2xB9xHHBB6x", 2, 2, 1, 24, 0), "пропорции")]:
+            with self.subTest(name=name, reason=reason):
+                with zipfile.ZipFile(source, "w") as archive:
+                    archive.writestr("pmha01.tga", fixture.tga())
+                    archive.writestr(name, blob)
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.build("redrob")
+                self.assertFalse(self.dest.exists())
+
+    def test_mask_and_rm_are_exclusive_per_texture(self):
+        folder = self.files["redrob"] / "Override"
+        (folder / "pmha01_slp.tga").write_bytes(fixture.tga())
+        (folder / "pmha01d1_rm.tga").write_bytes(fixture.tga())
+        for ext, blob in (("tga", fixture.tga()), ("tpc", fixture.tpc())):
+            conflict = folder / ("pmha01_rm." + ext)
+            conflict.write_bytes(blob)
+            with self.assertRaisesRegex(ValueError, "_rm"):
+                self.build("redrob")
+            conflict.unlink()
+        self.build("redrob")
+        app.verify(self.dest)
+        self.assertTrue((self.override / "pmha01d1_rm.tga").is_file())
+        self.assertTrue((self.override / "pmha01_slp.tga").is_file())
+
     def add_profiles(self):
         folder = self.dest / "models"
         folder.mkdir()
@@ -230,6 +286,7 @@ class Pack(unittest.TestCase):
             self.build("trask")
 
     def test_install_checks_kjk_and_revision(self):
+        (self.files["carth"] / "Override" / "p_carthh01_slp.tga").write_bytes(fixture.tga())
         self.build()
         self.add_profiles()
         exe = self.home / "kjk.exe"

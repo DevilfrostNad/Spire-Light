@@ -28,6 +28,7 @@ type preferences struct {
 	K1RPath                                      string `json:",omitempty"`
 	Preset                                       string
 	Geometry, Ship, Haze, Characters             bool
+	Portraits                                    bool `json:",omitempty"`
 	Russian, LocalModels, UseOverride, AutoCheck bool
 	RussianK1                                    string
 	AutoInstall                                  bool
@@ -66,6 +67,9 @@ func loadSession(root string, i installation) (session, error) {
 	if !i.Enhanced {
 		s.p.Geometry = false
 	}
+	// KJK can change lighting and PBR independently while the launcher
+	// is closed. Never silently turn either back on when reading settings.
+	s.p.Portraits = s.p.Portraits && s.canUsePortraits()
 	if !s.p.LocalModels && !i.Models {
 		s.p.Characters = false
 	}
@@ -82,6 +86,7 @@ func (s session) effective() installation {
 	}
 	i.Preset = s.p.Preset
 	i.Geometry = s.p.Geometry && i.Enhanced
+	i.portraits = s.p.Portraits && s.canUsePortraits()
 	return i
 }
 func (s session) ready() error {

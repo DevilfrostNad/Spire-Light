@@ -96,6 +96,9 @@ func ValidateHeader(name string, head []byte, size, mdxSize int64) error {
 			return invalid
 		}
 		kind := head[2]
+		if strings.HasSuffix(name, "_slp.tga") && (kind != 2 && kind != 10 || depth != 24 && depth != 32 || head[1] != 0) {
+			return fmt.Errorf("Для маски %s нужен цветной TGA в формате RGB или RGBA.", name)
+		}
 		switch kind {
 		case 1, 9:
 			if depth != 8 || head[1] != 1 || (head[7] != 16 && head[7] != 24 && head[7] != 32) {

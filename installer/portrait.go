@@ -10,15 +10,50 @@ import (
 )
 
 type portraitPlan struct {
-	pack                    string
-	head, uniform, geometry bool
-	maps                    int
+	pack                                     string
+	head, uniform, geometry, materials, mask bool
+	maps                                     int
+}
+
+func (s session) enhancedLight() bool {
+	mode := s.settings["display.lighting"]
+	return mode == "enhanced" || mode == "baked"
+}
+
+func (s session) canUsePortraits() bool {
+	return s.base.Enhanced && s.enhancedLight() && s.settings["display.pbr"] == "true"
+}
+
+// Only an explicit user action can enable the dependencies. Keep a working
+// Enhanced Lightmaps installation and the user's other display choices.
+func (s *session) setPortraits(enable bool) {
+	s.p.Portraits = enable && s.base.Enhanced
+	if s.p.Portraits && !s.canUsePortraits() {
+		s.settings["display.pbr"] = "true"
+		if !s.enhancedLight() {
+			s.settings["display.lighting"] = "enhanced"
+		}
+		s.settings["display.preset"] = "custom"
+	}
+}
+
+func (s *session) setPBR(enable bool) {
+	if !enable {
+		s.p.Portraits = false
+	}
+	s.settings["display.pbr"] = fmt.Sprint(enable)
+	s.settings["display.preset"] = "custom"
+}
+
+func (p portraitPlan) available() bool {
+	return p.pack != "" || p.geometry || p.materials
 }
 
 // Use the inventory already recorded by the launcher. No user files are
 // scanned on the UI thread. Run checks the selected resources before use.
 func (s session) portraitPlan() portraitPlan {
-	p := portraitPlan{geometry: s.base.Enhanced && s.p.Geometry}
+	i := s.effective()
+	p := portraitPlan{geometry: i.Geometry, materials: i.portraits}
 	if !s.p.Characters || !(s.base.Models || s.p.LocalModels) {
 		return p
 	}
@@ -35,6 +70,7 @@ func (s session) portraitPlan() portraitPlan {
 		if !ok || !compare.IsPortraitAsset(name) {
 			continue
 		}
+		name = strings.ToLower(name)
 		ext := filepath.Ext(name)
 		if ext == ".txi" || ext == ".mdx" {
 			continue
@@ -45,6 +81,9 @@ func (s session) portraitPlan() portraitPlan {
 			p.head = true
 		case "n_repsold", "n_repsold01":
 			p.uniform = true
+		case "n_traskh_slp":
+			p.mask = true
+			p.maps++
 		default:
 			if strings.HasSuffix(stem, "_n") || strings.HasSuffix(stem, "_rm") || strings.HasSuffix(stem, "_e") || strings.HasSuffix(stem, "_h") {
 				p.maps++
@@ -68,10 +107,13 @@ func (p portraitPlan) description() string {
 	if p.geometry {
 		parts = append(parts, "сглаживание")
 	}
-	if len(parts) == 0 {
-		return "Выберите модели или включите сглаживание в разделе «Графика»."
+	if p.materials {
+		parts = append(parts, "материалы")
 	}
-	return "После   ·   " + strings.Join(parts, "  +  ")
+	if len(parts) == 0 {
+		return "Выберите модели или включите эффекты в разделе «Графика»."
+	}
+	return "После   ·   " + strings.Join(parts, " + ")
 }
 
 func (s session) comparePortrait(ctx context.Context, progress func(int, string)) (string, error) {
@@ -79,8 +121,8 @@ func (s session) comparePortrait(ctx context.Context, progress func(int, string)
 		return "", err
 	}
 	p := s.portraitPlan()
-	if p.pack == "" && !p.geometry {
-		return "", fmt.Errorf("Для сравнения нужна замена головы Траска, формы N_RepSold или сглаживание моделей.")
+	if !p.available() {
+		return "", fmt.Errorf("Выберите голову Траска или форму Республики. Также можно включить сглаживание или «Кожа, глаза и волосы» в разделе «Графика».")
 	}
 	if err := trusted(s.root, s.base); err != nil {
 		return "", err
@@ -90,7 +132,7 @@ func (s session) comparePortrait(ctx context.Context, progress func(int, string)
 	return compare.Run(ctx, compare.Config{
 		Root: s.root, Exe: filepath.Join(s.root, playerPath),
 		K1: s.base.K1, K2: s.base.K2, Pack: p.pack, Geometry: p.geometry,
-		Settings: s.settings,
+		Settings: s.settings, Portraits: p.materials,
 	}, progress)
 }
 

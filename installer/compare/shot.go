@@ -49,10 +49,11 @@ func readState(path string) (state, error) {
 }
 
 type shot struct {
-	state    state
-	png      []byte
-	pixels   [sha256.Size]byte
-	smoothed bool
+	state     state
+	png       []byte
+	pixels    [sha256.Size]byte
+	smoothed  bool
+	materials materials
 }
 
 func (s *shot) load(dir string) error {

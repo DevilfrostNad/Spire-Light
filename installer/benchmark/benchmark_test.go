@@ -42,7 +42,7 @@ func fakePlayer(mode string) int {
 		"HOME": filepath.Join(work, "home"), "STORE": filepath.Join(work, "store"),
 		"SAVES": filepath.Join(work, "saves"), "SETTINGS": filepath.Join(work, "settings.json"),
 		"KOTOR1": filepath.Join(root, "KOTOR I"), "KOTOR2": filepath.Join(root, "KOTOR II"),
-		"SPIRE_MODELS": "on", "SPIRE_GRASS": "lite", "UNCAPPED": "1", "MUTE": "1",
+		"SPIRE_MODELS": "on", "SPIRE_PORTRAITS": "on", "SPIRE_GRASS": "lite", "UNCAPPED": "1", "MUTE": "1",
 		"MOVIES": "0", "NO_SPLASH": "1", "ANIM_HOLD": "", "PERF": "",
 	} {
 		if !strings.EqualFold(os.Getenv("KJK_"+key), value) {
@@ -111,7 +111,7 @@ func fixture(t *testing.T, mode string) Config {
 	c := Config{
 		Exe: exe, Profile: filepath.Join(root, "профиль 1.toml"),
 		K1: filepath.Join(root, "KOTOR I"), K2: filepath.Join(root, "KOTOR II"),
-		Geometry: true, Grass: "lite",
+		Geometry: true, Portraits: true, Grass: "lite",
 		Settings: map[string]string{
 			"display.size": "2560x1440", "display.shadows": "high", "game.autosave": "true",
 			"display.vsync": "true", "display.frame_gen": "2x", "display.frame_limit": "30",

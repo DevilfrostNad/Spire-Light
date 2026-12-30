@@ -52,10 +52,16 @@ func TestPackagedPlayer(t *testing.T) {
 
 	// Verify a generated speech profile and the four KJK material maps
 	// with the production CLI, then restore the setup's character pack.
-	testOK(t, state.buildModels(portraitInputs(t), characters.Options{FacialAnimation: true}, nil))
+	in := portraitInputs(t)
+	putTest(t, filepath.Join(in["redrob"], "n_traskh.tga"), string(b))
+	b[20] = 255 // Skin in an RGB mask. The source texture stays black.
+	putTest(t, filepath.Join(in["redrob"], "n_traskh_slp.tga"), string(b))
+	b[20] = 0
+	state.setPortraits(true)
+	testOK(t, state.buildModels(in, characters.Options{FacialAnimation: true}, nil))
 	testOK(t, state.prepare(ctx))
 	testOK(t, state.verifyModels())
-	if p := state.portraitPlan(); !p.head || !p.uniform || p.maps != 4 {
+	if p := state.portraitPlan(); !p.head || !p.uniform || !p.mask || p.maps != 5 || p.materials != changed.Enhanced {
 		t.Fatal(p)
 	}
 	result, err := state.command(ctx, "mod", "list", "--game", "k1", "--json").Output()

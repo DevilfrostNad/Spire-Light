@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/installer-checks.yml'
       - 'installer/**/*.go'
+      - 'installer/**/*.html'
+      - 'installer/tools/*.cjs'
       - 'installer/go.mod'
       - 'installer/resources/*.manifest'
       - 'installer/tools/*.ps1'
@@ -46,6 +48,8 @@ jobs:
           name: installer-ui
           path: ${{ runner.temp }}/preview/*.png
           if-no-files-found: warn
+      - name: Test the local mask editor codecs
+        run: node --test installer/tools/test-mask.cjs
       - name: Check both presets against the stock KJK CLI
         working-directory: installer
         env:

@@ -92,3 +92,87 @@ func TestPortraitSourceSelection(t *testing.T) {
 		t.Fatal("stock KJK cannot smooth models")
 	}
 }
+
+func TestPortraitMaterials(t *testing.T) {
+	setup, o := testInstaller(t)
+	record := installTest(t, setup, o)
+	s, err := loadSession(setup.root, record)
+	testOK(t, err)
+	t.Setenv("KJK_SPIRE_PORTRAITS", "old")
+	require := func(want bool) {
+		t.Helper()
+		cmd := s.command(context.Background(), "--game", "k1")
+		var value string
+		for _, param := range cmd.Env {
+			if strings.HasPrefix(strings.ToUpper(param), "KJK_SPIRE_PORTRAITS=") {
+				value += param
+			}
+		}
+		expected := "KJK_SPIRE_PORTRAITS=off"
+		if want {
+			expected = "KJK_SPIRE_PORTRAITS=on"
+		}
+		if value != expected || s.portraitPlan().materials != want {
+			t.Fatalf("effective materials = %q, want %q; %+v", value, expected, s.portraitPlan())
+		}
+	}
+	require(false)
+	s.p.Geometry = false
+	s.setPortraits(true)
+	require(true)
+	plan := s.portraitPlan()
+	if !plan.available() || plan.pack != "" || plan.geometry || !strings.Contains(plan.description(), "материалы") {
+		t.Fatalf("materials alone did not enable comparison: %+v", plan)
+	}
+	testOK(t, s.store(""))
+	s, err = loadSession(setup.root, record)
+	testOK(t, err)
+	require(true)
+	s.settings["display.lighting"] = "baked"
+	s.setPBR(false)
+	require(false)
+	s.setPBR(true)
+	require(false)
+	s.setPBR(false)
+	s.setPortraits(true)
+	require(true)
+	if s.settings["display.lighting"] != "baked" || s.settings["display.pbr"] != "true" || s.settings["display.preset"] != "custom" {
+		t.Fatal("lightmaps were lost")
+	}
+	s.settings["display.lighting"] = "classic"
+	require(false)
+	testOK(t, s.store(""))
+	s, err = loadSession(setup.root, record)
+	testOK(t, err)
+	require(false)
+	if s.p.Portraits || s.settings["display.lighting"] != "classic" {
+		t.Fatal("changed user lighting")
+	}
+	s.setPortraits(true)
+	require(true)
+	s.settings["display.pbr"] = "false"
+	require(false)
+	s.base.Enhanced = false
+	s.setPortraits(true)
+	require(false)
+	if s.p.Portraits || s.settings["display.pbr"] != "false" {
+		t.Fatal("stock player accepted portrait feature")
+	}
+	s.settings["display.pbr"] = "true"
+	s.p.Portraits = true
+	require(false)
+}
+
+func TestPortraitMaskSelection(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, p: preferences{Characters: true, LocalModels: true,
+		ModelFiles: map[string]string{"Override/N_TraskH.TGA": "texture", "Override/N_TraskH_SLP.TGA": "mask", "Override/n_repsold01_slp.tga": "unsupported"},
+	}, settings: map[string]string{"display.pbr": "true", "display.lighting": "enhanced"}}
+	p := s.portraitPlan()
+	if !p.mask || p.maps != 1 || !p.head || p.materials {
+		t.Fatalf("mask must not automatically enable materials %+v", p)
+	}
+	s.setPortraits(true)
+	if p := s.portraitPlan(); !p.mask || !p.materials || p.maps != 1 {
+		t.Fatal(p)
+	}
+}

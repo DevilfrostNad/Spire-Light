@@ -68,23 +68,54 @@ func (h *hub) videoPage() {
 			})
 		})
 	}
-	for j, opt := range []struct{ id, title string }{{"pbr", "Материалы PBR"}, {"grass", "Трава"}} {
-		h.pair(video, opt.id, opt.title, 264+j*358, 369, 328, func() {
-			h.change(func(s *session) {
-				k := "display." + opt.id
-				s.settings[k] = choose(s.settings[k] == "true", "false", "true")
-				s.settings["display.preset"] = "custom"
-			})
+	h.pair(video, "pbr", "Материалы PBR", 264, 369, 328, func() {
+		h.change(func(s *session) { s.setPBR(s.settings["display.pbr"] != "true") })
+	})
+	h.pair(video, "grass", "Трава", 622, 369, 328, func() {
+		h.change(func(s *session) {
+			s.settings["display.grass"] = choose(s.settings["display.grass"] == "true", "false", "true")
+			s.settings["display.preset"] = "custom"
 		})
-	}
-	h.pair(video, "mesh", "Сглаживание лиц, волос и одежды", 264, 429, 686, func() {
+	})
+	h.pair(video, "mesh", "Сглаживание моделей", 264, 429, 328, func() {
 		if !h.s.base.Enhanced {
 			h.message("Нужна сборка движка Spire Light")
 			return
 		}
 		h.change(func(s *session) { s.p.Geometry = !s.p.Geometry })
 	})
-	h.line(video, "", "Лёгкая использует материалы Lite. Остальные используют Full.", 499)
+	h.pair(video, "skin", "Кожа, глаза и волосы", 622, 429, 328, h.togglePortraits)
+	h.txt(video, "portraitHint", "", 264, 484, 494, 25, 15, ice, false)
+	h.txt(video, "", "Лёгкая использует материалы Lite. Остальные используют Full.", 264, 510, 494, 25, 15, soft, false)
+	h.btn(video, "", "К сравнению", 768, 490, 182, 43, "accent", func() { h.show(portraits) })
+}
+
+func (h *hub) togglePortraits() {
+	if !h.s.base.Enhanced {
+		h.message("Нужен движок Spire Light с поддержкой материалов")
+		return
+	}
+	enable := !h.s.p.Portraits
+	if enable && !h.s.canUsePortraits() && !alert(h.hwnd, "Для режима «Кожа, глаза и волосы» нужны материалы PBR и улучшенное освещение. Включить недостающие параметры вместе с режимом?", 0x124) {
+		return
+	}
+	h.change(func(s *session) { s.setPortraits(enable) })
+}
+
+func (h *hub) refreshMaterials() {
+	on := h.s.effective().portraits
+	h.active[h.fields["skin"]] = on
+	h.put("skin", choose(on, "Вкл.", "Выкл."))
+	hint := "Сравнить материалы можно на Траске без замены моделей."
+	switch {
+	case !h.s.base.Enhanced:
+		hint = "Для новых материалов нужен движок Spire Light."
+	case !h.s.canUsePortraits():
+		hint = "Для кожи, глаз и волос нужны PBR и освещение Enhanced."
+	case on:
+		hint = "Режим активен. Отключение PBR также выключит его."
+	}
+	h.put("portraitHint", hint)
 }
 func (h *hub) combatPage() {
 	h.head(combat, "Боевая система", "Для классического боя достаточно обеих игр KOTOR.")
@@ -297,7 +328,7 @@ func (h *hub) measure() {
 			return nil, err
 		}
 		i := s.effective()
-		result, err := benchmark.Run(ctx, benchmark.Config{Exe: filepath.Join(s.root, playerPath), Profile: filepath.Join(s.root, runPath), K1: i.K1, K2: i.K2, Settings: s.settings, Geometry: i.Geometry, Grass: choose(i.Preset == "lite", "lite", "full")}, progress)
+		result, err := benchmark.Run(ctx, benchmark.Config{Exe: filepath.Join(s.root, playerPath), Profile: filepath.Join(s.root, runPath), K1: i.K1, K2: i.K2, Settings: s.settings, Geometry: i.Geometry, Portraits: i.portraits, Grass: choose(i.Preset == "lite", "lite", "full")}, progress)
 		if err != nil {
 			return nil, err
 		}

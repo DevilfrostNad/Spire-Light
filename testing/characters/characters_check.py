@@ -23,6 +23,7 @@ SUBJECTS = {
 TICKS = (375, 1000, 2000)
 MODES = ("off", "on")
 SWITCH = "KJK_SPIRE_MODELS"
+PORTRAITS = "KJK_SPIRE_PORTRAITS"
 FACIAL_SETTINGS = b"# Spire Light\n[speech]\ncoarticulation = true\n\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n"
 SETTINGS = {
     "display.grass": "true",
@@ -79,6 +80,11 @@ def resource_path(name):
     return Path(name) if name.startswith("models/") else Path("Override") / name
 
 
+def portrait_mode(files):
+    # Keep lighting and the engine switch constant across both runs.
+    return "on" if any(name.endswith("_slp.tga") for name in files) else "off"
+
+
 def verify_files(root, files):
     ordinary(root / "Override", folder=True)
     actual = {p.name for p in (root / "Override").iterdir()}
@@ -116,6 +122,14 @@ def manifest(pack):
         files[name] = {k: entry[k] for k in ("source", "sha256")}
     for name, row in files.items():
         stem, ext = name.rsplit(".", 1)
+        if stem.endswith("_slp"):
+            base = stem.removesuffix("_slp")
+            require(ext == "tga" and re.fullmatch(
+                r"n_traskh|p_carthh01|p_bastilah04|p[fm]h[abc]0[1-5](?:d[1-3]?)?", base),
+                f"Неподдерживаемая маска {name}.")
+            require(any(files.get(base + e, {}).get("source") == row["source"] for e in (".tga", ".tpc"))
+                    and not any(base + "_rm" + e in files for e in (".tga", ".tpc")),
+                    f"Для маски {name} нужна базовая текстура того же автора без _rm.")
         if ext == "toml":
             model = stem.removeprefix("models/") + ".mdl"
             require(model in files and files[model]["source"] == row["source"],
@@ -151,6 +165,7 @@ def run(cmd, work, game, mode, pack, files):
                KJK_SETTINGS=str(work / "settings.json"), KJK_SAVES=str(work / "saves"),
                KJK_MUTE="1", KJK_MOVIES="0", KJK_UNCAPPED="1", RUST_LOG="info")
     env[SWITCH] = "off"
+    env[PORTRAITS] = portrait_mode(files)
     proc = subprocess.run(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL,
                           capture_output=True, timeout=300, encoding="utf-8", errors="replace")
     require(proc.returncode == 0, f"KJK завершился с кодом {proc.returncode}. {proc.stderr[-500:]}")
@@ -253,7 +268,9 @@ def main(args=None):
     require(not out.is_relative_to(pack.resolve()), "Сохраняй снимки вне каталога мода.")
     manifest_sha, files = manifest(pack)
     body, head = SUBJECTS[a.subject]
-    print(f"Проверено файлов {len(files)}. {body}/{head}, {SWITCH}=off.")
+    print(f"Проверено файлов {len(files)}. {body}/{head}, {SWITCH}=off, {PORTRAITS}={portrait_mode(files)}.")
+    if portrait_mode(files) == "on":
+        print("Для масок _slp.tga нужен Spire Light Engine 1.1.0.")
     if a.dry_run:
         for mode in MODES:
             print(f"pack={mode}", json.dumps(command(exe, f"<temp>/{mode}/profile.toml", a.subject),
@@ -287,7 +304,8 @@ def main(args=None):
     require(manifest(pack) == (manifest_sha, files), "За время проверки изменился комплект.")
     different = {tick: images[f"{tick}-off.png"] != images[f"{tick}-on.png"] for tick in TICKS}
     report = dict(module=MODULE, body=body, head=head, subject=a.subject, binary_sha256=binary,
-                  spire_models="off", manifest_sha256=manifest_sha, files=files, sim_hash=states,
+                  spire_models="off", spire_portraits=portrait_mode(files),
+                  manifest_sha256=manifest_sha, files=files, sim_hash=states,
                   light_probe_names=probes, png_bytes_differ=different,
                   png_sha256={k: hashlib.sha256(v).hexdigest() for k, v in images.items()})
     out.mkdir()

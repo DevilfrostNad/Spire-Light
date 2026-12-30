@@ -22,7 +22,7 @@ import (
 type Config struct {
 	Exe, Profile, K1, K2 string
 	Settings             map[string]string
-	Geometry             bool
+	Geometry, Portraits  bool
 	Grass                string
 }
 
@@ -181,6 +181,10 @@ func (c Config) environment(work string) []string {
 	if c.Geometry {
 		geometry = "on"
 	}
+	materials := "off"
+	if c.Portraits {
+		materials = "on"
+	}
 	if grass == "" {
 		grass = "full"
 	}
@@ -190,7 +194,7 @@ func (c Config) environment(work string) []string {
 	return append(env,
 		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
 		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
-		"KJK_KOTOR1="+c.K1, "KJK_KOTOR2="+c.K2, "KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_GRASS="+grass,
+		"KJK_KOTOR1="+c.K1, "KJK_KOTOR2="+c.K2, "KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_GRASS="+grass, "KJK_SPIRE_PORTRAITS="+materials,
 		"KJK_MUTE=1", "KJK_MOVIES=0", "KJK_UNCAPPED=1", "KJK_NO_SPLASH=1", "RUST_LOG=info")
 }
 

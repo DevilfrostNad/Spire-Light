@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Spire Light 0.8.0. Собрать мод персонажей для KOTOR I из локальных файлов."""
+"""Spire Light 0.8.2. Собрать мод персонажей для KOTOR I из локальных файлов."""
 from __future__ import annotations
 
 import argparse
@@ -20,7 +20,7 @@ import zipfile
 # Keep the KJK pack version shared with the launcher. The standalone
 # Python kit ships independently of that local pack format.
 VERSION = "0.8.0"
-KIT_VERSION = "0.8.1"
+KIT_VERSION = "0.8.2"
 MOD_ID = "spire-light-characters"
 DS = "https://deadlystream.com/files/file/"
 SOURCES = {
@@ -72,7 +72,8 @@ MAX_ENTRIES = 100_000
 CHUNK = 1 << 20
 REPORT = "spire-manifest.json"
 CREDITS = "CREDITS.txt"
-MAP_SUFFIXES = ("_n", "_rm", "_e", "_h")
+MAP_SUFFIXES = ("_n", "_rm", "_e", "_h", "_slp")
+MASK_TEXTURE = re.compile(r"(?:n_traskh|p_carthh01|p_bastilah04|p[fm]h[abc]0[1-5](?:d[1-3]?)?)")
 HEADS = ("n_traskh", "p_bastilah", "p_carthh")
 # The only generated KJK sidecar accepted by --verify and --install.
 FACIAL_SETTINGS = b"# Spire Light\n[speech]\ncoarticulation = true\n\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n"
@@ -88,7 +89,10 @@ def classify(source, name):
     stem, _, ext = name.rpartition(".")
     companion = ext in ("tga", "tpc", "txi") and stem.endswith(MAP_SUFFIXES)
     if companion:
-        stem = stem.rpartition("_")[0]
+        stem, _, suffix = stem.rpartition("_")
+        # Match exactly the diffuse names supported by the portrait shader.
+        if suffix == "slp" and (ext != "tga" or not MASK_TEXTURE.fullmatch(stem)):
+            return None
     if ext not in EXT or not re.fullmatch(r"[a-z0-9_]{1,16}", stem):
         return None
     for family, (pattern, providers) in RULES.items():
@@ -200,6 +204,8 @@ def validate_group(files, key, family):
     for stem, image in images.items():
         if stem.endswith(MAP_SUFFIXES):
             base = stem.rpartition("_")[0]
+            require(not (stem.endswith("_slp") and base + "_rm" in images),
+                    f"Для {base} выбери одну карту. Маска _slp.tga несовместима с _rm.")
             require(base in images and images[base].parent == image.parent,
                     f"Для карты {stem} нужна базовая текстура {base} в той же папке.")
             model = re.match(RULES[family][0], base).group()
@@ -257,6 +263,9 @@ def check_header(name, head, size, sizes):
         require(size > 18, invalid)
         w, h, depth = struct.unpack_from("<HHB", head, 12)
         kind = head[2]
+        if name.endswith("_slp.tga"):
+            require(kind in (2, 10) and depth in (24, 32) and head[1] == 0,
+                    f"Для маски {name} нужен цветной TGA в формате RGB или RGBA.")
         valid = ((kind in (1, 9) and depth == 8 and head[1] == 1 and head[7] in (16, 24, 32))
                  or (kind in (2, 10) and depth in (8, 16, 24, 32))
                  or (kind in (3, 11) and depth in (8, 16)))

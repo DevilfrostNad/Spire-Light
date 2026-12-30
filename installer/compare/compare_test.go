@@ -26,7 +26,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-var portraitNames = []string{"n_traskh.mdl", "n_traskh.mdx", "n_repsold01.tga", "n_repsold01_n.tpc", "n_repsold01_rm.tga", "n_repsold01_h.tpc", "n_repsold01_e.tpc"}
+var portraitNames = []string{"n_traskh.mdl", "n_traskh.mdx", "n_traskh.tga", "n_traskh_slp.tga", "n_repsold01.tga", "n_repsold01_n.tpc", "n_repsold01_rm.tga", "n_repsold01_h.tpc", "n_repsold01_e.tpc"}
 
 func fake(mode string) int {
 	work, err := os.Getwd()
@@ -48,14 +48,18 @@ func fake(mode string) int {
 	}
 	base := os.Getenv("SPIRE_FAKE_DIR")
 	geometry := "off"
-	if after && mode != "pack" {
+	if after && mode != "pack" && !strings.HasPrefix(mode, "materials") {
 		geometry = "on"
+	}
+	materials := "off"
+	if after && (strings.HasPrefix(mode, "materials") || mode == "all") {
+		materials = "on"
 	}
 	for key, val := range map[string]string{
 		"HOME": filepath.Join(work, "home"), "STORE": filepath.Join(work, "store"), "SAVES": filepath.Join(work, "saves"),
 		"SETTINGS": filepath.Join(work, "settings.json"), "NO_JA": "1", "JA": "", "MUTE": "1", "MOVIES": "0", "NO_SPLASH": "1",
 		"KOTOR1": filepath.Join(base, "KOTOR I"), "KOTOR2": filepath.Join(base, "KOTOR II"), "SIDE_CAM": "",
-		"SPIRE_MODELS": geometry, "PERF": "", "SIDE_CAM_FOE": "", "ANIM_HOLD": "",
+		"SPIRE_MODELS": geometry, "SPIRE_PORTRAITS": materials, "PERF": "", "SIDE_CAM_FOE": "", "ANIM_HOLD": "",
 	} {
 		if !strings.EqualFold(os.Getenv("KJK_"+key), val) {
 			return 4
@@ -72,7 +76,7 @@ func fake(mode string) int {
 		}
 	}
 	contents := profile
-	if after && (mode == "pack" || mode == "both") {
+	if after && (mode == "pack" || mode == "both" || mode == "all") {
 		contents += layer
 		list, err := os.ReadDir(filepath.Join("assets", "Override"))
 		if err != nil || len(list) != len(portraitNames) {
@@ -103,8 +107,19 @@ func fake(mode string) int {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return 12
 	}
+	var log string
 	if geometry == "on" && mode != "none" {
-		if err := os.WriteFile(filepath.Join(dir, "kjk.log"), []byte("Spire Light N_RepSold/N_TraskH added vertices: face=35 hair=0 cloth=0"), 0600); err != nil {
+		log += "Spire Light N_RepSold/N_TraskH added vertices: face=35 hair=0 cloth=0\n"
+	}
+	if materials == "on" && mode != "materialsMissing" || mode == "materialsEarly" {
+		log += "Spire Light portrait n_traskh/mesh-f material=skin\nSpire Light portrait n_traskh/mesh-f material=skin\nSpire Light portrait N_TraskH/mesh-eyes material=eyes\n"
+		if mode == "all" {
+			log += "Spire Light portrait n_traskh/untrusted_mesh material=mask\n"
+		}
+		fmt.Fprintln(os.Stderr, "Spire Light portrait n_traskh/mesh-h material=hair\nSpire Light portrait n_repsold/untrusted_mesh material=cloth")
+	}
+	if log != "" {
+		if err := os.WriteFile(filepath.Join(dir, "kjk.log"), []byte(log), 0600); err != nil {
 			return 13
 		}
 	}
@@ -162,6 +177,10 @@ func fixture(t *testing.T, mode string) Config {
 		Root: filepath.Join(base, "Новая игра"), Exe: exe, K1: filepath.Join(base, "KOTOR I"), K2: filepath.Join(base, "KOTOR II"),
 		Geometry: mode != "pack", Settings: map[string]string{"display.shadows": "high", "display.lighting": "baked", "display.pbr": "false", "mods.profile.k1": "user", "install.ja": "unwanted"},
 	}
+	cfg.Portraits = strings.HasPrefix(mode, "materials") || mode == "all"
+	if strings.HasPrefix(mode, "materials") {
+		cfg.Geometry = false
+	}
 	for _, name := range []string{"dialog.tlk", "chitin.key", "modules/end_m01aa.rim"} {
 		file(t, filepath.Join(cfg.K1, name), []byte("game"))
 	}
@@ -169,7 +188,7 @@ func fixture(t *testing.T, mode string) Config {
 	file(t, filepath.Join(cfg.Root, "User", "settings.json"), []byte("kept"))
 	t.Setenv("SPIRE_FAKE_PORTRAIT", mode)
 	t.Setenv("SPIRE_FAKE_DIR", base)
-	for _, key := range []string{"KJK_PERF", "KJK_SIDE_CAM_FOE", "KJK_ANIM_HOLD", "KJK_JA", "KJK_HOME", "KJK_SAVES", "KJK_KOTOR1", "KJK_STORE"} {
+	for _, key := range []string{"KJK_PERF", "KJK_SIDE_CAM_FOE", "KJK_ANIM_HOLD", "KJK_JA", "KJK_HOME", "KJK_SAVES", "KJK_KOTOR1", "KJK_STORE", "KJK_SPIRE_PORTRAITS"} {
 		t.Setenv(key, "old")
 	}
 	return cfg
@@ -190,10 +209,10 @@ func withPack(t *testing.T, c *Config, names ...string) {
 }
 
 func TestRun(t *testing.T) {
-	for _, mode := range []string{"geometry", "pack", "both"} {
+	for _, mode := range []string{"geometry", "pack", "both", "materials", "all"} {
 		t.Run(mode, func(t *testing.T) {
 			c := fixture(t, mode)
-			if mode != "geometry" {
+			if mode != "geometry" && mode != "materials" {
 				withPack(t, &c, append(slices.Clone(portraitNames), "p_carthh.tpc", "n_repsold_f01.tga")...)
 			}
 			pct := -1
@@ -215,6 +234,11 @@ func TestRun(t *testing.T) {
 			if err != nil || bytes.Count(page, []byte("data:image/png;base64,")) != 2 || bytes.Contains(page, []byte("{{")) || bytes.Contains(page, []byte("http://")) || bytes.Contains(page, []byte("https://")) || bytes.Contains(page, []byte(c.Root)) || !bytes.Contains(page, []byte("slider.oninput")) {
 				t.Fatal("broken comparison", err)
 			}
+			if bytes.Contains(page, []byte("untrusted_mesh")) || bytes.Contains(page, []byte("RGB-маска")) != (mode == "all") ||
+				bytes.Contains(page, []byte("Голова Траска (N_TraskH) — кожа, глаза, волосы")) != c.Portraits ||
+				bytes.Contains(page, []byte("Форма Республики (N_RepSold) — ткань")) != c.Portraits {
+				t.Fatal("material report missing, duplicated or unsafe")
+			}
 			if data, err := os.ReadFile(filepath.Join(c.Root, "User", "settings.json")); err != nil || string(data) != "kept" || c.Settings["display.pbr"] != "false" {
 				t.Fatal("session changed")
 			}
@@ -223,7 +247,7 @@ func TestRun(t *testing.T) {
 }
 
 func TestRefusals(t *testing.T) {
-	for _, mode := range []string{"same", "none", "desync", "move", "truncated", "skip", "hang", "missing", "hash", "nohead", "orphan", "modified"} {
+	for _, mode := range []string{"same", "none", "desync", "move", "truncated", "skip", "hang", "missing", "hash", "nohead", "orphan", "modified", "materialsMissing", "materialsEarly", "maskOrphan", "maskConflict"} {
 		t.Run(mode, func(t *testing.T) {
 			c := fixture(t, mode)
 			ctx := context.Background()
@@ -242,6 +266,10 @@ func TestRefusals(t *testing.T) {
 				withPack(t, &c, "n_traskh.mdl")
 			case "orphan":
 				withPack(t, &c, "n_repsold01_rm.tga")
+			case "maskOrphan":
+				withPack(t, &c, "n_traskh_slp.tga")
+			case "maskConflict":
+				withPack(t, &c, "n_traskh.tga", "n_traskh_slp.tga", "n_traskh_rm.tpc")
 			case "modified":
 				file(t, filepath.Join(c.K1, "modules", "end_m01aa.mod"), []byte("mod"))
 			}
@@ -254,7 +282,15 @@ func TestRefusals(t *testing.T) {
 				if !errors.Is(err, context.DeadlineExceeded) {
 					t.Fatal(err)
 				}
-			case "orphan":
+			case "materialsEarly", "materialsMissing":
+				if !strings.Contains(err.Error(), "материал") {
+					t.Fatal(err)
+				}
+			case "maskConflict":
+				if !strings.Contains(err.Error(), "_rm") {
+					t.Fatal(err)
+				}
+			case "orphan", "maskOrphan":
 				if !strings.Contains(err.Error(), "базовая") {
 					t.Fatal(err)
 				}
@@ -295,9 +331,17 @@ func TestPortraitFile(t *testing.T) {
 			t.Error(valid)
 		}
 	}
-	for _, invalid := range []string{"n_traskh.exe", "n_traskh.ncs", "n_repsold_f.mdl", "n_repsoldh.tpc", "n_repsold02.tga", "Override/n_repsold.mdl", "../n_traskh.mdx"} {
+	for _, invalid := range []string{"n_traskh.exe", "n_traskh.ncs", "n_repsold_f.mdl", "n_repsoldh.tpc", "n_repsold02.tga", "Override/n_repsold.mdl", "../n_traskh.mdx", "n_repsold01_slp.tga", "n_traskh_slp.tpc", "n_traskh_slp.txi", "n_traskh01_slp.tga"} {
 		if IsPortraitAsset(invalid) {
 			t.Error(invalid)
 		}
+	}
+}
+
+func TestIgnoreUnrelatedMaterials(t *testing.T) {
+	var m materials
+	m.observe([]byte("Spire Light portrait p_carthh/mesh material=skin\nSpire Light portrait n_repsold/mesh material=eyes\nSpire Light portrait n_traskh/mesh material=cloth\nSpire Light portrait n_traskh/mesh material=skin2\nSpire Light portrait n_repsold_f/mesh material=cloth"))
+	if m != (materials{}) || !strings.Contains(m.report(), "нет подтверждения") {
+		t.Fatal(m)
 	}
 }

@@ -49,7 +49,20 @@ func family(name, stem string, providers ...string) rule {
 	}
 	// Capture the model stem separately from texture variants (e.g. H04,
 	// or dark-side stages d1–d3). Legacy bump names remain ordinary resrefs.
-	pattern := "^(" + stem + `)(\.(mdl|mdx)|` + textureVariant + `(_?(b|n|bump)|_rm|_h|_e)?\.(tga|tpc|txi))$`
+	texture := textureVariant + `(_?(b|n|bump)|_rm|_h|_e)?\.(tga|tpc|txi)`
+	// The engine recognizes masks only on these exact diffuse variants.
+	// Unlike other companions, a mask is RGB(A) TGA without a TXI.
+	switch name {
+	case "trask":
+		texture += `|_slp\.tga`
+	case "carth_head":
+		texture += `|01_slp\.tga`
+	case "bastila_head":
+		texture += `|04_slp\.tga`
+	case "player_head":
+		texture += "|" + textureVariant + `_slp\.tga`
+	}
+	pattern := "^(" + stem + `)(\.(mdl|mdx)|` + texture + `)$`
 	return rule{name, regexp.MustCompile(pattern), providers}
 }
 
@@ -100,7 +113,7 @@ func classify(key, parent, name string) string {
 type entries map[string]*entry
 
 func companionBase(stem string) (string, bool) {
-	for _, suffix := range []string{"_n", "_rm", "_e", "_h"} {
+	for _, suffix := range []string{"_n", "_rm", "_e", "_h", "_slp"} {
 		if base, ok := strings.CutSuffix(stem, suffix); ok {
 			return base, true
 		}
@@ -139,6 +152,9 @@ func (files entries) validate(key string, family rule) error {
 			}
 		}
 		if base, ok := companionBase(stem); ok {
+			if stem == base+"_slp" && files.texture(base+"_rm") {
+				return fmt.Errorf("Для %s выберите что-то одно — маску _slp.tga или карту _rm. Уберите второй файл из папки импорта.", base)
+			}
 			// This group already belongs to one source. Require an exact
 			// texture variant and, if supplied, its own model from that set.
 			parent := files[name].parent

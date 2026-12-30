@@ -19,11 +19,11 @@ import (
 
 // All paths are absolute. The launcher verifies Exe before calling Run.
 // Root is Spire Light's install folder. Pack names the enabled character
-// pack or is empty for a geometry-only test. Settings is never modified.
+// pack or is empty for geometry or material tests. Settings is never modified.
 type Config struct {
 	Root, Exe, K1, K2, Pack string
 	Settings                map[string]string
-	Geometry                bool
+	Geometry, Portraits     bool
 }
 
 const (
@@ -109,8 +109,8 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if err != nil {
 		return "", err
 	}
-	if !pack && !cfg.Geometry {
-		return "", errors.New("Для сравнения включите сглаживание моделей или добавьте лицо Траска либо мужскую форму Республики.")
+	if !pack && !cfg.Geometry && !cfg.Portraits {
+		return "", errors.New("Включите «Кожа, глаза и волосы» или сглаживание моделей. Также можно выбрать лицо Траска или мужскую форму Республики.")
 	}
 	settings, err := cfg.settings()
 	if err != nil {
@@ -128,7 +128,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 		return "", err
 	}
 	progress(65, "Эндар Спайр · внешность со Spire Light")
-	right, err := cfg.capture(ctx, after, settings, pack, cfg.Geometry, script)
+	right, err := cfg.capture(ctx, after, settings, pack, true, script)
 	if err != nil {
 		return "", err
 	}
@@ -136,7 +136,10 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if anchor.state != left.state || left.state != right.state {
 		return "", errors.New("Положение персонажа или состояние игры различается. Повторите сравнение.")
 	}
-	if !pack && !right.smoothed {
+	if !pack && !right.smoothed && right.materials == (materials{}) {
+		if cfg.Portraits {
+			return "", errors.New("KJK не подтвердил материалы Траска. Проверьте версию движка и выбранные текстуры.")
+		}
 		return "", errors.New("KJK не подтвердил сглаживание модели Траска. Добавьте лицо Траска или форму Республики.")
 	}
 	if left.pixels == right.pixels {
@@ -153,7 +156,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 		return "", err
 	}
 	path = filepath.Join(folder, "index.html")
-	data := page(left.png, right.png, pack, cfg.Geometry, right.smoothed)
+	data := cfg.page(left.png, right, pack)
 	if err = write(path, data); err == nil {
 		err = ctx.Err()
 	}
@@ -186,7 +189,7 @@ func (cfg Config) settings() ([]byte, error) {
 	return json.Marshal(values)
 }
 
-func (cfg Config) environment(work string, geometry bool) []string {
+func (cfg Config) environment(work string, after bool) []string {
 	var env []string
 	for _, pair := range os.Environ() {
 		k, _, _ := strings.Cut(pair, "=")
@@ -195,14 +198,17 @@ func (cfg Config) environment(work string, geometry bool) []string {
 		}
 		env = append(env, pair)
 	}
-	models := "off"
-	if geometry {
+	models, portraits := "off", "off"
+	if after && cfg.Geometry {
 		models = "on"
+	}
+	if after && cfg.Portraits {
+		portraits = "on"
 	}
 	return append(env,
 		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
 		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
-		"KJK_KOTOR1="+cfg.K1, "KJK_KOTOR2="+cfg.K2, "KJK_SPIRE_MODELS="+models,
+		"KJK_KOTOR1="+cfg.K1, "KJK_KOTOR2="+cfg.K2, "KJK_SPIRE_MODELS="+models, "KJK_SPIRE_PORTRAITS="+portraits,
 		"KJK_NO_JA=1", "KJK_MUTE=1", "KJK_MOVIES=0", "KJK_UNCAPPED=1", "KJK_NO_SPLASH=1", "RUST_LOG=info")
 }
 
@@ -216,7 +222,7 @@ func (l *startupLog) Write(p []byte) (int, error) {
 
 var vertices = regexp.MustCompile(`(?i)Spire Light n_repsold/n_traskh added vertices: face=(\d+) hair=(\d+) cloth=(\d+)\b`)
 
-func (cfg Config) capture(ctx context.Context, work string, settings []byte, pack, geometry bool, script string) (shot, error) {
+func (cfg Config) capture(ctx context.Context, work string, settings []byte, pack, after bool, script string) (shot, error) {
 	var result shot
 	if err := ctx.Err(); err != nil {
 		return result, err
@@ -243,7 +249,7 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 		"--body", "n_repsold", "--head", "n_traskh", "--walk", "--moves", "12s yaw 0",
 		"--headless", "--size", size, "--cmds", script)
 	cmd.Dir = work
-	cmd.Env = cfg.environment(work, geometry)
+	cmd.Env = cfg.environment(work, after)
 	cmd.WaitDelay = 2 * time.Second
 	var log startupLog
 	cmd.Stderr, cmd.Stdout = &log, &log
@@ -266,8 +272,12 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 		if bytes.Contains(data, []byte("The game starts without it.")) || bytes.Contains(data, []byte("its mods are left out")) {
 			return result, errors.New("KJK пропустил профиль или слой моделей. Сравнение остановлено.")
 		}
+		result.materials.observe(data)
+		if (!after || !cfg.Portraits) && result.materials != (materials{}) {
+			return result, errors.New("KJK сообщил о новых материалах при выключенном режиме. Сравнение остановлено.")
+		}
 		for _, match := range vertices.FindAllSubmatch(data, -1) {
-			if !geometry {
+			if !after || !cfg.Geometry {
 				return result, errors.New("KJK применил сглаживание к исходной модели.")
 			}
 			for _, n := range match[1:] {

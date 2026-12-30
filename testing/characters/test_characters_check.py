@@ -56,12 +56,14 @@ class CharacterTest(unittest.TestCase):
         self.desync = False
         self.subject = "player"
         self.tamper = False
+        self.portraits = "off"
 
     def save(self):
         self.manifest.write_text(json.dumps({"schema": 1, "files": self.items}), encoding="utf-8")
 
     def fake(self, cmd, cwd, env, **kwargs):
         self.assertEqual(env[w.SWITCH], "off")
+        self.assertEqual(env[w.PORTRAITS], self.portraits)
         self.assertNotIn("KJK_PROFILE", env)
         for key in ("KJK_HOME", "KJK_STORE", "KJK_SAVES", "KJK_SETTINGS"):
             self.assertTrue(Path(env[key]).is_relative_to(cwd))
@@ -76,9 +78,10 @@ class CharacterTest(unittest.TestCase):
             self.assertEqual(layers[-1]["kind"], "mod_folder")
             self.assertTrue(layers[-1]["enabled"])
             layer = cwd / layers[-1]["path"]
-            self.assertEqual([p.name for p in layer.iterdir()], ["Override"])
+            directories = {w.resource_path(item["name"]).parent.name for item in self.items}
+            self.assertEqual({p.name for p in layer.iterdir()}, directories)
             for item in self.items:
-                self.assertEqual(w.digest(layer / "Override" / item["name"]), item["sha256"])
+                self.assertEqual(w.digest(layer / w.resource_path(item["name"])), item["sha256"])
             if self.tamper:
                 (layer / "Override" / "n_repsold.mdl").write_bytes(b"edit")
         else:
@@ -125,6 +128,43 @@ class CharacterTest(unittest.TestCase):
     def test_carth(self):
         self.subject = "carth"
         w.main(self.args + ["--subject", "carth"])
+
+    def test_mask_and_generated_profile(self):
+        self.subject = "carth"
+        self.portraits = "on"
+        tga = struct.pack("<2xB9xHHBB3x", 2, 1, 1, 24, 0)
+        for name, blob in (("p_carthh.mdl", b"fixture"), ("p_carthh.mdx", b"mesh"),
+                           ("p_carthh01.tga", tga), ("p_carthh01_slp.tga", tga)):
+            path = self.folder / name
+            path.write_bytes(blob)
+            self.items.append(dict(name=name, source="carth", sha256=w.digest(path)))
+        profile = self.pack / "models" / "p_carthh.toml"
+        profile.parent.mkdir()
+        profile.write_bytes(w.FACIAL_SETTINGS)
+        self.items.append(dict(name="models/p_carthh.toml", source="carth", generated=True,
+                               sha256=w.digest(profile)))
+        self.save()
+        with patch.dict(os.environ, KJK_SPIRE_PORTRAITS="off"):
+            w.main(self.args + ["--subject", "carth"])
+        report = json.loads((self.out / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["spire_portraits"], "on")
+        self.assertEqual(self.proc.call_count, 2)
+
+    def test_bad_mask_relationships(self):
+        original = self.items
+        def asset(name, source="redrob"):
+            path = self.folder / name
+            path.write_bytes(b"fixture")
+            return dict(name=name, source=source, sha256=w.digest(path))
+        base, mask = asset("pmha01d1.tga"), asset("pmha01d1_slp.tga")
+        for additions in ([mask], [base, mask, asset("pmha01d1_rm.tpc")],
+                          [base, dict(mask, source="party")], [base, asset("pmha01d1_slp.tpc")],
+                          [base, asset("pmha01d1_slp.txi")], [asset("n_repsold01_slp.tga")]):
+            self.items = original + additions
+            self.save()
+            with self.assertRaisesRegex(ValueError, "маск"):
+                w.main(self.args + ["--dry-run"])
+        self.proc.assert_not_called()
 
     def test_refusals(self):
         for out in (self.game / "output", self.pack / "output", self.out.parent):

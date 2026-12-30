@@ -59,6 +59,7 @@ func makePreviewWindow(page int) (hwnd uintptr, err error) {
 	}
 	s := session{root: `C:\Users\Player\AppData\Local\SpireLight`, base: installation{options: options{K1: `D:\SteamLibrary\steamapps\common\swkotor`}, Enhanced: true}, p: preferences{Ship: true, Haze: true, Geometry: true, AutoCheck: true, Preset: "balanced"}, settings: discover.Settings("balanced")}
 	s.settings["game.combat_mode"] = classic
+	s.setPortraits(true)
 	h := newHub(s, true)
 	// Render deterministic examples. This test never uses Steam or HTTP.
 	h.versions = updateReport{scanned: true, app: feed.Release{Version: version}, engine: feed.Release{Version: kjkVersion},

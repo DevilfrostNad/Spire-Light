@@ -110,7 +110,7 @@ func putZip(t *testing.T, p payload, name string, files map[string]string) {
 func testPlayer(t *testing.T) map[string]string {
 	exe := "synthetic player"
 	doc, err := json.Marshal(map[string]string{"engine": "0.26.1", "spire": engineVersion,
-		"commit": upstream, "sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(exe))), "patch_sha256": patch})
+		"commit": upstream, "sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(exe))), "patch_sha256": patch, "portraits_sha256": portraitPatch})
 	testOK(t, err)
 	return map[string]string{"kjk.exe": exe, "SPIRE-ENGINE.json": string(doc),
 		"LICENSE.txt": "notice", "NOTICE.txt": "notice", "THIRD-PARTY-LICENSES.html": "notice"}

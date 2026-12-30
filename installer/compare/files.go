@@ -123,7 +123,7 @@ func (cfg Config) validate() (string, error) {
 // Avoid copying the rest of the crew or interpreting a mod's code, rules
 // or profile. A female uniform, another soldier's head, a material alone or
 // a variant for another outfit can't justify a Trask comparison.
-var portraitFile = regexp.MustCompile(`^(?:n_traskh|n_repsold)(?:\.md[lx]|(?:01)?(?:_?(?:b|n|bump)|_rm|_h|_e)?\.(?:tga|tpc|txi))$`)
+var portraitFile = regexp.MustCompile(`^(?:n_traskh_slp\.tga|(?:n_traskh|n_repsold)(?:\.md[lx]|(?:01)?(?:_?(?:b|n|bump)|_rm|_h|_e)?\.(?:tga|tpc|txi)))$`)
 
 // IsPortraitAsset reports whether a basename belongs to the Trask portrait.
 func IsPortraitAsset(name string) bool { return portraitFile.MatchString(strings.ToLower(name)) }
@@ -151,13 +151,14 @@ func preparePack(ctx context.Context, pack, work string) (bool, error) {
 	}
 	files := map[string]asset{}
 	for _, f := range m.Files {
-		if !portraitFile.MatchString(f.Name) {
+		name := strings.ToLower(f.Name)
+		if !portraitFile.MatchString(name) {
 			continue
 		}
-		if _, ok := files[f.Name]; ok || f.Source == "" || f.Size <= 0 || f.Size > 256<<20 || len(f.SHA256) != 64 {
+		if _, ok := files[name]; ok || f.Source == "" || f.Size <= 0 || f.Size > 256<<20 || len(f.SHA256) != 64 {
 			return false, fmt.Errorf("Неверная запись в манифесте. %s", f.Name)
 		}
-		files[f.Name] = f
+		files[name] = f
 	}
 	if len(files) == 0 {
 		return false, nil
@@ -171,7 +172,10 @@ func preparePack(ctx context.Context, pack, work string) (bool, error) {
 				return false, fmt.Errorf("Для %s нужна пара MDL и MDX из одного комплекта.", stem)
 			}
 		case ".tga", ".tpc", ".txi":
-			for _, suffix := range []string{"_n", "_rm", "_h", "_e"} {
+			if base, ok := strings.CutSuffix(stem, "_slp"); ok && (files[base+"_rm.tpc"].Name != "" || files[base+"_rm.tga"].Name != "") {
+				return false, fmt.Errorf("Для %s выберите одну карту — _slp.tga или _rm.", base)
+			}
+			for _, suffix := range []string{"_n", "_rm", "_h", "_e", "_slp"} {
 				if base, ok := strings.CutSuffix(stem, suffix); ok && files[base+".tga"].Source != f.Source && files[base+".tpc"].Source != f.Source {
 					return false, fmt.Errorf("Для карты %s нужна базовая текстура того же комплекта.", name)
 				}
@@ -189,7 +193,7 @@ func preparePack(ctx context.Context, pack, work string) (bool, error) {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
-		if err := copyAsset(filepath.Join(pack, "Override", name), filepath.Join(dir, name), f); err != nil {
+		if err := copyAsset(filepath.Join(pack, "Override", f.Name), filepath.Join(dir, name), f); err != nil {
 			return false, err
 		}
 	}

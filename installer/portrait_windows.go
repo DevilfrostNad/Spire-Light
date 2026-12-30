@@ -17,8 +17,9 @@ func (h *hub) portraitPage() {
 	h.txt(portraits, "", "Движение губ и век проверяйте во время разговора в игре.", 264, 366, 686, 25, 16, soft, false)
 	h.txt(portraits, "", "KJK запустится трижды. Отчёт откроется в браузере на этом компьютере.", 264, 417, 686, 24, 15, soft, false)
 	h.txt(portraits, "", "Снимки останутся в User\\Comparisons. Сохранения игры не используются.", 264, 443, 686, 24, 15, soft, false)
-	h.btn(portraits, "", "К выбору моделей", 264, 490, 196, 43, "", func() { h.show(models) })
-	h.btn(portraits, "", "Папка сравнений", 472, 490, 213, 43, "", func() {
+	h.btn(portraits, "", "К выбору моделей", 264, 490, 172, 43, "", func() { h.show(models) })
+	h.btn(portraits, "", "К графике", 446, 490, 122, 43, "", func() { h.show(video) })
+	h.btn(portraits, "", "Папка сравнений", 578, 490, 174, 43, "", func() {
 		dir := filepath.Join(h.root, "User", "Comparisons")
 		if err := plain(h.root, "User/Comparisons"); err != nil {
 			h.fail(err)
@@ -30,7 +31,7 @@ func (h *hub) portraitPage() {
 		}
 		browse(h.hwnd, dir)
 	})
-	h.btn(portraits, "runPortrait", "Сравнить кадры", 697, 490, 253, 43, "accent", h.capturePortrait)
+	h.btn(portraits, "runPortrait", "Сравнить кадры", 762, 490, 188, 43, "accent", h.capturePortrait)
 }
 
 func (h *hub) refreshPortrait() {
@@ -41,9 +42,16 @@ func (h *hub) refreshPortrait() {
 	}
 	p := h.s.portraitPlan()
 	h.put("portraitPlan", p.description())
-	h.put("portraitMaps", fmt.Sprintf("Дополнительных карт материалов — %d. Учитывается выбранный набор моделей.", p.maps))
+	info := fmt.Sprintf("Дополнительных карт материалов — %d. Оба кадра используют Enhanced и PBR.", p.maps)
+	if p.mask && !p.materials {
+		info = "Чтобы применить маску Траска, включите «Кожа, глаза и волосы» в графике."
+		if !h.s.base.Enhanced {
+			info = "Для маски Траска нужен движок Spire Light с поддержкой материалов."
+		}
+	}
+	h.put("portraitMaps", info)
 	var active uintptr
-	if p.pack != "" || p.geometry {
+	if p.available() {
 		active = 1
 	}
 	enableWin.Call(h.fields["runPortrait"], active)

@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Spire Light · Редактор масок</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#0b131e;--pane:#121f2e;--line:#2c4156;--soft:#a8bdd1;--ice:#90dcff;--gold:#ffda90}
+body{margin:0;color:#ebf3fa;background:radial-gradient(ellipse at 18% 0,#172d43,transparent 58%),var(--bg);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+main{width:min(1480px,95vw);margin:auto;padding:21px 0}
+header,.row,.toolbar,.foot,.views,.range,.title{display:flex;align-items:center;gap:10px}
+header,.toolbar,.foot,.range,.row{justify-content:space-between}
+header,.toolbar,.foot{flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-weight:550;font-size:clamp(23px,2.4vw,34px);line-height:1.26;letter-spacing:-.7px}h2{font-size:16px;font-weight:600}
+.brand{font-size:12px;letter-spacing:2.4px;color:var(--gold);font-weight:700}
+.title{gap:16px}.logo{color:var(--gold);width:38px;flex-shrink:0}
+button,.file{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:39px;border:1px solid #405871;border-radius:7px;background:#1c3045;color:#e3effa;padding:8px 14px;cursor:pointer;font:600 14px/1.3 "Segoe UI",system-ui,sans-serif;transition:background .15s}
+button:hover:enabled,.file:hover{background:#27435f;border-color:#789abe}
+button:focus-visible,input:focus-visible,.file:focus-within,summary:focus-visible{outline:2px solid var(--ice);outline-offset:3px}
+button:disabled,fieldset:disabled .file{cursor:default;opacity:.5}
+button[aria-pressed=true]{background:#263e54;border-color:var(--ice);color:var(--ice)}
+.primary{background:var(--gold);border-color:var(--gold);color:#142232}
+.primary:hover:enabled,.file.primary:hover{background:#ffebb6;border-color:#ffebb6}
+.primary:disabled{background:#395064;border-color:#4b6175;color:#d9e8f4;opacity:.7}
+svg{display:block;flex-shrink:0}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:18px;margin:21px 0 14px}
+.board,aside,details{background:var(--pane);border:1px solid var(--line);border-radius:13px;overflow:hidden}
+.board{display:flex;flex-direction:column;min-width:0}
+.toolbar,.foot{padding:12px 16px}.views{gap:4px;flex-wrap:wrap}
+.views button{font-size:13px;padding:7px 10px;min-height:33px;background:transparent;border-color:transparent}
+.views button[aria-pressed=true]{background:#263e54;border-color:#395770}
+.toolbar .scale button{background:#1b2e43;min-width:34px;padding:6px 9px;border-color:#38536c}
+#space{flex:1;min-height:clamp(395px,55vh,710px);overflow:hidden;background:radial-gradient(circle,#304358 1px,transparent 1.15px) center/21px 21px,#08111b;position:relative;display:grid;place-items:center;isolation:isolate;border-block:1px solid var(--line)}
+#space.over{outline:2px solid var(--ice);outline-offset:-3px}
+#scene{position:absolute;inset:0 auto auto 0;transform-origin:top left;box-shadow:0 6px 38px #000b}
+canvas{display:block;width:100%;height:100%;position:absolute;inset:0}
+#mask{opacity:.55;touch-action:none;cursor:crosshair}
+#ring{position:absolute;pointer-events:none;border:1px solid white;box-shadow:0 0 0 1px #0009;border-radius:50%;transform:translate(-50%,-50%)}
+#empty{text-align:center;background:radial-gradient(closest-side,#0c1928 65%,transparent);padding:24px;width:min(92%,480px)}
+#empty svg{color:#a7d7f0;margin:0 auto 15px}
+#empty h2{font-size:22px;letter-spacing:-.35px}#empty p{color:var(--soft);margin:7px 0 20px}
+#empty small{display:block;color:var(--soft);margin:15px 0 0}
+small,.hint,.foot,details p{font-size:13px;color:var(--soft)}#filename{color:#e2eef8;overflow-wrap:anywhere}
+#scale{font-size:13px;font-variant-numeric:tabular-nums;min-width:59px;text-align:center}
+.foot{min-height:47px}.foot span:last-child{font-variant-numeric:tabular-nums}
+fieldset{padding:0;margin:0;min-width:0;border:none}
+section{padding:17px 18px;border-bottom:1px solid var(--line)}section:last-child{border:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:13px 0}
+.grid button{justify-content:flex-start;background:#142639;border-color:#354c61;padding-inline:12px}
+.grid button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#313335}
+.swatch{border-radius:50%;width:13px;height:13px;background:var(--sw);box-shadow:inset 0 0 0 1px #fff3}
+.range{font-size:14px}output{color:var(--ice);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--ice);margin:10px 0 12px}
+.actions{display:flex;gap:8px;margin:8px 0}.actions button{flex:1;padding-inline:6px}
+#loadmask{width:100%;margin-top:12px;color:var(--ice);background:transparent}
+#status{color:var(--gold);font-size:14px;min-height:2em;padding:3px 1px;overflow-wrap:anywhere}
+#status.bad{color:#ffabab}
+details{margin-top:7px;padding:13px 17px}summary{cursor:pointer;color:var(--ice);font-size:14px;font-weight:600}
+details p{max-width:1000px;margin:10px 0 2px;font-size:14px}
+kbd,code{font:13px Consolas,monospace;color:#e6f4ff}
+[hidden]{display:none!important}
+@media(max-width:850px){.workspace{grid-template-columns:1fr}.logo{width:29px}header{gap:18px}main{padding-top:16px}.workspace{margin-top:14px}#space{min-height:54vh}.toolbar{padding:9px;gap:7px}.grid{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr}#space{min-height:380px}.views button{padding-inline:7px}.file,button{padding-inline:10px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="title">
+<svg class="logo" viewBox="0 0 48 59" aria-hidden="true"><path fill="currentColor" d="M24 0Q28 22 46 29Q28 36 24 58Q20 36 2 29Q20 22 24 0"/><path fill="#102337" d="M24 17L31 29L24 42L17 29Z"/></svg>
+<div><div class="brand">SPIRE LIGHT &nbsp; / &nbsp; KOTOR I</div><h1>Редактор масок</h1></div>
+</div>
+<div class="row"><label class="file"><input id="baseFile" type="file" accept=".tga,.tpc">Открыть текстуру</label>
+<button id="save" class="primary" disabled><svg width="16" height="17" viewBox="0 0 16 17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 1V11M3 6l5 5 5-5M1 12v4h14v-4"/></svg>Скачать маску</button></div>
+</header>
+<div class="workspace">
+<div class="board">
+<div class="toolbar">
+<div class="views" aria-label="Отображение">
+<button data-view="source" aria-pressed="false">Текстура</button>
+<button data-view="mix" aria-pressed="true">Наложение</button>
+<button data-view="mask" aria-pressed="false">Маска</button>
+</div>
+<div class="views scale"><button id="minus" aria-label="Уменьшить">−</button><span id="scale">100 %</span><button id="plus" aria-label="Увеличить">+</button><button id="fit">Вписать</button></div>
+</div>
+<div id="space">
+<div id="empty">
+<svg viewBox="0 0 104 94" width="104" height="94" fill="none" aria-hidden="true">
+<path stroke="#46718e" stroke-width="1.5" d="M7 25V8H24 M80 8H97V25 M97 69V86H80 M24 86H7V69"/>
+<path stroke="#5b97b8" fill="#162e45" stroke-width="1.4" d="M52 48l32 16-32 16-32-16z"/>
+<path stroke="#88cae9" fill="#1e415b" stroke-width="1.4" d="M52 30l32 16-32 16-32-16z"/>
+<path stroke="#ffd889" fill="#4a4231" stroke-width="1.4" d="M52 12l32 16-32 16-32-16z"/>
+<path stroke="#ffd889" d="M39 28h26M52 21v14"/>
+</svg>
+<h2>Открой текстуру головы</h2>
+<p>Перетащи сюда файл TGA или TPC.<br>Цветом отметь кожу, глаза и волосы.</p>
+<button id="pick" class="primary">Выбрать файл</button>
+<small>Файлы остаются на этом устройстве</small>
+</div>
+<div id="scene" hidden><canvas id="base"></canvas><canvas id="mask" aria-label="Холст маски"></canvas></div>
+<div id="ring" hidden></div>
+</div>
+<div class="foot"><span id="filename">Текстура не выбрана</span><span id="size">до 4096 × 4096</span></div>
+</div>
+<aside>
+<fieldset id="tools" disabled>
+<section><h2>Области лица</h2>
+<div class="grid">
+<button data-color="#ff0000" aria-pressed="true"><span class="swatch" style="--sw:#ff7f77"></span>Кожа</button>
+<button data-color="#00ff00" aria-pressed="false"><span class="swatch" style="--sw:#69e3af"></span>Глаза</button>
+<button data-color="#0000ff" aria-pressed="false"><span class="swatch" style="--sw:#79adff"></span>Волосы</button>
+<button data-color="#000000" aria-pressed="false"><span class="swatch" style="--sw:#05090f"></span>Ластик</button>
+</div>
+<p class="hint">Чёрный оставляет исходный материал. Каждый цвет меняет отражение света в игре.</p></section>
+<section>
+<label class="range" for="brush">Размер кисти <output id="diameter">24 px</output></label>
+<input id="brush" type="range" min="1" max="192" value="24">
+<label class="range" for="soft">Мягкость края <output id="falloff">20 %</output></label>
+<input id="soft" type="range" min="0" max="95" step="5" value="20">
+<label class="range" for="opacity">Видимость маски <output id="opacityValue">55 %</output></label>
+<input id="opacity" type="range" min="0" max="100" value="55">
+<div class="actions"><button id="undo">Отменить</button><button id="redo">Повторить</button></div>
+<div class="actions"><button id="clear">Очистить маску</button></div>
+</section>
+<section><h2>Продолжить работу</h2>
+<label id="loadmask" class="file"><input type="file" id="import" accept=".tga">Открыть готовую маску</label>
+</section>
+</fieldset>
+</aside>
+</div>
+<p role="status" id="status">Начни с N_TraskH, P_CarthH01, P_BastilaH04 или текстуры головы героя.</p>
+<details><summary>Как рисовать и подключить маску</summary>
+<p>Выбери текстуру головы из локальной папки мода. Поддерживаются TGA 24/32 бита, в том числе RLE, и обычные TPC RGB, RGBA, DXT1 и DXT5. Строки отображаются в порядке KJK. Прозрачность основы скрыта. Редактор показывает разметку без имитации игрового освещения.</p>
+<p>Закрась кожу красным, открытые участки глаз зелёным, а волосы синим. Не захватывай веки и зубы. Проверяй результат в режиме «Маска». Если участок уже выделен в модели отдельной деталью, движок определит его сам. Неизвестные участки оставляй чёрными.</p>
+<p>Колесо меняет масштаб. Для перемещения зажми пробел и потяни холст или используй среднюю кнопку мыши. Для отмены нажми <kbd>Ctrl+Z</kbd>, для повтора — <kbd>Ctrl+Y</kbd>. В режиме «Текстура» кисть выключена.</p>
+<p>Скачай маску <code>_slp.tga</code> и положи её рядом с исходной текстурой в папку выбранного варианта. Сохрани имя без суффиксов вроде <code>(1)</code>. Если у текстуры есть авторская <code>_rm</code>, выбери один вариант в отдельной копии комплекта. Редактор сохраняет только маску. Исходная текстура остаётся без изменений.</p>
+<p>В лаунчере открой <b>Моды → Выбрать модели…</b>, укажи набор и нажми <b>Собрать и включить</b>. Включи <b>Графика → Кожа, глаза и волосы</b>. Поддерживаются совместимые модели KOTOR I в Spire Light Engine 1.1 при Enhanced и PBR.</p>
+</details>
+</main>
+<script id="codec">
+"use strict";
+// KJK reads both formats from the lower left even when the TGA descriptor
+// says otherwise. Ignore diffuse alpha (it can be an environment map mask).
+function dimensions(w,h){
+  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>4096||h>4096)
+    throw Error("Допустимая ширина и высота — от 1 до 4096 пикселей.");
+}
+function decodeTexture(bytes,tpc){
+  const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const u16=i=>dv.getUint16(i,true);
+  function check(n){ if(n>bytes.length) throw Error("Файл обрывается до конца текстуры."); }
+  check(tpc?128:18);
+  const width=u16(tpc?8:12),height=u16(tpc?10:14);
+  dimensions(width,height);
+  const pixels=width*height, data=new Uint8ClampedArray(pixels*4);
+  function put(n,r,g,b){
+    const p=((height-1-Math.floor(n/width))*width+n%width)*4;
+    data[p]=r;data[p+1]=g;data[p+2]=b;data[p+3]=255;
+  }
+  if(tpc){
+    const first=dv.getUint32(0,true),format=bytes[12],alpha=format===4;
+    if((!alpha&&format!==2)||height===6*width||bytes[13]>16)
+      throw Error("Нужна плоская текстура TPC в RGB, RGBA, DXT1 или DXT5.");
+    if(!first){
+      const size=alpha?4:3;
+      check(128+pixels*size);
+      for(let n=0,p=128;n<pixels;n++,p+=size) put(n,bytes[p],bytes[p+1],bytes[p+2]);
+    }else{
+      const block=alpha?16:8, span=Math.ceil(width/4)*Math.ceil(height/4)*block;
+      if(first<span) throw Error("Повреждён заголовок TPC.");
+      check(128+first);
+      const rgb565=x=>[Math.round((x>>>11)*255/31),Math.round(((x>>>5)&63)*255/63),Math.round((x&31)*255/31)];
+      let p=128+(alpha?8:0);
+      for(let y=0;y<height;y+=4)for(let x=0;x<width;x+=4,p+=block){
+        const c0=u16(p),c1=u16(p+2),a=rgb565(c0),b=rgb565(c1);
+        const mid=(k,m)=>a.map((v,i)=>Math.floor((v*k+b[i]*m)/(k+m)));
+        const table=(alpha||c0>c1)?[a,b,mid(2,1),mid(1,2)]:[a,b,mid(1,1),[0,0,0]];
+        let bits=dv.getUint32(p+4,true);
+        for(let i=0;i<16;i++,bits>>>=2){
+          const xx=x+(i%4),yy=y+(i>>2), c=table[bits&3];
+          if(xx<width&&yy<height)put(yy*width+xx,c[0],c[1],c[2]);
+        }
+      }
+    }
+  }else{
+    const bpp=bytes[16]/8,rle=bytes[2]===10;
+    if(bytes[1]!==0||(!rle&&bytes[2]!==2)||(bpp!==3&&bpp!==4)||bytes[17]&192)
+      throw Error("Нужна цветная TGA 24 или 32 бита, без палитры и чересстрочной развёртки.");
+    let p=18+bytes[0],n=0;
+    while(n<pixels){
+      if(rle)check(p+1);
+      const head=rle?bytes[p++]:0, count=rle?1+(head&127):pixels, copies=head&128;
+      if(n+count>pixels)throw Error("Некорректная серия пикселей TGA.");
+      check(p+(copies?1:count)*bpp);
+      for(let i=0;i<count;i++){
+        put(n++,bytes[p+2],bytes[p+1],bytes[p]);
+        if(!copies)p+=bpp;
+      }
+      if(copies)p+=bpp;
+    }
+  }
+  return {width,height,data};
+}
+function encodeMask(width,height,data){
+  dimensions(width,height);
+  if(data.length!==4*width*height)throw Error("Размер маски не совпадает с холстом.");
+  const out=new Uint8Array(18+3*width*height), dv=new DataView(out.buffer);
+  out[2]=2;out[16]=24;dv.setUint16(12,width,true);dv.setUint16(14,height,true);
+  let p=18;
+  for(let y=height-1;y>=0;y--){
+    for(let i=y*width*4,end=i+width*4;i<end;i+=4){
+      out[p++]=data[i+2];out[p++]=data[i+1];out[p++]=data[i];
+    }
+  }
+  return out;
+}
+</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const space=$("space"),scene=$("scene"),base=$("base"),mask=$("mask"),ring=$("ring");
+const ctx=mask.getContext("2d",{alpha:false,willReadFrequently:true});
+const permitted=/^(?:n_traskh|p_carthh01|p_bastilah04|p[fm]h[abc]0[1-5](?:d[1-3]?)?)$/i;
+let current="",ink="#ff0000",mode="mix",zoom=1,tx=0,ty=0;
+let dragging=null,hand=false,busy=false,dirty=false,undo=[],redo=[],limit=12;
+function status(text,bad=false){
+  $("status").textContent=text;$("status").classList.toggle("bad",bad);
+}
+function controls(){
+  $("tools").disabled=!current||busy;
+  $("save").disabled=!current||busy;
+  $("undo").disabled=!undo.length;$("redo").disabled=!redo.length;
+  for(const id of ["minus","plus","fit"])$(id).disabled=!current;
+  $("baseFile").disabled=busy;
+}
+function setMode(m){
+  mode=m;
+  document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===m));
+  mask.style.opacity=m==="source"?"0":m==="mask"?"1":String($("opacity").value/100);
+  mask.style.cursor=mode==="source"||hand?"grab":"crosshair";
+  ring.hidden=true;
+}
+function position(){
+  const w=space.clientWidth,h=space.clientHeight;
+  tx=Math.max(24-zoom*mask.width,Math.min(w-24,tx));
+  ty=Math.max(24-zoom*mask.height,Math.min(h-24,ty));
+  scene.style.transform="translate("+tx+"px,"+ty+"px) scale("+zoom+")";
+  $("scale").textContent=Math.round(100*zoom)+" %";
+  ring.hidden=true;
+}
+function fit(){
+  if(!current)return;
+  zoom=Math.min((space.clientWidth-38)/mask.width,(space.clientHeight-38)/mask.height,64);
+  tx=(space.clientWidth-zoom*mask.width)/2;ty=(space.clientHeight-zoom*mask.height)/2;
+  position();
+}
+function magnify(factor,x=space.clientWidth/2,y=space.clientHeight/2){
+  if(!current||dragging)return;
+  const next=Math.max(.025,Math.min(96,zoom*factor));
+  tx=x-(x-tx)*next/zoom;ty=y-(y-ty)*next/zoom;zoom=next;position();
+}
+function snapshot(){
+  return ctx.getImageData(0,0,mask.width,mask.height);
+}
+function keep(){
+  if(undo.length>=limit)undo.shift();
+  undo.push(snapshot());redo=[];dirty=true;controls();
+}
+function step(from,to){
+  if(busy||dragging||!from.length)return;
+  to.push(snapshot());ctx.putImageData(from.pop(),0,0);dirty=true;controls();
+  if(mode==="source")setMode("mix");
+}
+function clear(){
+  ctx.fillStyle="#000";ctx.fillRect(0,0,mask.width,mask.height);
+}
+async function load(file,asMask){
+  if(!file||busy||dragging)return;
+  busy=true;controls();
+  try{
+    if(file.size>128*1024*1024)throw Error("Файл больше 128 МБ. Выбери одну текстуру.");
+    const name=file.name.toLowerCase(),stem=name.replace(/\.(tga|tpc)$/,"");
+    if(asMask){
+      if(!current||name!==current+"_slp.tga")throw Error("Выбери маску "+current+"_slp.tga для текущей текстуры.");
+    }else if(!/\.(tga|tpc)$/.test(name)||!permitted.test(stem)){
+      throw Error("Выбери TGA или TPC головы Траска, Карта, Бастилы или героя. Например, N_TraskH.tga.");
+    }
+    const pic=decodeTexture(new Uint8Array(await file.arrayBuffer()),name.endsWith(".tpc"));
+    const image=new ImageData(pic.data,pic.width,pic.height);
+    if(asMask){
+      if(pic.width*mask.height!==pic.height*mask.width)throw Error("У маски и текстуры разные пропорции.");
+      keep();
+      if(pic.width===mask.width)ctx.putImageData(image,0,0);
+      else {
+        const c=document.createElement("canvas");c.width=pic.width;c.height=pic.height;
+        c.getContext("2d").putImageData(image,0,0);
+        ctx.drawImage(c,0,0,mask.width,mask.height);
+      }
+      status("Маска загружена. Её можно отредактировать и скачать отдельно.");
+    }else{
+      if(dirty&&!confirm("Открыть другую текстуру? Несохранённая разметка будет потеряна."))return;
+      undo=[];redo=[];
+      const divisor=Math.max(pic.width,pic.height)>2048&&pic.width%2===0&&pic.height%2===0?2:1;
+      base.width=pic.width;base.height=pic.height;
+      base.getContext("2d",{alpha:false}).putImageData(image,0,0);
+      mask.width=pic.width/divisor;mask.height=pic.height/divisor;
+      limit=Math.max(1,Math.min(24,Math.floor(64*1024*1024/(mask.width*mask.height*4))));
+      clear();
+      current=stem;dirty=false;
+      scene.style.width=mask.width+"px";scene.style.height=mask.height+"px";
+      scene.hidden=false;$("empty").hidden=true;
+      $("filename").textContent=file.name;
+      $("size").textContent="Маска  "+mask.width+" × "+mask.height;
+      $("brush").value=Math.max(1,Math.min(100,Math.round(mask.width/42)));
+      $("brush").oninput();fit();
+      status("Закрась области кистью. Для перемещения зажми пробел. Колесо меняет масштаб.");
+    }
+    setMode("mix");
+  }catch(e){status(e.message,true)}
+  finally{busy=false;controls()}
+}
+function save(){
+  if(!current||busy||dragging)return;
+  const image=snapshot().data;
+  let valid=false;
+  for(let n=0;n<image.length;n+=4)if(image[n]|image[n+1]|image[n+2]){valid=true;break}
+  if(!valid){status("Маска пустая. Сначала отметь нужные области.",true);return}
+  const out=encodeMask(mask.width,mask.height,image),name=current+"_slp.tga";
+  const url=URL.createObjectURL(new Blob([out],{type:"application/octet-stream"}));
+  const link=document.createElement("a");link.href=url;link.download=name;
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  dirty=false;status("Положи "+name+" рядом с исходной текстурой, затем пересобери набор в лаунчере.");
+}
+function stamp(x,y){
+  const r=Number($("brush").value)/2,soft=Number($("soft").value)/100;
+  if(r===.5){
+    ctx.fillStyle=ink;ctx.fillRect(Math.floor(x),Math.floor(y),1,1);return;
+  }
+  ctx.fillStyle=ink;
+  if(soft>0){
+    const g=ctx.createRadialGradient(x,y,(1-soft)*r,x,y,r);
+    g.addColorStop(0,ink);g.addColorStop(1,ink+"00");ctx.fillStyle=g;
+  }
+  ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill();
+}
+function point(e){
+  const rect=mask.getBoundingClientRect();
+  return [(e.clientX-rect.left)/zoom,(e.clientY-rect.top)/zoom];
+}
+function move(e){
+  if(!current||busy||(dragging&&dragging.id!==e.pointerId))return;
+  if(dragging&&dragging.pan){
+    tx+=e.clientX-dragging.x;ty+=e.clientY-dragging.y;
+    dragging.x=e.clientX;dragging.y=e.clientY;position();return;
+  }
+  const [x,y]=point(e);
+  ring.hidden=mode==="source"||hand;
+  ring.style.left=tx+x*zoom+"px";ring.style.top=ty+y*zoom+"px";
+  ring.style.width=ring.style.height=Math.max(2,zoom*Number($("brush").value))+"px";
+  if(!dragging)return;
+  const dx=x-dragging.x,dy=y-dragging.y;
+  const steps=Math.min(8192,Math.ceil(Math.hypot(dx,dy)/Math.max(.35,$("brush").value*.18)));
+  for(let i=1;i<=steps;i++)stamp(dragging.x+i*dx/steps,dragging.y+i*dy/steps);
+  dragging.x=x;dragging.y=y;
+}
+mask.onpointerdown=e=>{
+  if(!current||busy||dragging||e.button>1)return;
+  e.preventDefault();mask.setPointerCapture(e.pointerId);
+  const pan=e.button===1||hand||mode==="source";
+  const [x,y]=pan?[e.clientX,e.clientY]:point(e);
+  dragging={id:e.pointerId,x,y,pan};
+  if(!pan){keep();stamp(x,y)}
+  else mask.style.cursor="grabbing";
+};
+mask.onpointermove=move;
+mask.onpointerleave=()=>{ring.hidden=true};
+mask.onlostpointercapture=mask.onpointercancel=mask.onpointerup=e=>{
+  if(dragging?.id===e.pointerId){dragging=null;setMode(mode)}
+};
+space.onwheel=e=>{
+  if(current){e.preventDefault();const p=space.getBoundingClientRect();magnify(e.deltaY<0?1.18:1/1.18,e.clientX-p.left,e.clientY-p.top)}
+};
+$("fit").onclick=fit;$("plus").onclick=()=>magnify(1.3);$("minus").onclick=()=>magnify(1/1.3);
+$("clear").onclick=()=>{keep();clear();setMode("mix")};
+$("undo").onclick=()=>step(undo,redo);$("redo").onclick=()=>step(redo,undo);
+$("save").onclick=save;$("pick").onclick=()=>$("baseFile").click();
+for(const id of ["baseFile","import"])$(id).onchange=e=>{load(e.target.files[0],id==="import");e.target.value=""};
+document.querySelectorAll("[data-color]").forEach(button=>button.onclick=()=>{
+  ink=button.dataset.color;
+  document.querySelectorAll("[data-color]").forEach(b=>b.setAttribute("aria-pressed",b===button));
+  if(mode==="source")setMode("mix");
+});
+document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>setMode(b.dataset.view));
+for(const [id,target,unit] of [["brush","diameter"," px"],["soft","falloff"," %"],["opacity","opacityValue"," %"]]){
+  $(id).oninput=()=>{$(target).value=$(id).value+unit;if(id==="opacity")setMode("mix")};
+}
+window.addEventListener("keydown",e=>{
+  if(!current)return;
+  if(e.code==="Space"&&(hand||mask.matches(":hover")||e.target===document.body)){
+    e.preventDefault();
+    if(!e.repeat){hand=true;setMode(mode)}
+  }
+  if(e.ctrlKey||e.metaKey){
+    if(e.code==="KeyZ"&&!e.shiftKey){e.preventDefault();step(undo,redo)}
+    if(e.code==="KeyY"||(e.code==="KeyZ"&&e.shiftKey)){e.preventDefault();step(redo,undo)}
+  }
+});
+function unhand(){hand=false;setMode(mode)}
+window.addEventListener("keyup",e=>{if(e.code==="Space")unhand()});
+window.addEventListener("blur",unhand);
+window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+window.ondragover=e=>{e.preventDefault();space.classList.add("over")};
+window.ondragleave=()=>space.classList.remove("over");
+window.ondrop=e=>{e.preventDefault();space.classList.remove("over");const f=e.dataTransfer.files[0];if(f)load(f,/_slp\.tga$/i.test(f.name))};
+new ResizeObserver(fit).observe(space);controls();
+</script>
+</body>
+</html>

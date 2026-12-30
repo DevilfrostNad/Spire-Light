@@ -10,7 +10,7 @@ from integrate import KIT_VERSION as VERSION
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "dist" / VERSION
 KIT = f"Spire-Light-Characters-K1-{VERSION}"
-INTRO = """# Spire Light 0.8.1 · Модели сообщества
+INTRO = f"""# Spire Light {VERSION} · Модели сообщества
 
 **Windows** · Установи Python 3.11+ с Tcl/Tk, распакуй весь ZIP и открой **Start-Windows.cmd**. В Linux или macOS запусти `python3 -B source/characters/window.py`.
 
@@ -18,7 +18,7 @@ INTRO = """# Spire Light 0.8.1 · Модели сообщества
 2. Укажи локальные папки или ZIP. Архивы 7z и RAR заранее распакуй. Нажми **Проверить**, затем **Собрать**. Папка результата должна быть новой.
 3. Нажми **Добавить в KJK…** и укажи свой kjk.exe. Проверь комплект в меню **Mods** профиля K1.
 
-Этот ZIP содержит инструменты. В KJK добавляется только собранная папка. Работу с игровыми моделями ещё предстоит проверить. Пересборка KJK 0.26.1 не требуется.
+Этот ZIP содержит инструменты. В KJK добавляется только собранная папка. Обычные замены моделей работают с KJK 0.26.1. Для пользовательских масок `*_slp.tga` нужны Spire Light Engine 1.1.0, `KJK_SPIRE_PORTRAITS=on`, Enhanced и PBR. Маски и игровые файлы в ZIP не входят. Внешность персонажей в игре ещё предстоит проверить.
 
 [Выбор модов, конфликты и откат](source/characters/README.md) · [Результаты испытаний](source/characters/VALIDATION.md) · [Сравнение в игре](testing/characters/README.md)
 """
