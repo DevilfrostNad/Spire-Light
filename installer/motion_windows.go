@@ -21,8 +21,18 @@ func (h *hub) motionPage() {
 		h.change(func(s *session) { s.p.Motion.FreezeSway = !s.p.Motion.FreezeSway })
 	})
 	h.line(movement, "clothHint", "", 386)
-	h.line(movement, "", "Колебания затрагивают пряди, края одежды, капюшоны и листву.", 416)
-	h.line(movement, "", "Эффект зависит от устройства модели. Её исходная анимация сохраняется.", 446)
+	if h.s.speechSupport {
+		h.line(movement, "", "Мимика исходных моделей Траска, Карта и Бастилы", 415)
+		h.btn(movement, "smoothSpeech", "", 264, 442, 328, 39, "", func() {
+			h.change(func(s *session) { s.p.Motion.Speech = !s.p.Motion.Speech })
+		})
+		h.btn(movement, "blink", "", 622, 442, 328, 39, "", func() {
+			h.change(func(s *session) { s.p.Motion.Eyelids = !s.p.Motion.Eyelids })
+		})
+	} else {
+		h.line(movement, "", "Колебания затрагивают пряди, края одежды, капюшоны и листву.", 416)
+		h.line(movement, "", "Эффект зависит от устройства модели. Её исходная анимация сохраняется.", 446)
+	}
 	h.btn(movement, "", "К графике", 264, 497, 218, 43, "", func() { h.show(video) })
 	h.btn(movement, "", "Сбросить движение", 498, 497, 218, 43, "", func() {
 		h.change(func(s *session) { s.p.Motion = discover.Motion{} })
@@ -31,7 +41,13 @@ func (h *hub) motionPage() {
 }
 
 func (h *hub) refreshMotion() {
-	m := h.s.p.Motion
+	m := h.s.motionOptions()
+	if h.s.speechSupport {
+		h.put("smoothSpeech", "Артикуляция   ·   "+choose(m.Speech, "Плавная", "Исходная"))
+		h.put("blink", "Моргание   ·   "+choose(m.Eyelids, "Усиленное", "Исходное"))
+		h.active[h.fields["smoothSpeech"]] = m.Speech
+		h.active[h.fields["blink"]] = m.Eyelids
+	}
 	feet := ""
 	hint := "Стопы следуют рельефу рядом с поверхностью, по которой можно идти."
 	switch m.Feet {

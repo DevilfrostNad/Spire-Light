@@ -42,11 +42,11 @@ type preferences struct {
 	ModelFiles                                   map[string]string `json:",omitempty"`
 }
 type session struct {
-	edgeSupport bool
-	root        string
-	base        installation
-	p           preferences
-	settings    map[string]string
+	edgeSupport, lensSupport, speechSupport bool
+	root                                    string
+	base                                    installation
+	p                                       preferences
+	settings                                map[string]string
 }
 
 func loadSession(root string, i installation) (session, error) {
@@ -71,7 +71,10 @@ func loadSession(root string, i installation) (session, error) {
 	if s.settings["game.combat_mode"] == "" {
 		s.settings["game.combat_mode"] = classic
 	}
-	s.edgeSupport = supportsEdges(root, i)
+	variant := installedVariant(root, i)
+	s.edgeSupport = variant != ""
+	s.lensSupport = variant == testLens
+	s.speechSupport = variant == testSpeech
 	if !i.Enhanced {
 		s.p.Geometry = false
 		s.p.Detail = modelDetail{}
@@ -96,7 +99,7 @@ func (s session) effective() installation {
 	i.Preset = s.p.Preset
 	i.mergeTransparency = s.p.MergeTransparency
 	i.edges = s.edgeFilters()
-	i.motion = s.p.Motion
+	i.motion = s.motionOptions()
 	if i.Enhanced {
 		i.detail = s.p.Detail
 	}

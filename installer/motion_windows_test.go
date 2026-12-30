@@ -1,13 +1,72 @@
 package main
 
 import (
+	"encoding/json"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"spirelight/discover"
 )
+
+func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
+	setup, o := testInstaller(t)
+	i := installTest(t, setup, o)
+	path := filepath.Join(setup.root, "App", "Engine", "SPIRE-ENGINE.json")
+	data, err := os.ReadFile(path)
+	testOK(t, err)
+	var m map[string]string
+	testOK(t, json.Unmarshal(data, &m))
+	m["edges_sha256"] = edgePatch
+	t.Setenv("KJK_SPIRE_SPEECH", "stale")
+	t.Setenv("KJK_SPIRE_LIDS", "stale")
+	for _, version := range []string{edgeVersion, testLens, testSpeech, testSpeech + "x"} {
+		m["spire"] = version
+		body, err := json.Marshal(m)
+		testOK(t, err)
+		testOK(t, os.WriteFile(path, body, 0600))
+		i.Files["Engine/SPIRE-ENGINE.json"], err = fileDigest(path)
+		testOK(t, err)
+		s, err := loadSession(setup.root, i)
+		testOK(t, err)
+		if s.lensSupport != (version == testLens) || s.speechSupport != (version == testSpeech) {
+			t.Fatal("wrong variant", version)
+		}
+		for bits := 0; bits < 4; bits++ {
+			choice := discover.Motion{Speech: bits&1 != 0, Eyelids: bits&2 != 0}
+			s.p.Motion = choice
+			testOK(t, s.store(""))
+			s, err = loadSession(setup.root, i)
+			testOK(t, err)
+			if s.p.Motion != choice {
+				t.Fatal("lost preference")
+			}
+			cmd, err := s.playerCommand()
+			testOK(t, err)
+			for key, chosen := range map[string]bool{"KJK_SPIRE_SPEECH": choice.Speech, "KJK_SPIRE_LIDS": choice.Eyelids} {
+				want := chosen && s.speechSupport
+				found := 0
+				for _, assignment := range cmd.Environ() {
+					if strings.HasPrefix(assignment, key+"=") {
+						found++
+						if assignment != key+"=on" {
+							t.Fatal(assignment)
+						}
+					}
+				}
+				if want != (found == 1) || found > 1 {
+					t.Fatal(version, key, bits, found)
+				}
+			}
+			if (s.motionOptions().Description() != "") != (bits != 0 && s.speechSupport) {
+				t.Fatal("wrong motion report", version, bits)
+			}
+		}
+	}
+}
 
 func TestMotionSettingsOnlyAffectRendering(t *testing.T) {
 	setup, o := testInstaller(t)

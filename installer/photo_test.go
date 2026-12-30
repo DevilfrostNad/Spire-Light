@@ -17,6 +17,14 @@ func TestPhotoHint(t *testing.T) {
 	}
 }
 
+func TestShutterHint(t *testing.T) {
+	for key, want := range map[string]string{"": "PrintScreen", "F11": "F11", "none": "курсор", "bad&name": "курсор", "bad\nline": "курсор"} {
+		if !strings.Contains(shutterHint(key, false), want) || !strings.Contains(shutterHint(key, true), "Enter") {
+			t.Fatal("shutter hint", key)
+		}
+	}
+}
+
 func TestPhotoTarget(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "User", "screenshots")

@@ -375,6 +375,7 @@ func (h *hub) refresh() {
 	h.refreshColour()
 	h.refreshMotion()
 	h.put("photoKey", photoHint(opts["key.photo_mode"]))
+	h.put("photoShutter", shutterHint(opts["key.screenshot"], h.s.lensSupport))
 	h.refreshScene()
 	h.refreshDetail()
 	h.refreshPortrait()

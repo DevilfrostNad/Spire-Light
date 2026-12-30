@@ -26,6 +26,19 @@ func photoHint(key string) string {
 	return "Клавиша фоторежима в настройках KJK — " + key + ". Для выхода нажмите Esc."
 }
 
+func shutterHint(key string, lens bool) string {
+	if lens {
+		return "Enter или левая кнопка мыши сохраняет кадр без подсказок."
+	}
+	if key == "" {
+		key = "PrintScreen"
+	}
+	if key == "none" || len(key) > 24 || strings.ContainsAny(key, "\r\n\t\x00&") {
+		return "Для снимка нажмите левую кнопку мыши, пока камера захватывает курсор."
+	}
+	return "Снимок без подсказок — " + key + " или левая кнопка мыши."
+}
+
 // KJK names shots by UTC second and uses numeric suffixes starting at 2.
 // Compare those suffixes numerically and never follow a link out of User.
 func photoTarget(root string, latest bool) (string, error) {
