@@ -306,6 +306,35 @@ func TestRollbackAfterPartialMove(t *testing.T) {
 	unchangedTest(t, stage, next)
 }
 
+func TestEnginePatchVersions(t *testing.T) {
+	for _, tc := range []struct {
+		version, edge string
+		accepted      bool
+	}{
+		{engineVersion, "", true}, {engineVersion, edgePatch, false},
+		{edgeVersion, "", false}, {edgeVersion, detailPatch, false},
+		{edgeVersion, edgePatch, true}, {"unknown", edgePatch, false},
+	} {
+		t.Run(tc.version+"-"+tc.edge, func(t *testing.T) {
+			s, _ := testInstaller(t)
+			files := testPlayer(t)
+			var m map[string]string
+			testOK(t, json.Unmarshal([]byte(files["SPIRE-ENGINE.json"]), &m))
+			m["spire"] = tc.version
+			if tc.edge != "" {
+				m["edges_sha256"] = tc.edge
+			}
+			body, err := json.Marshal(m)
+			testOK(t, err)
+			files["SPIRE-ENGINE.json"] = string(body)
+			putZip(t, s.data, "engine.zip", files)
+			if err = s.data.extract("engine.zip", t.TempDir()); (err == nil) != tc.accepted {
+				t.Fatalf("unexpected patch combination result: %v", err)
+			}
+		})
+	}
+}
+
 func TestDamagedPackages(t *testing.T) {
 	s, o := testInstaller(t)
 	installTest(t, s, o)

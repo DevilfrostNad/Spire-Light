@@ -87,6 +87,7 @@ func TestEdgeOptionsMatchTheInstalledEngine(t *testing.T) {
 	var m map[string]string
 	testOK(t, json.Unmarshal(data, &m))
 	m["edges_sha256"] = edgePatch
+	m["spire"] = edgeVersion
 	write := func() {
 		body, err := json.Marshal(m)
 		testOK(t, err)

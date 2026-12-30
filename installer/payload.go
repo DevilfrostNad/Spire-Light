@@ -19,6 +19,7 @@ var resources embed.FS
 const (
 	version       = "1.5.0-preview.1"
 	engineVersion = "1.2.0"
+	edgeVersion   = "1.3.0-dev.1"
 	detailPatch   = "bb337c39b9e028d2a4ccbc9751289d6fc88fb0a8c47fcc372e235029bf1dcfeb"
 	portraitPatch = "59fc4353d5faa74137c5421063472c431af7e6beced098198beb84d173f42217"
 	upstream      = "5a13aa7ed31306242c46bd0d2c51ba545148d944"
@@ -149,16 +150,22 @@ func extract(archive *zip.Reader, dir string, engine, patched bool) error {
 	if engine && patched {
 		var m struct {
 			Engine, Spire, Commit, SHA256 string
-			Patch                         string `json:"patch_sha256"`
-			Detail                        string `json:"detail_sha256"`
-			Portraits                     string `json:"portraits_sha256"`
+			Patch                         string  `json:"patch_sha256"`
+			Detail                        string  `json:"detail_sha256"`
+			Portraits                     string  `json:"portraits_sha256"`
+			Edges                         *string `json:"edges_sha256"`
 		}
 		data, err := os.ReadFile(filepath.Join(dir, "SPIRE-ENGINE.json"))
 		if err != nil {
 			return err
 		}
 		sha, err := fileDigest(filepath.Join(dir, "kjk.exe"))
-		if err != nil || json.Unmarshal(data, &m) != nil || m.Engine != "0.26.1" || m.Spire != engineVersion || m.Commit != upstream || m.Patch != patch || m.Portraits != portraitPatch || m.Detail != detailPatch || sha != m.SHA256 {
+		valid := err == nil && json.Unmarshal(data, &m) == nil &&
+			m.Engine == "0.26.1" && m.Commit == upstream && m.Patch == patch &&
+			m.Portraits == portraitPatch && m.Detail == detailPatch && sha == m.SHA256
+		preview := m.Spire == engineVersion && m.Edges == nil
+		dev := m.Spire == edgeVersion && m.Edges != nil && *m.Edges == edgePatch
+		if !valid || (!preview && !dev) {
 			return fmt.Errorf("Движок не прошёл проверку версии и контрольной суммы.")
 		}
 	}

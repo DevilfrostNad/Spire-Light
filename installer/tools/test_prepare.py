@@ -112,10 +112,22 @@ class Embed(unittest.TestCase):
                 self.cli("--engine", altered, "--sha256", prepare.engine.sha(altered))
         self.assertEqual(list(self.assets.iterdir()), [self.note])
 
+    def test_development_and_preview_schemas_are_distinct(self):
+        filename = "SPIRE-ENGINE.json"
+        current = json.loads((self.stage / filename).read_bytes())
+        legacy = dict(current, spire="1.2.0")
+        del legacy["edges_sha256"]
+        old = self.rewritten(filename, json.dumps(legacy))
+        self.cli("--engine", old, "--sha256", prepare.engine.sha(old))
+        for mixed in (dict(legacy, spire=current["spire"]), dict(current, spire="1.2.0")):
+            bad = self.rewritten(filename, json.dumps(mixed))
+            with self.assertRaisesRegex(ValueError, "metadata"):
+                self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
+
     def test_verify_every_manifest_field(self):
         filename = "SPIRE-ENGINE.json"
         payload = json.loads((self.stage / filename).read_bytes())
-        for field in ("engine", "spire", "commit", "sha256", "patch_sha256"):
+        for field in payload:
             modified = json.dumps({**payload, field: "invalid"})
             altered = self.rewritten(filename, modified)
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "metadata"):

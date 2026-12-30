@@ -25,11 +25,11 @@ func supportsEdges(root string, i installation) bool {
 		return false
 	}
 	var meta struct {
-		Engine, Commit, SHA256 string
-		Edges                  string `json:"edges_sha256"`
+		Engine, Commit, SHA256, Spire string
+		Edges                         string `json:"edges_sha256"`
 	}
 	return json.Unmarshal(data, &meta) == nil && meta.Engine == "0.26.1" &&
-		meta.Commit == upstream && meta.Edges == edgePatch && meta.SHA256 == i.PlayerSHA
+		meta.Spire == edgeVersion && meta.Commit == upstream && meta.Edges == edgePatch && meta.SHA256 == i.PlayerSHA
 }
 
 func (s session) edgeFilters() discover.EdgeFilters {

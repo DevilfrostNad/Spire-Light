@@ -51,10 +51,13 @@ def verify_player(path: Path, standard: bool):
         with archive.open("kjk.exe") as src, executable.open("xb") as dst:
             shutil.copyfileobj(src, dst, length=1 << 20)
         engine.check_exe(executable)
-        expected = dict(engine=engine.ENGINE, spire=engine.SPIRE, commit=engine.COMMIT,
+        expected = dict(engine=engine.ENGINE, spire="1.2.0", commit=engine.COMMIT,
                         patch_sha256=engine.PATCH_SHA, portraits_sha256=engine.PORTRAIT_SHA,
                         detail_sha256=engine.DETAIL_SHA, sha256=engine.sha(executable))
-        if json.loads(archive.read("SPIRE-ENGINE.json")) != expected:
+        # The published Preview 1 has three patches. The development engine
+        # adds an independently pinned fourth patch. Never mix the schemas.
+        dev = dict(expected, spire=engine.SPIRE, edges_sha256=engine.EDGES_SHA)
+        if json.loads(archive.read("SPIRE-ENGINE.json")) not in (expected, dev):
             raise ValueError("Engine metadata, patch or executable checksum mismatch")
         # Reading all the notices also checks their CRCs.
         for name in set(names) - {"kjk.exe", "SPIRE-ENGINE.json"}:
