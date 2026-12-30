@@ -48,6 +48,16 @@ class WindowsPlayer(unittest.TestCase):
 
             profiles = build.PORTRAITS.read_bytes().replace(b"\r\n", b"\n")
             self.assertEqual(doc["portraits_sha256"], hashlib.sha256(profiles).hexdigest())
+            detail = build.DETAIL.read_bytes().replace(b"\r\n", b"\n")
+            self.assertEqual(doc["detail_sha256"], hashlib.sha256(detail).hexdigest())
+
+    def test_modified_detail_rejected_before_application(self):
+        path = self.home / "edited.patch"
+        path.write_bytes(build.DETAIL.read_bytes() + b"\n")
+        with patch.object(build, "DETAIL", path), patch.object(build.subprocess, "run") as git:
+            with self.assertRaisesRegex(ValueError, "Unexpected detail patch"):
+                build.apply_detail(self.home)
+            git.assert_not_called()
 
     def test_modified_portraits_rejected_before_application(self):
         path = self.home / "edited.patch"

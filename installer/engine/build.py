@@ -17,7 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 MODELS = ROOT / "experimental" / "models"
 PORTRAITS = ROOT / "experimental" / "portraits" / "Spire-Light-Portraits-K1.patch"
 PORTRAIT_SHA = "59fc4353d5faa74137c5421063472c431af7e6beced098198beb84d173f42217"
-SPIRE = "1.1.0"
+DETAIL = ROOT / "experimental" / "detail" / "Spire-Light-Detail-K1.patch"
+DETAIL_SHA = "3e7d89c8df369dc5bfc70fea53dd29fc84d41c639c90b6b78aab72ba25eef408"
+SPIRE = "1.2.0"
 ENGINE = "0.26.1"
 COMMIT = "5a13aa7ed31306242c46bd0d2c51ba545148d944"
 PATCH_SHA = "8c93e1a88d87ac7e63b5dba6a4c8b67fba409bc9e0c7c9eebcf22a1df4fbc959"
@@ -53,11 +55,20 @@ def checkout(source):
     subprocess.run([sys.executable, "-B", MODELS / "prepare.py", source, "--mode", "all", "--apply"],
                    check=True)
     apply_portraits(source)
+    apply_detail(source)
 
 
 def apply_portraits(source):
-    raw = PORTRAITS.read_bytes().replace(b"\r\n", b"\n")
-    require(hashlib.sha256(raw).hexdigest() == PORTRAIT_SHA, "Unexpected portrait patch")
+    apply_checked(source, PORTRAITS, PORTRAIT_SHA, "portrait")
+
+
+def apply_detail(source):
+    apply_checked(source, DETAIL, DETAIL_SHA, "detail")
+
+
+def apply_checked(source, file, expected, label):
+    raw = file.read_bytes().replace(b"\r\n", b"\n")
+    require(hashlib.sha256(raw).hexdigest() == expected, f"Unexpected {label} patch")
     for args in (["--check"], [], ["--reverse", "--check"]):
         subprocess.run(["git", "apply", "--whitespace=error-all", *args, "-"],
                        cwd=source, input=raw, check=True)
@@ -101,7 +112,7 @@ def pack(stage, archive):
     exe = stage / "kjk.exe"
     check_exe(exe)
     manifest = dict(engine=ENGINE, spire=SPIRE, commit=COMMIT, sha256=sha(exe),
-                    patch_sha256=PATCH_SHA, portraits_sha256=PORTRAIT_SHA)
+                    patch_sha256=PATCH_SHA, portraits_sha256=PORTRAIT_SHA, detail_sha256=DETAIL_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:

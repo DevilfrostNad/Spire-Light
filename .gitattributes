@@ -3,3 +3,4 @@
 dist/**/*.html binary
 # Empty diff context lines contain a single space.
 experimental/portraits/*.patch whitespace=-blank-at-eol
+experimental/detail/*.patch whitespace=-blank-at-eol

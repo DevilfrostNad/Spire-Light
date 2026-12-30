@@ -1,0 +1,633 @@
+diff --git a/crates/game/src/armory.rs b/crates/game/src/armory.rs
+index e99a744..d790cb0 100644
+--- a/crates/game/src/armory.rs
++++ b/crates/game/src/armory.rs
+@@ -284,6 +284,7 @@ impl Armory {
+         sheet: Sheet,
+         worn: [Option<String>; 2],
+         area_data: Arc<AreaData>,
++        show_detail: bool,
+     ) -> Option<Task<Result<Ready, String>>> {
+         let resources = self.setup.resources.clone();
+         if !resources.is_some() {
+@@ -309,7 +310,8 @@ impl Armory {
+                 Some(models.len() - 1)
+             });
+             let mut blades = Vec::new();
+-            let arms = weapons::arm(
++            let arms = viewer::arm_for_scene(
++                show_detail.then_some(resolver.game),
+                 &mut models,
+                 &mut blades,
+                 slots,
+@@ -421,7 +423,15 @@ fn arm_with(
+             continue;
+         }
+         let area_data = scene.map_or_else(Arc::default, |scene| Arc::clone(&scene.area_data));
+-        if let Some(task) = armory.load(*sheet, worn, area_data) {
++        let show_detail = match owner {
++            Owner::Seat(_) => true,
++            Owner::Creature(index) => scene.is_some_and(|s| {
++                s.creature_views
++                    .iter()
++                    .any(|v| v.object == index && !v.hologram)
++            }),
++        };
++        if let Some(task) = armory.load(*sheet, worn, area_data, show_detail) {
+             let draws = changed
+                 || armory
+                     .here
+diff --git a/crates/game/src/made.rs b/crates/game/src/made.rs
+index bb32c79..ab0d7b2 100644
+--- a/crates/game/src/made.rs
++++ b/crates/game/src/made.rs
+@@ -99,7 +99,7 @@ use crate::model_spawn::{Batch, ModelsParam, RenderHub, SpawnModels};
+ use crate::scene::{ActiveScenes, LiveBlades, SceneRoot};
+ use crate::sim_host::{PresentedSnapshot, SceneSwap};
+ use crate::viewer::{self, BladeSpec, CreatureLoad, CreatureView, LoadedScene, Placed};
+-use crate::weapons::{self, Armed, Arms, Sabers};
++use crate::weapons::{Armed, Arms, Sabers};
+ 
+ /// What made creatures are loaded with.
+ pub struct Setup {
+@@ -576,7 +576,8 @@ impl Made {
+                     .ok_or_else(|| format!("{name}: {}", load.why_not_drawn(noted)))?
+             };
+             let (mut blades, mut notes) = (Vec::new(), Vec::new());
+-            let arms = weapons::arm(
++            let arms = viewer::arm_for_scene(
++                (!view.hologram).then_some(resolver.game),
+                 &mut models,
+                 &mut blades,
+                 view.weapons,
+diff --git a/crates/game/src/play.rs b/crates/game/src/play.rs
+index ea3729f..1f4880a 100644
+--- a/crates/game/src/play.rs
++++ b/crates/game/src/play.rs
+@@ -472,7 +472,8 @@ pub fn compose(
+     let mut blades = Vec::new();
+     let mut arms = BTreeMap::new();
+     for view in &creature_views {
+-        let held = weapons::arm(
++        let held = viewer::arm_for_scene(
++            if view.hologram { None } else { game },
+             &mut models,
+             &mut blades,
+             view.weapons,
+@@ -485,7 +486,8 @@ pub fn compose(
+     let mut bodies = Vec::new();
+     let seated = place_seats(&mut models, &body.models, &dressed, body.seats);
+     for (seat, (first, held, seat_sabers)) in (0..).zip(seated) {
+-        let held = weapons::arm(
++        let held = viewer::arm_for_scene(
++            game,
+             &mut models,
+             &mut blades,
+             held,
+@@ -1857,13 +1859,7 @@ pub(crate) fn dress(
+         ..Placed::at(body, at)
+     }];
+     let mut absent = None;
+-    if let Some((mut head, hook_node, hook)) = head {
+-        viewer::spire_detail(
+-            resolver.game,
+-            &mut models[0].ir,
+-            &mut head,
+-            loose.as_deref(),
+-        );
++    if let Some((head, hook_node, hook)) = head {
+         models.push(Placed {
+             attach: Some(hook),
+             hook: Some((0, hook_node)),
+@@ -1872,6 +1868,7 @@ pub(crate) fn dress(
+         });
+         absent = viewer::hang_headgear(cache, resolver, &mut models, 1, wear.headgear.as_deref())?;
+     }
++    viewer::spire_detail(resolver.game, &mut models, loose.as_deref());
+     let (textures, mut missing) = viewer::textures(resolver, models.iter());
+     missing.extend(absent.map(|name| format!("{name}.mdl")));
+     Ok(Dressed {
+diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
+index 7d44161..5808fe2 100644
+--- a/crates/game/src/viewer/spire_models.rs
++++ b/crates/game/src/viewer/spire_models.rs
+@@ -230,9 +230,15 @@ fn category(nodes: &[NodeIr], mesh: &MeshIr, head: bool) -> Option<Part> {
+ /// A rigid hair node already has its transform from its parent.
+ fn allowed(nodes: &[NodeIr], mesh: &MeshIr, part: Part) -> Option<Vec<bool>> {
+     let n = mesh.positions.len();
+-    let Some(skin) = mesh.skin.as_ref() else {
++    let Some(_) = mesh.skin.as_ref() else {
+         return (part == Part::Hair && !mesh.skinned).then(|| vec![true; n]);
+     };
++    skin_mask(nodes, mesh, |name| part.accepts(name))
++}
++
++fn skin_mask(nodes: &[NodeIr], mesh: &MeshIr, accepts: impl Fn(&str) -> bool) -> Option<Vec<bool>> {
++    let n = mesh.positions.len();
++    let skin = mesh.skin.as_ref()?;
+     if skin.vertex_weights.len() != n
+         || skin.vertex_joints.len() != n
+         || skin.joints.len() != skin.inverse_binds.len()
+@@ -245,7 +251,7 @@ fn allowed(nodes: &[NodeIr], mesh: &MeshIr, part: Part) -> Option<Vec<bool>> {
+         .map(|&joint| {
+             nodes
+                 .get(joint)
+-                .is_some_and(|node| part.accepts(&node.name.to_ascii_lowercase()))
++                .is_some_and(|node| accepts(&node.name.to_ascii_lowercase()))
+         })
+         .collect();
+     Some(
+@@ -304,6 +310,267 @@ pub(super) fn apply(
+     counts
+ }
+ 
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum DetailKind {
++    Head,
++    Body,
++    Weapon,
++    Droid,
++}
++
++#[derive(Default)]
++struct Detail {
++    people: bool,
++    armor: bool,
++    weapons: bool,
++    droids: bool,
++}
++
++impl Detail {
++    fn parse(value: &str) -> Self {
++        let mut d = Self::default();
++        for token in value.split(',') {
++            let item = match token {
++                "people" => &mut d.people,
++                "armor" => &mut d.armor,
++                "weapons" => &mut d.weapons,
++                "droids" => &mut d.droids,
++                _ => return Self::default(),
++            };
++            if *item {
++                return Self::default();
++            }
++            *item = true;
++        }
++        d
++    }
++}
++
++static DETAIL: std::sync::LazyLock<Detail> = std::sync::LazyLock::new(|| {
++    Detail::parse(&std::env::var("KJK_SPIRE_DETAIL").unwrap_or_default())
++});
++
++pub(crate) fn people_enabled() -> bool {
++    DETAIL.people
++}
++
++pub(crate) fn enabled(kind: DetailKind) -> bool {
++    match kind {
++        DetailKind::Head => DETAIL.people,
++        DetailKind::Body => DETAIL.people || DETAIL.armor,
++        DetailKind::Weapon => DETAIL.weapons,
++        DetailKind::Droid => DETAIL.droids,
++    }
++}
++
++#[derive(Clone, Copy)]
++enum Surface {
++    Portrait(Part),
++    Uniform,
++    Plate,
++    Shell,
++    Grip,
++}
++
++impl Surface {
++    fn cap(self) -> f32 {
++        match self {
++            Self::Portrait(part) => part.cap(),
++            Self::Uniform => 0.0025,
++            Self::Plate => 0.0008,
++            Self::Shell => 0.0007,
++            Self::Grip => 0.00045,
++        }
++    }
++
++    fn mechanical(self) -> bool {
++        matches!(self, Self::Plate | Self::Shell | Self::Grip)
++    }
++
++    fn mask(self, nodes: &[NodeIr], mesh: &MeshIr) -> Option<Vec<bool>> {
++        if let Self::Portrait(part) = self {
++            return allowed(nodes, mesh, part);
++        }
++        if mesh.skin.is_none() {
++            return self.mechanical().then(|| vec![true; mesh.positions.len()]);
++        }
++        if matches!(self, Self::Grip) {
++            return None;
++        }
++        let shell = matches!(self, Self::Shell);
++        let mut mask = skin_mask(nodes, mesh, |name| {
++            if shell {
++                return !protected(name);
++            }
++            Part::Cloth.accepts(name)
++                || matches!(
++                    name,
++                    "lbicep_g"
++                        | "rbicep_g"
++                        | "lforearm_g"
++                        | "rforearm_g"
++                        | "lhand_g"
++                        | "rhand_g"
++                        | "lshin_g"
++                        | "rshin_g"
++                )
++        })?;
++        // Never bend a plate between moving mechanical joints.
++        if self.mechanical() {
++            for (valid, weights) in mask.iter_mut().zip(&mesh.skin.as_ref()?.vertex_weights) {
++                *valid &= weights.iter().filter(|&&w| w > 0.0).count() == 1;
++            }
++        }
++        Some(mask)
++    }
++}
++
++fn protected(name: &str) -> bool {
++    [
++        "hook", "muzzle", "flash", "beam", "blade", "sabre", "saber", "trail", "glow", "fx",
++        "spark", "emit", "lens", "light", "eye", "visor", "screen", "fngr", "finger", "thumb",
++        "tongue", "jaw", "lip", "teeth", "brow", "lash", "helmet", "mask", "cape", "belt",
++        "buckle", "boot",
++    ]
++    .iter()
++    .any(|token| name.contains(token))
++}
++
++fn weapon(name: &str) -> bool {
++    let Some((base, number)) = name.rsplit_once('_') else {
++        return false;
++    };
++    matches!(number.as_bytes(), [b'0', b'0', b'1'..=b'9'])
++        && matches!(
++            base,
++            "w_blstrpstl"
++                | "w_blstrrfl"
++                | "w_blstrcrbn"
++                | "w_rptnblstr"
++                | "w_hvyblstr"
++                | "w_hvrptbltr"
++                | "w_shortswrd"
++                | "w_lngswrd"
++                | "w_vbroswrd"
++                | "w_vbroshort"
++        )
++}
++
++// Work on an already dressed instance, never on a shared asset. Bound work
++// per model, including the second pass. Ignore dense replacement models.
++pub(crate) fn detail(
++    model: &mut ModelIr,
++    kind: DetailKind,
++    simulated: impl Fn(usize, usize) -> bool,
++) -> usize {
++    if !enabled(kind) {
++        return 0;
++    }
++    let name = model.name.to_ascii_lowercase();
++    let (surface, budget) = match kind {
++        DetailKind::Head => (None, 4096),
++        DetailKind::Body
++            if DETAIL.people
++                && (clothes(&name)
++                    || matches!(
++                        name.as_str(),
++                        "n_repsold" | "n_repsold_f" | "p_carthbb" | "p_bastilabb"
++                    )) =>
++        {
++            (Some(Surface::Uniform), 3072)
++        }
++        DetailKind::Body
++            if DETAIL.armor
++                && (matches!(
++                    name.as_bytes(),
++                    [b'p', b'f' | b'm', b'b', b'c'..=b'h', b's' | b'm' | b'l']
++                ) || matches!(name.as_str(), "n_sithsoldr" | "n_sithsoldier")) =>
++        {
++            (Some(Surface::Plate), 2048)
++        }
++        DetailKind::Droid
++            if matches!(
++                name.as_str(),
++                "p_t3m3"
++                    | "p_hk47"
++                    | "c_drdprot"
++                    | "c_drdwar"
++                    | "c_drdprobe"
++                    | "c_drdast"
++                    | "c_drdastro"
++                    | "c_drdsntry"
++                    | "c_drdsentry"
++                    | "c_drdasasin"
++                    | "c_drdassassin"
++            ) =>
++        {
++            (Some(Surface::Shell), 2048)
++        }
++        DetailKind::Weapon if weapon(&name) => (Some(Surface::Grip), 768),
++        _ => return 0,
++    };
++    if model
++        .meshes
++        .iter()
++        .map(|m| m.positions.len())
++        .sum::<usize>()
++        > 16384
++    {
++        return 0;
++    }
++    let mut total = 0;
++    for (index, mesh) in model.meshes.iter_mut().enumerate() {
++        if total == budget {
++            break;
++        }
++        let Some(node) = model.nodes.get(mesh.node) else {
++            continue;
++        };
++        if simulated(index, mesh.node)
++            || mesh.dangly.is_some()
++            || mesh.referenced
++            || mesh.lightmap.is_some()
++            || mesh
++                .texture
++                .as_ref()
++                .is_none_or(|t| t.is_empty() || t.eq_ignore_ascii_case("null"))
++            || mesh.uv_scroll.is_some()
++            || mesh.alpha != 1.0
++            || mesh.self_illum != [0.0; 3]
++            || mesh.transparency_hint != 0
++            || mesh.skinned != mesh.skin.is_some()
++            || protected(&node.name.to_ascii_lowercase())
++        {
++            continue;
++        }
++        let Some(part) =
++            surface.or_else(|| category(&model.nodes, mesh, true).map(Surface::Portrait))
++        else {
++            continue;
++        };
++        let Some(mut ok) = part.mask(&model.nodes, mesh) else {
++            continue;
++        };
++        let original = ok.len();
++        let added = subdivide(mesh, &ok, part.cap(), budget - total, part.mechanical(), 0);
++        total += added;
++        // Only newly created edges can receive a second, smaller correction.
++        // Old vertices, excluded corners and indexed seams stay fixed.
++        if !part.mechanical() && added > 0 && total < budget {
++            ok.resize(original + added, true);
++            total += subdivide(
++                mesh,
++                &ok,
++                part.cap() * 0.25,
++                budget - total,
++                false,
++                original,
++            );
++        }
++    }
++    total
++}
++
+ type Edge = (u32, u32);
+ 
+ fn key(a: u32, b: u32) -> Edge {
+@@ -323,7 +590,13 @@ fn point(mesh: &MeshIr, a: u32) -> Vec3 {
+ 
+ /// Midpoint of a cubic PN edge, constrained by its chord, the two
+ /// adjacent altitudes and the region's absolute displacement limit.
+-fn candidate(mesh: &MeshIr, (i, j): Edge, sides: Sides, cap: f32) -> Option<(Vec3, Vec3, f32)> {
++fn candidate(
++    mesh: &MeshIr,
++    (i, j): Edge,
++    sides: Sides,
++    cap: f32,
++    mechanical: bool,
++) -> Option<(Vec3, Vec3, f32)> {
+     if sides.repeated || sides.forward == sides.back {
+         return None;
+     }
+@@ -340,6 +613,14 @@ fn candidate(mesh: &MeshIr, (i, j): Edge, sides: Sides, cap: f32) -> Option<(Vec
+     let r = right.try_normalize()?;
+     let a = Vec3::from_array(mesh.normals[i as usize]).try_normalize()?;
+     let b = Vec3::from_array(mesh.normals[j as usize]).try_normalize()?;
++    // Reject ridges and caps of mechanical parts, even with smoothed normals.
++    if mechanical
++        && (l.dot(r) < 0.90
++            || a.dot(b) < 0.88
++            || [a, b].iter().any(|n| n.dot(l) < 0.80 || n.dot(r) < 0.80))
++    {
++        return None;
++    }
+     if l.dot(r) < 0.65
+         || a.dot(b) < 0.60
+         || [a, b].iter().any(|n| n.dot(l) < 0.45 || n.dot(r) < 0.45)
+@@ -401,6 +682,17 @@ fn children(mesh: &MeshIr, tri: [u32; 3], map: &BTreeMap<Edge, u32>, out: &mut V
+ }
+ 
+ fn refine(mesh: &mut MeshIr, ok: &[bool], cap: f32, budget: usize) -> usize {
++    subdivide(mesh, ok, cap, budget, false, 0)
++}
++
++fn subdivide(
++    mesh: &mut MeshIr,
++    ok: &[bool],
++    cap: f32,
++    budget: usize,
++    mechanical: bool,
++    first_new: usize,
++) -> usize {
+     let n = mesh.positions.len();
+     if budget == 0
+         || !(4..=16384).contains(&n)
+@@ -431,7 +723,7 @@ fn refine(mesh: &mut MeshIr, ok: &[bool], cap: f32, budget: usize) -> usize {
+     let mut edges = BTreeMap::<Edge, Sides>::new();
+     for &[a, b, c] in mesh.indices.as_chunks::<3>().0 {
+         for (i, j, k) in [(a, b, c), (b, c, a), (c, a, b)] {
+-            if !ok[i as usize] || !ok[j as usize] {
++            if (i.max(j) as usize) < first_new || !ok[i as usize] || !ok[j as usize] {
+                 continue;
+             }
+             let entry = edges.entry(key(i, j)).or_default();
+@@ -451,7 +743,7 @@ fn refine(mesh: &mut MeshIr, ok: &[bool], cap: f32, budget: usize) -> usize {
+         }) {
+             continue;
+         }
+-        if let Some((pos, normal, score)) = candidate(mesh, edge, sides, cap) {
++        if let Some((pos, normal, score)) = candidate(mesh, edge, sides, cap, mechanical) {
+             candidates.push((edge, pos, normal, score));
+         }
+     }
+diff --git a/crates/game/src/viewer.rs b/crates/game/src/viewer.rs
+index 5fb9ba9..3448fc9 100644
+--- a/crates/game/src/viewer.rs
++++ b/crates/game/src/viewer.rs
+@@ -31,35 +31,110 @@ use crate::weapons::{Arms, Owner};
+ 
+ mod spire_models;
+ 
++fn spire_refine(
++    model: &mut ModelIr,
++    kind: spire_models::DetailKind,
++    simulated: impl Fn(usize, usize) -> bool,
++) {
++    let count = spire_models::detail(model, kind, simulated);
++    if count > 0 {
++        bevy::log::info!(
++            "Spire Light detail {} kind={kind:?} added={count}",
++            model.name
++        );
++    }
++}
++
+ /// Work only on placed copies, after building the unmodified solver and clips.
+ /// Both wardrobe paths arrive here, including characters spawned during play.
++/// The body comes first, then its optional head and headgear, never a weapon.
+ pub(crate) fn spire_detail(
+     game: Game,
+-    body: &mut ModelIr,
+-    head: &mut ModelIr,
++    actor: &mut [Placed],
+     loose: Option<&crate::loose_parts::Model>,
+ ) {
+-    use spire_models::Mode;
++    use spire_models::{DetailKind, Mode};
+ 
+     static MODE: LazyLock<Mode> =
+         LazyLock::new(|| Mode::parse(std::env::var("KJK_SPIRE_MODELS").as_deref().unwrap_or("")));
+-    if game != Game::Kotor1 || *MODE == Mode::Off || !asset_ja::rig::is_humanoid(body) {
++    if game != Game::Kotor1 {
+         return;
+     }
++    let Some((placed, rest)) = actor.split_first_mut() else {
++        return;
++    };
++    let body = &mut placed.ir;
+     let locks = loose.and_then(|m| m.hair.as_ref());
+     let sheet = loose.and_then(|m| m.sheet());
+-    let counts = spire_models::apply(*MODE, body, head, |on_head, mesh, combined| {
+-        locks.is_some_and(|hair| hair.locks.iter().any(|lock| lock.mesh_node == combined))
+-            || (!on_head && sheet.is_some_and(|s| s.meshes.contains(&mesh)))
+-    });
+-    bevy::log::info!(
+-        "Spire Light {body}/{head} added vertices: face={} hair={} cloth={}",
+-        counts[0],
+-        counts[1],
+-        counts[2],
+-        body = body.name,
+-        head = head.name,
+-    );
++    let locked =
++        |node| locks.is_some_and(|hair| hair.locks.iter().any(|lock| lock.mesh_node == node));
++    let simulated = |mesh, node| locked(node) || sheet.is_some_and(|s| s.meshes.contains(&mesh));
++    if let Some(head) = rest.first_mut().filter(|model| model.envmap.is_some()) {
++        let head = &mut head.ir;
++        if spire_models::people_enabled() {
++            // loose_wear inserts one root between the body and the head.
++            let first = body.nodes.len() + 1;
++            spire_refine(head, DetailKind::Head, |_, node| locked(first + node));
++        } else if *MODE != Mode::Off && asset_ja::rig::is_humanoid(body) {
++            let counts = spire_models::apply(*MODE, body, head, |on_head, mesh, combined| {
++                if on_head {
++                    locked(combined)
++                } else {
++                    simulated(mesh, combined)
++                }
++            });
++            if counts != [0; 3] {
++                bevy::log::info!(
++                    "Spire Light {body}/{head} added vertices: face={} hair={} cloth={}",
++                    counts[0],
++                    counts[1],
++                    counts[2],
++                    body = body.name,
++                    head = head.name,
++                );
++            }
++        }
++    } else if spire_models::enabled(DetailKind::Droid) {
++        spire_refine(body, DetailKind::Droid, simulated);
++    }
++    // A one-piece uniform or armour can lack a separate head. The Body
++    // selector also distinguishes armour from legacy clothing refinement.
++    if spire_models::enabled(DetailKind::Body) {
++        spire_refine(body, DetailKind::Body, simulated);
++    }
++}
++
++/// Read the grip, muzzle, blade planes and stow pose from the original mesh.
++/// Only refine the placed weapon left by arm(). A replacement Jedi Academy
++/// hilt keeps the KOTOR name but has a different ModelIr identity.
++pub(crate) fn arm_for_scene(
++    game: Option<Game>,
++    models: &mut [Placed],
++    blades: &mut Vec<BladeSpec>,
++    slots: [Option<usize>; 2],
++    lightsabers: [Option<bool>; 2],
++    sabers: &crate::weapons::Sabers,
++    notes: &mut Vec<String>,
++) -> Arms {
++    use spire_models::DetailKind;
++
++    let originals = if game == Some(Game::Kotor1) && spire_models::enabled(DetailKind::Weapon) {
++        slots.map(|slot| {
++            let index = slot?;
++            let id = models.get(index)?.ir.id;
++            (id != 0).then_some((index, id))
++        })
++    } else {
++        [None; 2]
++    };
++    let arms = crate::weapons::arm(models, blades, slots, lightsabers, sabers, notes);
++    for (index, id) in originals.into_iter().flatten() {
++        let ir = &mut models[index].ir;
++        if ir.id == id {
++            spire_refine(ir, DetailKind::Weapon, |_, _| false);
++        }
++    }
++    arms
+ }
+ 
+ /// What `Viewer::place_appearance` dresses a creature in: its
+@@ -6359,14 +6434,6 @@ impl CreatureLoad {
+                     retexture_head(&mut ir, look.head_texture.as_deref());
+                     head_rigid =
+                         head_rigid_in_chain(loaded, resolver, &models[body_index].ir, &ir)?;
+-                    if !look.hologram {
+-                        spire_detail(
+-                            resolver.game,
+-                            &mut models[body_index].ir,
+-                            &mut ir,
+-                            clips.loose.as_deref(),
+-                        );
+-                    }
+                     models.push(Placed {
+                         attach: Some(hook),
+                         hook: Some((body_index, hook_node)),
+@@ -6390,6 +6457,13 @@ impl CreatureLoad {
+                 None => self.missing_models.push(head.clone()),
+             }
+         }
++        if !look.hologram {
++            spire_detail(
++                resolver.game,
++                &mut models[body_index..],
++                clips.loose.as_deref(),
++            );
++        }
+         let mut held = [None; 2];
+         for (slot, weapon, node, world) in weapons {
+             match load_weapon_model(loaded, resolver, &weapon)? {
