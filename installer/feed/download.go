@@ -54,7 +54,7 @@ func tempRoot() (string, error) {
 	return filepath.EvalSymlinks(dir)
 }
 
-func checkPath(path string) (os.FileInfo, error) {
+func checkPath(path string, allowPreviewCleanup bool) (os.FileInfo, error) {
 	base, err := tempRoot()
 	if err != nil {
 		return nil, err
@@ -62,8 +62,16 @@ func checkPath(path string) (os.FileInfo, error) {
 	dir := filepath.Dir(path)
 	name := filepath.Base(path)
 	ver := strings.TrimSuffix(strings.TrimPrefix(name, "Spire-Light-Setup-"), "-x64.exe")
+	// A locally launched preview can finish its own handoff. Keep both
+	// checks in Verify restricted to downloads with stable filenames.
+	number := ver
+	if allowPreviewCleanup {
+		if m := preview.FindStringSubmatch(ver); m != nil {
+			number = m[1]
+		}
+	}
 	if path != filepath.Clean(path) || filepath.Dir(dir) != base || !tempFolder.MatchString(filepath.Base(dir)) ||
-		!stable.MatchString(ver) || name != "Spire-Light-Setup-"+ver+"-x64.exe" {
+		!stable.MatchString(number) || name != "Spire-Light-Setup-"+ver+"-x64.exe" {
 		return nil, errPath
 	}
 	resolved, err := filepath.EvalSymlinks(dir)
@@ -80,7 +88,7 @@ func checkPath(path string) (os.FileInfo, error) {
 // Cleanup deletes only this updater's EXE and its directory if empty.
 // A caller should wait for the installer to exit before calling Cleanup.
 func Cleanup(path string) error {
-	if _, err := checkPath(path); err != nil {
+	if _, err := checkPath(path, true); err != nil {
 		return err
 	}
 	if err := os.Remove(path); err != nil {
@@ -106,7 +114,7 @@ func Verify(ctx context.Context, r Release, path string) error {
 	if !r.approved() || filepath.Base(path) != r.Name {
 		return errAsset
 	}
-	info, err := checkPath(path)
+	info, err := checkPath(path, false)
 	if err != nil {
 		return err
 	}
@@ -138,7 +146,7 @@ func Verify(ctx context.Context, r Release, path string) error {
 		image.Characteristics&pe.IMAGE_FILE_DLL != 0 || header.Subsystem != pe.IMAGE_SUBSYSTEM_WINDOWS_GUI || header.AddressOfEntryPoint == 0 {
 		return errors.New("Для установки требуется приложение Windows x64.")
 	}
-	after, err := checkPath(path)
+	after, err := checkPath(path, false)
 	if err != nil || !os.SameFile(after, opened) || after.Size() != r.Size || !after.ModTime().Equal(opened.ModTime()) {
 		return errPath
 	}
