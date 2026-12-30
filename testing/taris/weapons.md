@@ -43,3 +43,36 @@ $cmds+='ui open equip; wait 8f; ui press BTN_INV_WEAP_R; wait 12f; screenshot op
 Проверка из корня проекта — `node testing/taris/check-weapons.cjs --classic "папка одного запуска KJK"`. Нужны состояния `aim`, `queued`, `start`, `b1`–`b15`, `blade`. Скрипт проверяет режим, цель, очередь атаки, анимацию игрока, рост счётчиков, наличие болта, предмет и единственную видимую модель. Он выводит имена кадров для визуальной проверки. Состояние записывается сразу после снимка, поэтому между ними может пройти несколько тактов.
 
 В контрольной сессии на Radeon 890M на снимке `b7` видны вспышка у дула винтовки героя, красный свет на лице и летящий болт. В ближайшей записи на такте 97 активны `i_attack`, анимация `b7a1` и один болт. После смены оружия на такте 270 у того же героя в руках один виброклинок, цель прежняя. Движок добавил 5 вершин винтовке и 26 клинку. Урон и баланс по этой сцене не оценивались.
+
+## Исход боя с винтовкой
+
+Это отдельный тест в магазине, без замены оружия. Сессии запускаются с теми же данными K1, Full и Dantooine Haze. Создавай новую папку настроек, хранилища и сохранений для каждого запуска. Не сохраняй тестовое изменение враждебности в своей кампании.
+
+Выбери Classic с автопаузой при обнаружении противника или JA с правилами клинка JA. Задай низкие эффекты и тени, отключи SSR, контактные тени, затенение в углах, объёмный свет, сглаживание и VSync. Включи детализацию `people,weapons`, раздельные прозрачные слои и траву Full. Сравни три лимита FPS. Для 30 и 60 в измеренной серии использовано 960 × 540, для 144 — 640 × 360. В каждом случае сравни два режима движения. Для первого задай `KJK_FOOT_PLANT=off`, `KJK_LOOSE=off` и `KJK_DANGLY=off`. Для второго сними эти три переменные.
+
+Аргументы `play` для мужской модели, для женской замени `pmbbl` и `pmhb05` на `pfbbl` и `pfhb01`. Лимит кадров устанавливается в `display.frame_limit`. Для JA добавь `--moves "1s yaw 202 pitch 9; 6s yaw 202 pitch 9 alt attack; 5s"`.
+
+```text
+--stage tar_m02ac --class soldier@77 --body pmbbl --head pmhb05 --equip g_w_blstrrfl001 --at 63.1,67.4,0,202 --hostile tar02_shopdroid --headless --size 960x540
+```
+
+Команды `--cmds` для Classic
+
+```text
+wait world; wait 1200ms; camera 64.9 67.4 2.15 180 -7 55; wait 10f; ui cursor on tar02_shopdroid@0 1.1; wait 8f; dump aim; ui mouse tap left; wait 6f; dump queued; ui mouse tap left; wait 8f; dump fired; ui keys tap Space; camera 62.4 65.2 1.49 90 -7 46; tick 125; wait 2s; wait 3s; dump start; screenshot start; tick 182; wait 6f; dump action; screenshot action; tick 300; wait 6f; dump next; tick 625; wait 6f; dump late; screenshot late; tick 1250; wait 6f; dump final; screenshot end; quit
+```
+
+Команды `--cmds` для JA
+
+```text
+wait world; camera 62.4 65.2 1.49 90 -7 46; tick 125; wait 2s; wait 3s; dump start; screenshot start; tick 182; wait 6f; dump action; screenshot action; tick 300; wait 6f; dump next; tick 625; wait 6f; dump late; screenshot late; tick 1250; wait 6f; dump final; screenshot end; quit
+```
+
+Передай [проверке](check-duel.cjs) режим (`classic` или `ja`), модель тела, папку без физики, затем папку с физикой и при необходимости ещё один повтор с физикой. Для каждой комбинации режима, модели и ограничения FPS выполняй проверку отдельно.
+
+```sh
+node testing/taris/check-duel.cjs classic pmbbl ./off ./on ./repeat
+node --test testing/taris/test-duel.cjs
+```
+
+На тактах 125, 182, 300, 625 и 1250 скрипт проверяет состояние боя, здоровье игрока и цели, видимую модель винтовки, наличие выстрелов в сцене, режим физики и ошибки отрисовки. Поле `differingHashes` перечисляет такты с расхождением полного состояния, даже если исход совпал. Проверка не оценивает попадание кисти на цевьё, не устанавливает источник каждого болта и не измеряет задержку ввода. [Результаты 26 запусков](../../docs/field-tests.md#исход-боя-на-тарисе).

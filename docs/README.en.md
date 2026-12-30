@@ -16,7 +16,7 @@
 
 ## In-game testing
 
-The source launcher now lets you adjust foot placement and disable cloth simulation or mesh sway separately. The [Dantooine movement test](../testing/dantooine/gait.md) compares male and female K1 models across both combat modes. It checks movement and simulation state outside combat.
+The source launcher now lets you adjust foot placement and disable cloth simulation or mesh sway separately. The [Dantooine movement test](../testing/dantooine/gait.md) compares male and female K1 models across both combat modes. It checks movement and simulation state outside combat. In [26 rifle duels on Taris](field-tests.md#исход-боя-на-тарисе) the outcome was consistent within each mode. Classic simulation hashes varied even in identical control runs.
 
 [Windows field results (RU)](field-tests.md) cover the opening dialogue, equipment, droids and rifle fire. On a Radeon 890M the new launcher kept particles at full resolution with no green blocks in 24 Endar Spire corridor frames. It disables transparent layer merging by default. In Preview 1 try **Effects Quality → Low**. In a separate bridge combat test the screen-space detector flagged 17 of 108 frames with merging and none of 108 without it.
 
