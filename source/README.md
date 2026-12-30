@@ -1,5 +1,17 @@
 # Сборка Spire Light
 
+## Модели персонажей 0.7.0
+
+Начни со [сборки и включения](../experimental/models/README.md). Проверка готового комплекта из корня проекта требует Python 3.11+ и Node.js 18+.
+
+```sh
+python3 -B experimental/models/package.py --verify
+node experimental/models/test-models.cjs
+python3 -B -m unittest discover -s testing/models -v
+```
+
+Команда `python3 -B experimental/models/package.py` создаёт ZIP, автономную страницу и контрольные суммы в `dist/0.7.0`. Байты сжатых архивов могут зависеть от версии zlib. [Повторная генерация сетки на Rust](../experimental/models/VALIDATION.md) требует исходников KJK с патчем и кэша зависимостей Cargo. [Проверка внутри игры](../testing/models/README.md) выполняется отдельно.
+
 ## Объёмный свет 0.6.0
 
 Для [сборки клиента](../experimental/volumetrics/README.md) есть режимы `volume` и `all`. Для проверки архива без игры запусти из корня Spire Light с Python 3.11+ и Node.js 18+

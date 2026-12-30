@@ -3,13 +3,27 @@
 </p>
 
 <p align="center">
-  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>VOLUMETRIC LIGHTING 0.6.0</strong>
+  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>CHARACTER MODELS 0.7.0</strong>
 </p>
 <p align="center">
   <a href="../README.md">Русский</a>　·　<a href="#downloads">Endar Spire</a>　·　<a href="#dialogue-lighting--030-experiment">Dialogue</a>　·　<a href="../LORE.md">Art direction (RU)</a>　·　<a href="../source/README.md">Build guide (RU)</a>
 </p>
 
 **Spire Light** improves the graphics of the first *Star Wars: Knights of the Old Republic* in KJK while preserving the original [art direction (RU)](../LORE.md). The **Mods** menu supports [Endar Spire](#downloads) and [Dantooine Haze](#dantooine--040).
+
+## Faces, hair and clothing · 0.7.0
+
+**[↓ Interactive 3D comparison](../dist/0.7.0/Spire-Light-Models.html?raw=true)** · [↓ KJK patches and tools](../dist/0.7.0/Spire-Light-Models-K1-0.7.0.zip?raw=true) · [Build guide (RU)](../experimental/models/README.md) · [SHA-256](../dist/0.7.0/SHA256SUMS)
+
+The character pass rounds curved edges on compatible player and NPC faces, fixed hair and the player's standard clothing. It keeps existing vertices, facial animation bones and costume textures. Meshes driven by hair and cloth physics are excluded.
+
+![Two views of the original test portrait after refinement, with wireframe on the right.](assets/models-v07.png)
+
+*Both views show the refined test portrait. Download the standalone HTML and open it locally for a synchronised comparison of the original and refined meshes. [Methods and limitations (RU)](../experimental/models/VALIDATION.md).*
+
+**Rebuild KJK 0.26.1 and set `KJK_SPIRE_MODELS=on` before launch.** The pass defaults to off. Use `face`, `hair` or `cloth` to isolate one group. Choose `--mode all` for all five engine patches on a clean checkout, or `--mode models` for geometry alone or an upgrade from the combined 0.6.0 patch.
+
+The [capture tool (RU)](../testing/models/README.md) targets the opening aboard the Endar Spire. The pass runs across KOTOR I when enabled. In-game footage and frame rates remain unverified.
 
 ## Volumetric lighting · 0.6.0
 

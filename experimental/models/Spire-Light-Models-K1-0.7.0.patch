@@ -1,0 +1,467 @@
+diff --git a/crates/game/src/play.rs b/crates/game/src/play.rs
+index 0bb7f7ca0469da087e77175cd9b71ae28a39d487..c6d15f610e27364a6c004b71d164c6587c4a0d2b 100644
+--- a/crates/game/src/play.rs
++++ b/crates/game/src/play.rs
+@@ -1853,7 +1853,13 @@ pub(crate) fn dress(
+         ..Placed::at(body, at)
+     }];
+     let mut absent = None;
+-    if let Some((head, hook_node, hook)) = head {
++    if let Some((mut head, hook_node, hook)) = head {
++        viewer::spire_detail(
++            resolver.game,
++            &mut models[0].ir,
++            &mut head,
++            loose.as_deref(),
++        );
+         models.push(Placed {
+             attach: Some(hook),
+             hook: Some((0, hook_node)),
+diff --git a/crates/game/src/viewer.rs b/crates/game/src/viewer.rs
+index 99ae32f923e63445f4736fb21a405372fb022b1f..bc540f20a1a9b125695a9afad633973e3f7b2d7b 100644
+--- a/crates/game/src/viewer.rs
++++ b/crates/game/src/viewer.rs
+@@ -29,6 +29,39 @@ use crate::model_fx::{Chunk, ModelFx};
+ use crate::stored_fill::LightmapFace;
+ use crate::weapons::{Arms, Owner};
+ 
++mod spire_models;
++
++/// Work only on placed copies, after building the unmodified solver and clips.
++/// Both wardrobe paths arrive here, including characters spawned during play.
++pub(crate) fn spire_detail(
++    game: Game,
++    body: &mut ModelIr,
++    head: &mut ModelIr,
++    loose: Option<&crate::loose_parts::Model>,
++) {
++    use spire_models::Mode;
++
++    static MODE: LazyLock<Mode> =
++        LazyLock::new(|| Mode::parse(std::env::var("KJK_SPIRE_MODELS").as_deref().unwrap_or("")));
++    if game != Game::Kotor1 || *MODE == Mode::Off || !asset_ja::rig::is_humanoid(body) {
++        return;
++    }
++    let locks = loose.and_then(|m| m.hair.as_ref());
++    let sheet = loose.and_then(|m| m.sheet());
++    let counts = spire_models::apply(*MODE, body, head, |on_head, mesh, combined| {
++        locks.is_some_and(|hair| hair.locks.iter().any(|lock| lock.mesh_node == combined))
++            || (!on_head && sheet.is_some_and(|s| s.meshes.contains(&mesh)))
++    });
++    bevy::log::info!(
++        "Spire Light {body}/{head} added vertices: face={} hair={} cloth={}",
++        counts[0],
++        counts[1],
++        counts[2],
++        body = body.name,
++        head = head.name,
++    );
++}
++
+ /// What `Viewer::place_appearance` dresses a creature in: its
+ /// `appearance.2da` row, its body item and how it came to wear it, its
+ /// `heads.2da` row, and its headgear.
+@@ -6274,6 +6307,14 @@ impl CreatureLoad {
+                     retexture_head(&mut ir, look.head_texture.as_deref());
+                     head_rigid =
+                         head_rigid_in_chain(loaded, resolver, &models[body_index].ir, &ir)?;
++                    if !look.hologram {
++                        spire_detail(
++                            resolver.game,
++                            &mut models[body_index].ir,
++                            &mut ir,
++                            clips.loose.as_deref(),
++                        );
++                    }
+                     models.push(Placed {
+                         attach: Some(hook),
+                         hook: Some((body_index, hook_node)),
+diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..793a72c9719aeb493e5518bffd32045656f07cb4
+--- /dev/null
++++ b/crates/game/src/viewer/spire_models.rs
+@@ -0,0 +1,383 @@
++//! Spire Light. Refine curved, rigidly co-moving patches of a worn K1 mesh.
++//! Never change the cached MDL, existing vertex streams, skeleton or clips.
++
++use std::collections::BTreeMap;
++
++use asset_odyssey::model::{MeshIr, ModelIr, NodeIr};
++
++use super::Vec3;
++
++#[derive(Clone, Copy, PartialEq, Debug)]
++pub(super) enum Mode {
++    Off,
++    On,
++    Face,
++    Hair,
++    Cloth,
++}
++
++impl Mode {
++    pub(super) fn parse(text: &str) -> Self {
++        match text {
++            "on" => Self::On,
++            "face" => Self::Face,
++            "hair" => Self::Hair,
++            "cloth" => Self::Cloth,
++            _ => Self::Off,
++        }
++    }
++}
++
++#[derive(Clone, Copy, PartialEq, Debug)]
++enum Part {
++    Face,
++    Hair,
++    Cloth,
++}
++
++impl Part {
++    // Metres in the rest pose, before the character's transform.
++    fn cap(self) -> f32 {
++        match self {
++            Self::Face => 0.0015,
++            Self::Hair => 0.0025,
++            Self::Cloth => 0.003,
++        }
++    }
++
++    fn accepts(self, name: &str) -> bool {
++        match self {
++            Self::Face | Self::Hair => matches!(name, "head_g" | "hturn_g"),
++            Self::Cloth => matches!(
++                name,
++                "torso_g" | "torsoupr_g" | "pelvis_g" | "lthigh_g" | "rthigh_g"
++            ),
++        }
++    }
++
++    fn enabled(self, mode: Mode) -> bool {
++        mode == Mode::On
++            || matches!(
++                (self, mode),
++                (Self::Face, Mode::Face) | (Self::Hair, Mode::Hair) | (Self::Cloth, Mode::Cloth)
++            )
++    }
++}
++
++fn clothes(name: &str) -> bool {
++    matches!(
++        name.to_ascii_lowercase().as_str(),
++        "pmbbs" | "pmbbm" | "pmbbl" | "pfbbs" | "pfbbm" | "pfbbl"
++    )
++}
++
++fn category(nodes: &[NodeIr], mesh: &MeshIr, head: bool) -> Option<Part> {
++    let name = nodes.get(mesh.node)?.name.to_ascii_lowercase();
++    if mesh.dangly.is_some()
++        || mesh.referenced
++        || mesh.lightmap.is_some()
++        || mesh.texture.is_none()
++        || mesh.uv_scroll.is_some()
++        || mesh.alpha != 1.0
++        || mesh.self_illum != [0.0; 3]
++        || mesh.transparency_hint != 0
++        || mesh.skinned != mesh.skin.is_some()
++        || [
++            "eye", "lid", "lash", "brow", "teeth", "tooth", "tongue", "lip", "beard", "lekku",
++            "mask", "visor", "helmet", "goggle", "hand", "boot", "belt", "buckle",
++        ]
++        .iter()
++        .any(|token| name.contains(token))
++    {
++        return None;
++    }
++    if head && name.contains("hair") {
++        return Some(Part::Hair);
++    }
++    let skin = mesh.skin.as_ref()?;
++    if !head {
++        return Some(Part::Cloth);
++    }
++    // A speech skin may have an arbitrary mesh name. Use actual nonzero
++    // influences for recognition only. Those vertices never get subdivided.
++    let speech: Vec<_> = skin
++        .joints
++        .iter()
++        .map(|&joint| {
++            nodes.get(joint).is_some_and(|node| {
++                matches!(
++                    node.name.to_ascii_lowercase().as_str(),
++                    "f_jaw_g" | "f_llm_g" | "f_rlm_g" | "f_um_g" | "f_lns_g" | "f_rns_g"
++                )
++            })
++        })
++        .collect();
++    let speaking = skin
++        .vertex_joints
++        .iter()
++        .zip(&skin.vertex_weights)
++        .any(|(j, w)| (0..4).any(|k| w[k] > 0.0 && speech.get(j[k] as usize) == Some(&true)));
++    (speaking || matches!(name.as_str(), "face" | "head" | "head_geo" | "face_geo"))
++        .then_some(Part::Face)
++}
++
++/// Only vertices carried entirely by the selected bones are candidates.
++/// A rigid hair node already has its transform from its parent.
++fn allowed(nodes: &[NodeIr], mesh: &MeshIr, part: Part) -> Option<Vec<bool>> {
++    let n = mesh.positions.len();
++    let Some(skin) = mesh.skin.as_ref() else {
++        return (part == Part::Hair && !mesh.skinned).then(|| vec![true; n]);
++    };
++    if skin.vertex_weights.len() != n
++        || skin.vertex_joints.len() != n
++        || skin.joints.len() != skin.inverse_binds.len()
++    {
++        return None;
++    }
++    let valid: Vec<_> = skin
++        .joints
++        .iter()
++        .map(|&joint| {
++            nodes
++                .get(joint)
++                .is_some_and(|node| part.accepts(&node.name.to_ascii_lowercase()))
++        })
++        .collect();
++    Some(
++        skin.vertex_joints
++            .iter()
++            .zip(&skin.vertex_weights)
++            .map(|(j, w)| {
++                (w.iter().sum::<f32>() - 1.0).abs() < 0.0001
++                    && (0..4).all(|k| {
++                        let slot = j[k] as usize;
++                        slot < valid.len() && (w[k] == 0.0 || (w[k] > 0.0 && valid[slot]))
++                    })
++            })
++            .collect(),
++    )
++}
++
++pub(super) fn apply(
++    mode: Mode,
++    body: &mut ModelIr,
++    head: &mut ModelIr,
++    simulated: impl Fn(bool, usize, usize) -> bool,
++) -> [usize; 3] {
++    let mut counts = [0; 3];
++    if mode == Mode::Off {
++        return counts;
++    }
++    // loose_wear::hair::hairdo puts an extra root between the body
++    // skeleton and the nodes of the head. Compare locks in that space.
++    let first_head = body.nodes.len() + 1;
++    for (on_head, model) in [(true, head), (false, body)] {
++        if !on_head && !clothes(&model.name) {
++            continue;
++        }
++        for (i, mesh) in model.meshes.iter_mut().enumerate() {
++            let combined = if on_head {
++                first_head + mesh.node
++            } else {
++                mesh.node
++            };
++            if simulated(on_head, i, combined) {
++                continue;
++            }
++            let Some(part) = category(&model.nodes, mesh, on_head) else {
++                continue;
++            };
++            let count = &mut counts[part as usize];
++            if !part.enabled(mode) || *count >= 2048 {
++                continue;
++            }
++            if let Some(ok) = allowed(&model.nodes, mesh, part) {
++                *count += refine(mesh, &ok, part.cap(), 2048 - *count);
++            }
++        }
++    }
++    counts
++}
++
++type Edge = (u32, u32);
++
++fn key(a: u32, b: u32) -> Edge {
++    (a.min(b), a.max(b))
++}
++
++#[derive(Default)]
++struct Sides {
++    forward: Option<u32>,
++    back: Option<u32>,
++    repeated: bool,
++}
++
++fn point(mesh: &MeshIr, a: u32) -> Vec3 {
++    Vec3::from_array(mesh.positions[a as usize])
++}
++
++/// Midpoint of a cubic PN edge, constrained by its chord, the two
++/// adjacent altitudes and the region's absolute displacement limit.
++fn candidate(mesh: &MeshIr, (i, j): Edge, sides: Sides, cap: f32) -> Option<(Vec3, Vec3, f32)> {
++    if sides.repeated || sides.forward == sides.back {
++        return None;
++    }
++    let p = point(mesh, i);
++    let d = point(mesh, j) - p;
++    let length = d.length();
++    if !(0.001..=0.16).contains(&length) {
++        return None;
++    }
++    let tangent = d / length;
++    let left = tangent.cross(point(mesh, sides.forward?) - p);
++    let right = (point(mesh, sides.back?) - p).cross(tangent);
++    let l = left.try_normalize()?;
++    let r = right.try_normalize()?;
++    let a = Vec3::from_array(mesh.normals[i as usize]).try_normalize()?;
++    let b = Vec3::from_array(mesh.normals[j as usize]).try_normalize()?;
++    if l.dot(r) < 0.65
++        || a.dot(b) < 0.60
++        || [a, b].iter().any(|n| n.dot(l) < 0.45 || n.dot(r) < 0.45)
++        || a.dot(d) * b.dot(d) > 0.0
++    {
++        return None;
++    }
++    let bound = cap
++        .min(length * 0.08)
++        .min(left.length().min(right.length()) * 0.12);
++    let lift = ((b * b.dot(d) - a * a.dot(d)) * 0.125).clamp_length_max(bound);
++    let score = lift.length_squared();
++    if !score.is_finite() || score < 0.000_03_f32.powi(2) {
++        return None;
++    }
++    Some((p + d * 0.5 + lift, (a + b).try_normalize()?, score))
++}
++
++// Rotate the parent so the split edges are first. When two edges split,
++// take the shorter diagonal of the remaining quad. Child winding is checked
++// in the rest pose before committing any change to the original mesh.
++fn children(mesh: &MeshIr, tri: [u32; 3], map: &BTreeMap<Edge, u32>, out: &mut Vec<u32>) -> bool {
++    let mut corners = tri;
++    let mut mid = [0, 1, 2].map(|i| map.get(&key(tri[i], tri[(i + 1) % 3])).copied());
++    let splits = mid.iter().flatten().count();
++    if splits == 0 {
++        out.extend(tri);
++        return true;
++    }
++    while mid[..splits].contains(&None) {
++        mid.rotate_left(1);
++        corners.rotate_left(1);
++    }
++    let [a, b, c] = corners;
++    let cross = |a, b, c| (point(mesh, b) - point(mesh, a)).cross(point(mesh, c) - point(mesh, a));
++    let parent = cross(a, b, c);
++    let mut push = |i, j, k| {
++        out.extend([i, j, k]);
++        parent.dot(cross(i, j, k)) > 0.0
++    };
++    match mid {
++        [Some(m), None, None] => push(a, m, c) && push(m, b, c),
++        [Some(m), Some(n), None] => {
++            if !push(m, b, n) {
++                return false;
++            }
++            let distance = |i, j| point(mesh, i).distance_squared(point(mesh, j));
++            if distance(m, c) < distance(a, n) {
++                push(a, m, c) && push(m, n, c)
++            } else {
++                push(a, m, n) && push(a, n, c)
++            }
++        }
++        [Some(m), Some(n), Some(o)] => {
++            push(a, m, o) && push(m, b, n) && push(o, n, c) && push(m, n, o)
++        }
++        _ => false,
++    }
++}
++
++fn refine(mesh: &mut MeshIr, ok: &[bool], cap: f32, budget: usize) -> usize {
++    let n = mesh.positions.len();
++    if budget == 0
++        || !(4..=16384).contains(&n)
++        || ok.len() != n
++        || mesh.normals.len() != n
++        || mesh.uv1.len() != n
++        || (!mesh.uv2.is_empty() && mesh.uv2.len() != n)
++        || mesh.indices.len() > 98304
++        || !mesh.indices.len().is_multiple_of(3)
++        || mesh.indices.iter().any(|&v| v as usize >= n)
++        || mesh
++            .positions
++            .iter()
++            .chain(&mesh.normals)
++            .flatten()
++            .any(|v| !v.is_finite())
++        || mesh
++            .uv1
++            .iter()
++            .chain(&mesh.uv2)
++            .flatten()
++            .any(|v| !v.is_finite())
++    {
++        return 0;
++    }
++    // Never weld coincident but independently indexed seams. Both users
++    // must share the same two vertex IDs, with opposite winding.
++    let mut edges = BTreeMap::<Edge, Sides>::new();
++    for &[a, b, c] in mesh.indices.as_chunks::<3>().0 {
++        for (i, j, k) in [(a, b, c), (b, c, a), (c, a, b)] {
++            if !ok[i as usize] || !ok[j as usize] {
++                continue;
++            }
++            let entry = edges.entry(key(i, j)).or_default();
++            let slot = if i < j {
++                &mut entry.forward
++            } else {
++                &mut entry.back
++            };
++            entry.repeated |= slot.replace(k).is_some();
++        }
++    }
++    let mut candidates = Vec::new();
++    for (edge, sides) in edges {
++        let (i, j) = (edge.0 as usize, edge.1 as usize);
++        if mesh.skin.as_ref().is_some_and(|s| {
++            s.vertex_joints[i] != s.vertex_joints[j] || s.vertex_weights[i] != s.vertex_weights[j]
++        }) {
++            continue;
++        }
++        if let Some((pos, normal, score)) = candidate(mesh, edge, sides, cap) {
++            candidates.push((edge, pos, normal, score));
++        }
++    }
++    if candidates.is_empty() {
++        return 0;
++    }
++    candidates.sort_by(|a, b| b.3.total_cmp(&a.3));
++    let mut result = mesh.clone();
++    let mut map = BTreeMap::new();
++    for (edge, pos, normal, _) in candidates.into_iter().take(budget) {
++        let (i, j) = (edge.0 as usize, edge.1 as usize);
++        map.insert(edge, result.positions.len() as u32);
++        result.positions.push(pos.to_array());
++        result.normals.push(normal.to_array());
++        for uv in [&mut result.uv1, &mut result.uv2] {
++            if !uv.is_empty() {
++                uv.push([0, 1].map(|k| uv[i][k] * 0.5 + uv[j][k] * 0.5));
++            }
++        }
++        if let Some(s) = &mut result.skin {
++            s.vertex_joints.push(s.vertex_joints[i]);
++            s.vertex_weights.push(s.vertex_weights[i]);
++        }
++    }
++    let mut indices = Vec::with_capacity(mesh.indices.len() + map.len() * 6);
++    for &tri in mesh.indices.as_chunks::<3>().0 {
++        if !children(&result, tri, &map, &mut indices) {
++            return 0;
++        }
++    }
++    result.indices = indices;
++    *mesh = result;
++    map.len()
++}

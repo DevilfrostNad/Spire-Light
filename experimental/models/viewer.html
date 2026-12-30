@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spire Light · Эндар Спайр · Геометрия персонажа</title>
+<style>
+:root{color-scheme:dark;--bg:#0b111a;--panel:#101b27;--line:#293d4d;--muted:#a3b5c6;--ink:#eef5fa;--teal:#76ede1;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 18% 0%,#132638 0,transparent 58%),var(--bg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{width:min(1080px,94%);margin:auto;padding:21px 0}
+header,.brand,.intro,.toolbar,.group,.stats,.tools,.zoom,button,.report{display:flex;align-items:center}
+header,.intro,.toolbar,.stats,.tools{justify-content:space-between}
+header{padding-bottom:15px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.brand{gap:10px;font-size:18px;letter-spacing:-.4px;color:var(--ink)}
+.brand svg{height:27px;width:29px;color:var(--teal)}
+.tag,.number,.value{font:13px var(--mono);letter-spacing:.02em}
+.tag{color:var(--muted);font-size:12px}
+h1{font-size:clamp(25px,3.8vw,39px);font-weight:620;letter-spacing:-.04em;margin:0;line-height:1.13}
+.intro{gap:16px;margin:21px 0}
+.intro p{margin:0;color:var(--muted);font-size:14px;max-width:385px;border-left:1px solid #405767;padding-left:22px}
+.toolbar,.group,.tools,.zoom{gap:7px}
+.toolbar{margin:0 0 14px}
+button,input{font:inherit;accent-color:var(--teal)}
+button{cursor:pointer;justify-content:center;gap:7px;min-height:40px;padding:8px 14px;background:var(--panel);color:#ccdae5;border:1px solid var(--line);border-radius:9px;font-size:14px;font-weight:510}
+button:hover:enabled{border-color:#7292a1;color:#fff}
+:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+button[aria-pressed=true]{border-color:#55c7c1;color:var(--teal);background:#123338}
+button svg,.tools svg{width:17px;height:17px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#spin[aria-pressed=true] .start,#spin[aria-pressed=false] .stop{display:none}
+#stage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-radius:14px;overflow:hidden;border:1px solid #364b5c;background:#0d1822;position:relative}
+figure{margin:0;min-width:0}
+figure+figure{border-left:1px solid #38505d}
+.stats{gap:8px;min-height:46px;padding:10px 18px;font-size:14px;border-bottom:1px solid var(--line)}
+.stats strong{font-weight:590}
+figure+figure strong,figure+figure .number,.value{color:var(--teal)}
+.number{font-variant-numeric:tabular-nums}
+.view{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#305066 0,#1d3344 42%,#101e2b 82%);height:clamp(345px,min(53svh,48vw),530px)}
+.view:before{content:"";position:absolute;inset:0;background-image:radial-gradient(#9dc8d229 .8px,transparent 1px);background-size:23px 23px;background-position:center}
+.view:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,transparent 49.89%,#b4d7de61 50%,transparent 50.11%) center top /100% 11px no-repeat,linear-gradient(90deg,transparent 49.89%,#b4d7de61 50%,transparent 50.11%) center bottom /100% 11px no-repeat,linear-gradient(transparent 49.85%,#b4d7de61 50%,transparent 50.15%) center /100% 100% no-repeat;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,0 0,11px 11px,11px calc(100% - 11px),calc(100% - 11px) calc(100% - 11px),calc(100% - 11px) 11px,11px 11px)}
+canvas{display:block;width:100%;height:100%;cursor:grab;position:relative;touch-action:none}
+canvas:active{cursor:grabbing}
+.tools{margin-top:12px;color:var(--muted);font-size:13px}
+.tools p{display:flex;align-items:center;gap:9px;margin:0}
+.zoom{gap:10px}
+.zoom button{min-height:36px;font-size:13px;padding:6px 12px}
+input{width:clamp(82px,13vw,160px);margin:0;cursor:pointer}
+.value{min-width:4ch;text-align:right}
+.report{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;gap:8px 22px;flex-wrap:wrap}
+.report b{color:#d3dfe9;font-weight:550}
+.report span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.report i{font-style:normal;color:var(--teal)}
+#notice{position:absolute;inset:0;display:grid;place-items:center;background:var(--panel);padding:22px;text-align:center}
+#notice[hidden]{display:none}
+@media(max-width:820px){
+.intro{flex-direction:column;align-items:flex-start;gap:6px;margin:16px 0}
+.intro p{max-width:none;padding:0;border:0}
+button{padding:7px 10px;font-size:13px}
+.tools{flex-wrap:wrap}
+}
+@media(max-width:675px){
+main{padding-top:13px}
+header{padding-bottom:10px;font-size:12px}
+.brand{font-size:16px;gap:7px}
+.brand svg{height:23px;width:24px}
+.tag{display:none}
+.intro p{font-size:13px}
+.toolbar{display:grid;gap:7px;grid-template-columns:minmax(0,1fr);margin-bottom:10px}
+.group{gap:4px}
+button{padding:5px 3px;border-radius:7px;font-size:clamp(11px,3.1vw,13px);flex:auto}
+.stats{font-size:13px;align-items:flex-start;flex-direction:column;gap:3px;padding:8px 10px}
+.number{font-size:11px;letter-spacing:0}
+.view{height:clamp(202px,min(68vw,40svh),345px)}
+.tools{display:grid;gap:11px;grid-template-columns:1fr}
+.tools p{order:2;font-size:12px}
+.zoom{font-size:12px}
+.zoom button{flex:none;padding:6px 9px}
+input{width:60px;flex:auto;min-width:0}
+.report{display:grid;grid-template-columns:1fr;gap:6px;margin-top:12px}
+.report span{display:flex;justify-content:space-between}
+}
+@media(max-width:365px){.brand{font-size:15px}header{font-size:11px}.number{font-size:10px}.zoom{gap:6px}.zoom button{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 32 30" aria-hidden="true"><path d="M1 27 14 2h5L6 27zm9 0L21 6h5L15 27zm9 0 9-17 3 5-6 12z" fill="currentColor"/></svg><strong>Spire Light</strong><span class="tag">KJK / KOTOR I</span></div>
+<span>Эндар Спайр · 3D</span>
+</header>
+<section class="intro">
+<h1>Геометрия персонажа</h1>
+<p>Авторская учебная модель вне игры. Обе версии показаны с одного ракурса при одинаковом свете.</p>
+</section>
+<div class="toolbar">
+<div class="group" id="angles" role="group" aria-label="Ракурс">
+<button data-pose="all" aria-pressed="true">Общий вид</button>
+<button data-pose="face" aria-pressed="false">Лицо</button>
+<button data-pose="hair" aria-pressed="false">Причёска</button>
+<button data-pose="cloth" aria-pressed="false">Одежда</button>
+<button data-pose="side" aria-pressed="false">Профиль</button>
+</div>
+<div class="group">
+<button id="grid" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10m0-20v10l-9 5m9-5 9 5"/></svg>Сетка</button>
+<button id="spin" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="start" d="M4 13a8 8 0 1 0 1-5m0-5v5h5m0 1 5 3-5 3z"/><path class="stop" d="M9 6v12m6-12v12" stroke-width="3"/></svg>Автоповорот</button>
+</div>
+</div>
+<div id="stage" tabindex="0" role="group" aria-label="Синхронный просмотр. Стрелки поворачивают модель, плюс и минус меняют масштаб.">
+<figure>
+<figcaption class="stats"><strong>До</strong><span class="number" id="before"></span></figcaption>
+<div class="view"><canvas aria-label="Исходная сетка"></canvas></div>
+</figure>
+<figure>
+<figcaption class="stats"><strong>После</strong><span class="number" id="after"></span></figcaption>
+<div class="view"><canvas aria-label="Обработанная сетка"></canvas></div>
+</figure>
+<div id="notice" role="status">Подготовка модели…</div>
+</div>
+<div class="tools">
+<p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h20m-4-4 4 4-4 4M6 8l-4 4 4 4M12 2v20M9 5l3-3 3 3M9 19l3 3 3-3"/></svg>Потяните за модель, чтобы повернуть обе версии.</p>
+<div class="zoom">
+<label for="scale">Масштаб</label><input id="scale" type="range" min="65" max="230" step="5" value="100"><output for="scale" class="value" id="value">100%</output>
+<button id="reset" title="Вернуть исходный ракурс и масштаб"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 2v6h6"/></svg>Сбросить</button>
+</div>
+</div>
+<div class="report" id="counts"><b>Треугольники по группам</b></div>
+<noscript>Для просмотра 3D включите JavaScript в браузере.</noscript>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const stage=byId('stage'), canvases=[...stage.querySelectorAll('canvas')];
+const grid=byId('grid'), spin=byId('spin'), slider=byId('scale');
+const fmt=n=>new Intl.NumberFormat('ru-RU').format(n);
+const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+const poses={
+ // Rotation around Y, elevation, focus height, framing width and height in metres.
+ all:[-.30,.05,.009,.505,.487],
+ face:[.22,.025,.104,.205,.246],
+ hair:[-.62,.43,.144,.222,.222],
+ cloth:[.22,.12,-.10,.344,.284],
+ side:[Math.PI/2,0,.112,.274,.284]
+};
+let pose='all',yaw=poses.all[0],pitch=poses.all[1],zoom=1,wire=false,rotating=false;
+let dragging=null,frame=0,last=0,models;
+const contexts=canvases.map(c=>c.getContext('2d',{alpha:true}));
+function prepare(part,after){
+ const source=(after&&part.after)||part;
+ const {positions:p,normals:n,indices:i}=source;
+ if(!p.length||p.length!==n.length||i.length%3||i.some(x=>x<0||x>=p.length||!Number.isInteger(x))) throw Error('geometry');
+ const rgb=part.color.slice(1).match(/../g).map(h=>parseInt(h,16));
+ return {p:new Float32Array(p.flat()),n:new Float32Array(n.flat()),i:new Uint32Array(i),rgb,
+  out:new Float32Array(6*p.length),gloss:part.role==='hair'?24:part.role==='cloth'?7:13};
+}
+// Orthographic projection and identical, camera-space lights on both meshes.
+function project(part,width,height,scale,focus,cy,sy,cp,sp){
+ const {p,n,out,rgb,gloss}=part;
+ for(let i=0,v=0;i<p.length;i+=3,v+=6){
+  const y=p[i+1]-focus,z=cy*p[i+2]-sy*p[i];
+  out[v]=width*.5+scale*(cy*p[i]+sy*p[i+2]);
+  out[v+1]=height*.5-scale*(cp*y-sp*z);
+  out[v+2]=sp*y+cp*z;
+  const x=cy*n[i]+sy*n[i+2],z0=cy*n[i+2]-sy*n[i];
+  const ny=cp*n[i+1]-sp*z0,nz=sp*n[i+1]+cp*z0;
+  const key=Math.max(0,.70*nz+.56*ny-.43*x);
+  const fill=Math.max(0,.3*nz+.88*x+.33*ny);
+  const edge=Math.max(0,.77*x+.48*ny-.42*nz);
+  const spec=Math.pow(Math.max(0,.92*nz+.30*ny-.24*x),25)*gloss;
+  const rim=58*edge*edge,base=.49+.663*key+.09*fill;
+  out[v+3]=rgb[0]*base+.39*rim+spec;
+  out[v+4]=rgb[1]*(base+.09*fill)+.79*rim+spec;
+  out[v+5]=rgb[2]*(base+.18*fill)+rim+spec;
+ }
+}
+// Depth-tested triangles. The shortest barycentric edge distance gives
+// a screen-space wire overlay that stays the same width when zooming.
+function raster(part,pix,depth,w,h,stroke){
+ const s=part.out,ix=part.i;
+ for(let t=0;t<ix.length;t+=3){
+  const a=ix[t]*6,b=ix[t+1]*6,c=ix[t+2]*6;
+  const x=s[a],y=s[a+1],bx=s[b],by=s[b+1],cx=s[c],cy=s[c+1];
+  const l=Math.max(0,Math.ceil(Math.min(x,bx,cx))),r=Math.min(w-1,Math.floor(Math.max(x,bx,cx)));
+  const top=Math.max(0,Math.ceil(Math.min(y,by,cy))),bottom=Math.min(h-1,Math.floor(Math.max(y,by,cy)));
+  if(l>r||top>bottom)continue;
+  const ex=bx-x,ey=by-y,fx=cx-x,fy=cy-y,det=ex*fy-ey*fx;
+  if(Math.abs(det)<1e-8)continue;
+  const ux=fy/det,uy=-fx/det,vx=-ey/det,vy=ex/det;
+  const eu=stroke*Math.sqrt(ux*ux+uy*uy),ev=stroke*Math.sqrt(vx*vx+vy*vy);
+  const ew=stroke*Math.sqrt((ux+vx)**2+(uy+vy)**2);
+  for(let j=top;j<=bottom;j++){
+   let u=(l-x)*ux+(j-y)*uy,v=(l-x)*vx+(j-y)*vy,k=j*w+l;
+   for(let i=l;i<=r;i++,k++,u+=ux,v+=vx){
+    const q=1-u-v;
+    if(u<-.00001||v<-.00001||q<-.00001)continue;
+    const z=s[a+2]*q+s[b+2]*u+s[c+2]*v;
+    if(z<depth[k])continue;
+    depth[k]=z;
+    const at=k*4;
+    const line=stroke>0&&(u<eu||v<ev||q<ew),f=line ? .25 : stroke ? .65 : 1;
+    pix[at  ]=(s[a+3]*q+s[b+3]*u+s[c+3]*v)*f+(line?85:0);
+    pix[at+1]=(s[a+4]*q+s[b+4]*u+s[c+4]*v)*f+(line?179:0);
+    pix[at+2]=(s[a+5]*q+s[b+5]*u+s[c+5]*v)*f+(line?171:0);
+    pix[at+3]=255;
+   }
+  }
+ }
+}
+let depth,image;
+function draw(){
+ const bounds=canvases[0].getBoundingClientRect();
+ const moving=rotating||dragging;
+ const d=Math.min(moving?1.15:2.5,(moving?520:1400)/Math.max(bounds.width,bounds.height));
+ const w=Math.max(1,Math.round(bounds.width*d)),h=Math.max(1,Math.round(bounds.height*d));
+ if(!image||image.width!==w||image.height!==h){
+  depth=new Float32Array(w*h); image=contexts[0].createImageData(w,h);
+  for(const canvas of canvases){canvas.width=w;canvas.height=h}
+ }
+ const [, , focus,sx,sy]=poses[pose];
+ const fitWidth=pose==='cloth'&&w<h ? .245 : sx;
+ const scale=zoom*Math.min(w/fitWidth,h/sy)*.95;
+ const rot=[Math.cos(yaw),Math.sin(yaw),Math.cos(pitch),Math.sin(pitch)];
+ models.forEach((parts,i)=>{
+  depth.fill(-Infinity);image.data.fill(0);
+  for(const part of parts){
+   project(part,w,h,scale,focus,...rot);
+   raster(part,image.data,depth,w,h,wire?Math.max(.34,.32*d):0);
+  }
+  contexts[i].putImageData(image,0,0);
+ });
+}
+function request(){if(models&&!frame)frame=requestAnimationFrame(render)}
+function render(time){
+ frame=0;
+ if(rotating){yaw+=Math.min(70,time-last)*.00048;last=time}
+ draw();
+ if(rotating)request();
+}
+function auto(active){
+ rotating=active;spin.setAttribute('aria-pressed',String(active));last=performance.now();request();
+}
+function scaleTo(value){
+ slider.value=String(value);zoom=slider.valueAsNumber/100;
+ byId('value').value=slider.value+'%';request();
+}
+function choose(next){
+ pose=next;[yaw,pitch]=poses[pose];
+ for(const b of document.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',String(b.dataset.pose===pose));
+ auto(false);scaleTo(100);
+}
+function report(parts){
+ const groups={face:'Лицо и шея',hair:'Причёска',cloth:'Одежда',fixed:'Прочее'};
+ const total=(xs,after)=>xs.reduce((s,p)=>s+((after&&p.after)||p).indices.length/3,0);
+ for(const id of ['before','after']){
+  const n=total(parts,id==='after'),form=new Intl.PluralRules('ru').select(n);
+  byId(id).textContent=fmt(n)+' '+({one:'треугольник',few:'треугольника'}[form]||'треугольников');
+ }
+ for(const [role,label] of Object.entries(groups)){
+  const xs=parts.filter(p=>p.role===role);if(!xs.length)continue;
+  const span=document.createElement('span'),count=document.createElement('i');
+  span.textContent=label+' ';count.textContent=fmt(total(xs,false))+' → '+fmt(total(xs,true));
+  span.append(count);byId('counts').append(span);
+ }
+}
+function controls(){
+ for(const button of document.querySelectorAll('[data-pose]'))button.onclick=()=>choose(button.dataset.pose);
+ grid.onclick=()=>{wire=!wire;grid.setAttribute('aria-pressed',String(wire));request()};
+ spin.onclick=()=>auto(!rotating);
+ slider.oninput=()=>scaleTo(slider.valueAsNumber);
+ byId('reset').onclick=()=>{wire=false;grid.setAttribute('aria-pressed','false');choose('all')};
+ for(const canvas of canvases){
+  canvas.onpointerdown=e=>{
+   if(dragging||e.button!==0)return;
+   stage.focus({preventScroll:true});auto(false);
+   dragging={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch};
+   canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove=e=>{
+   if(dragging?.id!==e.pointerId)return;
+   const s=Math.PI/Math.max(210,canvas.clientWidth);
+   yaw=dragging.yaw+s*(e.clientX-dragging.x);
+   pitch=clamp(dragging.pitch+s*(e.clientY-dragging.y),-1.25,1.25);
+   request();
+  };
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+   if(dragging?.id===e.pointerId){dragging=null;request()}
+  };
+ }
+ stage.onkeydown=e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey)return;
+  switch(e.key){
+   case 'ArrowLeft':yaw-=.12;break;case 'ArrowRight':yaw+=.12;break;
+   case 'ArrowUp':pitch=Math.max(-1.25,pitch-.10);break;
+   case 'ArrowDown':pitch=Math.min(1.25,pitch+.10);break;
+   case '+':case '=':scaleTo(slider.valueAsNumber+5);break;
+   case '-':scaleTo(slider.valueAsNumber-5);break;
+   default:return;
+  }
+  e.preventDefault();auto(false);
+ };
+ new ResizeObserver(request).observe(canvases[0]);
+}
+async function load(){
+ const raw=Uint8Array.from(atob('__MODEL__'),c=>c.charCodeAt(0));
+ const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const {parts}=await new Response(stream).json();
+ models=[false,true].map(after=>parts.map(p=>prepare(p,after)));
+ report(parts);controls();draw();byId('notice').hidden=true;
+}
+const ready=load().catch(error=>{
+ byId('notice').textContent='Не удалось открыть встроенную модель. Откройте полный HTML-файл в актуальной версии браузера.';
+ console.error(error);
+});
+</script>
+</body>
+</html>
