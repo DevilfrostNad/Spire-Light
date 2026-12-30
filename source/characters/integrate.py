@@ -1,0 +1,484 @@
+#!/usr/bin/env python3
+"""Spire Light 0.8.0. Собрать мод персонажей для KOTOR I из локальных файлов."""
+from __future__ import annotations
+
+import argparse
+from contextlib import ExitStack
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+VERSION = "0.8.0"
+MOD_ID = "spire-light-characters"
+DS = "https://deadlystream.com/files/file/"
+SOURCES = {
+    "jc": dict(label="Форма Республики", author="JCarter426", name="JC's Republic Soldier Fix for K1",
+               version="1.4.0", url=DS + "1180-jcs-republic-soldier-fix-for-k1/"),
+    "redrob": dict(label="Герой и экипаж", author="redrob41", name="4x Upscale+ Character Textures & Model Fixes",
+                   version="0.52.0", url=DS + "2659-4x-upscale-character-textures-model-fixes/"),
+    "trask": dict(label="Лицо Траска", author="K1CP team", name="KOTOR 1 Community Patch",
+                  version="local", url="https://github.com/KOTORCommunityPatches/K1_Community_Patch"),
+    "carth": dict(label="Голова и волосы Карта", author="Elayerfawkes45",
+                  name="Carth head remesh higher poly and retextured (v2)",
+                  version="1.0.0", url=DS + "2881-carth-head-remesh-higher-poly-and-retextured-v2/"),
+    "party": dict(label="Карт и Бастила", author="redrob41", name="Party Model fixes and HD Bastila",
+                  version="1.0.0", url=DS + "1273-party-model-fixes-and-hd-bastila/"),
+    "dorak": dict(label="Мастер Дорак", author="Elayerfawkes45", name="(Kotor 1) Master Dorak remesh and retextured",
+                  version="1.0.0", url=DS + "2844-kotor-1-master-dorak-remesh-and-retextured/"),
+}
+MOD_TOML = f'''[mod]
+id = "{MOD_ID}"
+name = "Spire Light - Characters"
+version = "{VERSION}"
+game = "k1"
+tier = 1
+engine_api = "0.4"
+description = "Локальный комплект персонажей KOTOR I. Источники и состав перечислены в spire-manifest.json."
+redistributable = false
+
+[capabilities]
+assets = true
+'''
+# The first source supplying a complete family owns all of its files,
+# including its material sidecars. Do not mix a different UV layout into it.
+RULES = {
+    "uniform": (r"n_repsold(?:_f)?", ("jc", "redrob")),
+    "trask": (r"n_traskh", ("trask", "redrob")),
+    "carth_head": (r"p_carthh", ("carth", "party", "redrob")),
+    "carth_suit": (r"p_carthbb", ("party", "redrob")),
+    "bastila_head": (r"p_bastilah", ("party", "redrob")),
+    "bastila_suit": (r"p_bastilabb", ("party", "redrob")),
+    "dorak": (r"n_dorakh", ("dorak", "redrob")),
+    "player_head": (r"p[fm]h[abc]0[1-5]", ("redrob",)),
+    "player_cloth": (r"p[fm]bb[sml]", ("redrob",)),
+    "soldier_head": (r"n_repsold(?:_f)?h", ("redrob",)),
+}
+EXT = ("mdl", "mdx", "tga", "tpc", "txi")
+MAX_FILE = 256 << 20
+MAX_TOTAL = 6 << 30
+MAX_ENTRIES = 100_000
+CHUNK = 1 << 20
+REPORT = "spire-manifest.json"
+CREDITS = "CREDITS.txt"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def classify(source, name):
+    """Match complete K1 resource names. Ignore scripts, portraits and tables."""
+    stem, _, ext = name.rpartition(".")
+    if ext not in EXT or not re.fullmatch(r"[a-z0-9_]{1,16}", stem):
+        return None
+    for family, (pattern, providers) in RULES.items():
+        if source not in providers:
+            continue
+        if ext in ("mdl", "mdx"):
+            suffix = ""
+        elif family == "player_head":
+            suffix = r"(?:d[1-3]?)?(?:_?b|_?n|_?bump)?"
+        else:
+            suffix = r"(?:\d{2})?(?:_?b|_?n|_?bump)?"
+        if re.fullmatch(pattern + suffix, stem):
+            return family
+    return None
+
+
+def link(path):
+    attrs = path.lstat()
+    return stat.S_ISLNK(attrs.st_mode) or bool(getattr(attrs, "st_file_attributes", 0) & 0x400)
+
+
+@dataclass
+class Entry:
+    name: str
+    source: str
+    family: str
+    parent: str
+    size: int
+    path: Path | zipfile.ZipInfo
+    archive: zipfile.ZipFile | None = None
+
+    def open(self):
+        if self.archive:
+            return self.archive.open(self.path)
+        require(not link(self.path) and self.path.is_file(), f"Источник изменился. {self.name}")
+        return self.path.open("rb")
+
+
+def walk(root):
+    def fail(err):
+        raise err
+
+    for directory, dirs, filenames in os.walk(root, onerror=fail, followlinks=False):
+        for sub in dirs:
+            require(not link(Path(directory) / sub), f"В исходной папке есть ссылка. {sub}")
+        for name in filenames:
+            p = Path(directory) / name
+            require(not link(p) and p.is_file(), f"Нужен обычный файл. {name}")
+            yield p.relative_to(root).as_posix(), p.stat().st_size, p
+
+
+def zip_entries(archive):
+    for item in archive.infolist():
+        name = item.orig_filename.replace("\\", "/")
+        require(not (name.startswith("/") or ":" in name or "\0" in name or ".." in name.split("/")
+                     or stat.S_ISLNK(item.external_attr >> 16)), "ZIP содержит ссылку или небезопасный путь.")
+        if not item.is_dir():
+            yield name, item.file_size, item
+
+
+def scan(key, path, stack):
+    archive = None
+    if path.is_dir():
+        items = walk(path)
+    else:
+        require(path.suffix.lower() == ".zip" and zipfile.is_zipfile(path),
+                "Выбери папку или ZIP. Архивы 7z и RAR сначала распакуй.")
+        archive = stack.enter_context(zipfile.ZipFile(path))
+        items = zip_entries(archive)
+    seen = {}
+    for count, (raw, size, item) in enumerate(items, 1):
+        require(count <= MAX_ENTRIES, "Слишком много файлов. Выбери папку одного мода.")
+        *dirs, name = raw.lower().split("/")
+        if any(s.startswith(".") or s == "__macosx" or "reference normal" in s
+               or "player clothing" in s or s in ("backup", "backups", "uninstall", "tsl", "k2", "kotor2")
+               for s in dirs):
+            continue
+        if key != "trask" and "tslpatchdata" in dirs:
+            continue
+        family = classify(key, name)
+        if not family:
+            continue
+        require(name not in seen, f"{key} содержит несколько вариантов {name}. Выбери одну версию или подпапку.")
+        require(0 < size <= MAX_FILE, f"Нулевой или слишком большой файл. {name}")
+        if archive:
+            require(not (item.flag_bits & 1), f"Зашифрованный файл. {name}")
+        seen[name] = Entry(name, key, family, "/".join(dirs), size, item, archive)
+    require(seen, f"{SOURCES[key]['label']} — в источнике нет поддерживаемых файлов K1.")
+    return seen
+
+
+def validate_group(files, key, family):
+    names = set(files)
+    models = {n[:-4] for n in names if n.endswith(".mdl")}
+    data = {n[:-4] for n in names if n.endswith(".mdx")}
+    require(models == data, f"Неполная пара MDL/MDX у {key}. {', '.join(sorted(models ^ data))}")
+    for m in models:
+        require(files[m + ".mdl"].parent == files[m + ".mdx"].parent,
+                f"Файлы модели {m} должны лежать рядом.")
+    tpc = {n[:-4] for n in names if n.endswith(".tpc")}
+    tga = {n[:-4] for n in names if n.endswith(".tga")}
+    txi = {n[:-4] for n in names if n.endswith(".txi")}
+    require(not tpc & tga, "Выбери один формат TPC или TGA для " + ", ".join(sorted(tpc & tga)))
+    require(txi <= tpc | tga, "TXI без своей текстуры. " + ", ".join(sorted(txi - (tpc | tga))))
+    if key == "jc":
+        require({"n_repsold", "n_repsold_f"} <= models and "n_repsold_f01" in tga | tpc,
+                "Для формы JC выбери весь Override с обеими моделями и текстурой N_RepSold_F01.")
+    if key == "trask":
+        require("n_traskh" in models, "Для Траска нужна пара N_TraskH.mdl и N_TraskH.mdx.")
+    if key == "dorak":
+        require("n_dorakh" in models, "Для Дорака нужна пара N_DorakH.mdl и N_DorakH.mdx.")
+    if key == "carth":
+        require("p_carthh" in models and "p_carthh01" in tga | tpc,
+                "Для Карта нужны P_CarthH.mdl, P_CarthH.mdx и текстура P_CarthH01.")
+    if key == "party" and family == "bastila_head":
+        require("p_bastilah" in models and "p_bastilah04" in tga | tpc,
+                "Для Бастилы выбери модель и текстуру P_BastilaH04 из одного комплекта.")
+
+
+def choose(available, progress):
+    chosen, decisions = {}, []
+    for family, (_, providers) in RULES.items():
+        sources = []
+        for key in providers:
+            files = {n: f for n, f in available.get(key, {}).items() if f.family == family}
+            if files:
+                sources.append((key, files))
+        if not sources:
+            continue
+        key, files = sources[0]
+        validate_group(files, key, family)
+        chosen.update(files)
+        discarded = {k: sorted(fs) for k, fs in sources[1:]}
+        decisions.append(dict(family=family, winner=key, excluded=discarded))
+        if discarded:
+            other = ", ".join(SOURCES[k]["label"] for k in discarded)
+            progress(f"{SOURCES[key]['label']} · выбран {SOURCES[key]['author']}. Исключены совпадения с {other}.")
+    require(chosen and sum(f.size for f in chosen.values()) <= MAX_TOTAL, "Проверь объём выбранных файлов.")
+    return chosen, decisions
+
+
+def check_header(name, head, size, sizes):
+    """Quick format gates. These are not a full KJK model or texture decoder."""
+    invalid = f"Повреждён или не поддерживается файл {name}."
+    ext = name[-3:]
+    if ext == "mdl":
+        require(size >= 288, invalid)
+        marker, payload, mdx, variant = struct.unpack_from("<4I", head)
+        require(variant not in (4_285_200, 4_285_872), f"Модель для KOTOR II. {name}")
+        root = struct.unpack_from("<I", head, 52)[0]
+        require(marker == 0 and payload == size - 12 and 196 <= root <= payload - 80, invalid)
+        require(mdx == sizes.get(name[:-3] + "mdx"), f"Размер MDX не совпадает с заголовком {name}.")
+    elif ext == "tga":
+        require(size > 18, invalid)
+        w, h, depth = struct.unpack_from("<HHB", head, 12)
+        kind = head[2]
+        valid = ((kind in (1, 9) and depth == 8 and head[1] == 1 and head[7] in (16, 24, 32))
+                 or (kind in (2, 10) and depth in (8, 16, 24, 32))
+                 or (kind in (3, 11) and depth in (8, 16)))
+        require(valid and 0 < w <= 16384 and 0 < h <= 16384 and head[1] in (0, 1), invalid)
+        palette = struct.unpack_from("<H", head, 5)[0] * ((head[7] + 7) // 8) if head[1] else 0
+        pixels = 1 if kind >= 9 else w * h
+        require(18 + head[0] + palette + pixels * (depth // 8) <= size, invalid)
+    elif ext == "tpc":
+        require(size > 128, invalid)
+        compressed = struct.unpack_from("<I", head)[0]
+        w, h, fmt, levels = struct.unpack_from("<HHBB", head, 8)
+        require(0 < w <= 16384 and 0 < h <= 16384 and levels <= 16
+                and fmt in ((2, 4) if compressed else (1, 2, 4)), invalid)
+        required = 128
+        for level in range(max(levels, 1)):
+            a, b = max(w >> level, 1), max(h >> level, 1)
+            if compressed:
+                blocks = ((a + 3) // 4) * ((b + 3) // 4) * (8 if fmt == 2 else 16)
+                require(level or compressed >= blocks, invalid)
+                required += blocks if level else compressed
+            else:
+                required += a * b * (3 if fmt == 2 else fmt)
+        require(required <= size, invalid)
+    elif ext == "txi":
+        require(size <= 1 << 20 and not head.startswith((b"MZ", b"\x7fELF")), invalid)
+
+
+def transfer(entry, dest, sizes):
+    digest = hashlib.sha256()
+    total = 0
+    with ExitStack() as stack:
+        src = stack.enter_context(entry.open())
+        target = stack.enter_context((dest / entry.name).open("xb")) if dest else None
+        for block in iter(lambda: src.read(CHUNK), b""):
+            if not total:
+                check_header(entry.name, block, entry.size, sizes)
+            total += len(block)
+            require(total <= entry.size, f"Размер изменился. {entry.name}")
+            digest.update(block)
+            if target:
+                target.write(block)
+    require(total == entry.size, f"Недостаточно данных. {entry.name}")
+    return dict(name=entry.name, source=entry.source, family=entry.family,
+                size=total, sha256=digest.hexdigest())
+
+
+def credits(providers):
+    lines = ["Spire Light 0.8.0 · KOTOR I · Local build",
+             "Local use only. Keep the original readmes. Do not upload this assembled folder.",
+             "Sources selected by the user. Versions below identify the target editions, not a file signature.", ""]
+    for k in providers:
+        info = SOURCES[k]
+        lines.extend([f"{info['name']} · {info['version']} · {info['author']}", info["url"]])
+        if k == "jc":
+            lines.append("CC BY-NC 4.0  https://creativecommons.org/licenses/by-nc/4.0/")
+        lines.extend(["Selected resources copied unchanged. Original assets belong to their respective owners.", ""])
+    return "\n".join(lines)
+
+
+def build(sources, out, dry_run=False, progress=print):
+    require(sources and set(sources) <= set(SOURCES), "Выбери хотя бы один источник.")
+    raw = Path(out).expanduser()
+    require(not raw.is_symlink() and not raw.exists(), "Укажи новую папку результата. Существующие файлы сохранены.")
+    dest = raw.resolve()
+    require(dest.parent.is_dir(), "Сначала выбери существующую родительскую папку.")
+    with ExitStack() as stack:
+        available = {}
+        for key in SOURCES:
+            if key not in sources:
+                continue
+            path = Path(sources[key]).expanduser()
+            require(path.exists() and not link(path), f"Не найден обычный источник. {key}")
+            path = path.resolve(strict=True)
+            require(not dest.is_relative_to(path), "Папка результата должна быть вне источника.")
+            progress(SOURCES[key]["label"] + " · проверка")
+            available[key] = scan(key, path, stack)
+        selected, decisions = choose(available, progress)
+        sizes = {name: f.size for name, f in selected.items()}
+        used = sorted({f.source for f in selected.values()})
+        count = sum(n.endswith(".mdl") for n in sizes)
+        summary = f"Моделей — {count}, файлов — {len(sizes)}, объём — {sum(sizes.values())/1048576:.1f} МиБ."
+        progress(summary)
+        root = None
+        if not dry_run:
+            tmp = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=dest.parent, prefix=".spire-")))
+            root = tmp / "pack"
+            (root / "Override").mkdir(parents=True)
+        rows = [transfer(selected[n], root / "Override" if root else None, sizes) for n in sorted(sizes)]
+        if dry_run:
+            return "Проверка пройдена. " + summary
+        manifest = dict(schema=1, version=VERSION, game="k1", sources={k: SOURCES[k] for k in used},
+                        decisions=decisions, files=rows)
+        (root / REPORT).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        (root / "mod.toml").write_text(MOD_TOML, encoding="utf-8")
+        (root / CREDITS).write_text(credits(used), encoding="utf-8")
+        require(not dest.exists() and not dest.is_symlink(), "Папка результата уже занята.")
+        root.rename(dest)
+        return f"Готово. {summary}\n{dest}"
+
+
+def verify(out, progress=print):
+    out = Path(out).expanduser()
+    require(out.is_dir() and not link(out), "Выбери собранную папку Spire Light.")
+    names = {"mod.toml", REPORT, CREDITS, "Override"}
+    require({p.name for p in out.iterdir()} == names and not any(link(p) for p in out.iterdir()),
+            "Состав папки изменился. Собери комплект заново.")
+    for name in names - {"Override"}:
+        require((out / name).is_file() and (out / name).stat().st_size < 8 << 20, "Проверь служебные файлы.")
+    require((out / "mod.toml").read_text(encoding="utf-8") == MOD_TOML, "Другая версия mod.toml.")
+    manifest = json.loads((out / REPORT).read_text(encoding="utf-8"))
+    require(isinstance(manifest, dict) and manifest.get("schema") == 1 and manifest.get("game") == "k1"
+            and manifest.get("version") == VERSION, "Неподходящий манифест.")
+    rows = manifest.get("files")
+    require(isinstance(rows, list) and rows, "Комплект пуст.")
+    folder = out / "Override"
+    require(folder.is_dir(), "Нет папки Override.")
+    actual = {f.name: f for f in folder.iterdir()}
+    require(len(rows) == len(actual), "Состав Override изменился.")
+    available = {}
+    for row in rows:
+        require(isinstance(row, dict), "Неверная запись манифеста.")
+        key, name = row.get("source"), row.get("name")
+        require(isinstance(key, str) and key in SOURCES and isinstance(name, str) and name in actual,
+                "Неизвестный источник или файл.")
+        p = actual.pop(name)
+        family = classify(key, name)
+        require(family and not link(p) and p.is_file() and 0 < p.stat().st_size <= MAX_FILE,
+                f"Недопустимый ресурс. {name}")
+        available.setdefault(key, {})[name] = Entry(name, key, family, "", p.stat().st_size, p)
+    used = sorted(available)
+    require(manifest.get("sources") == {k: SOURCES[k] for k in used}
+            and (out / CREDITS).read_text(encoding="utf-8") == credits(used),
+            "Список источников изменился. Собери комплект заново.")
+    selected, _ = choose(available, progress)
+    sizes = {n: f.size for n, f in selected.items()}
+    require(len(sizes) == len(rows), "В комплекте есть конфликтующие ресурсы.")
+    for row in rows:
+        require(transfer(selected[row["name"]], None, sizes) == row, f"Файл изменился. {row['name']}")
+    return f"Проверено файлов — {len(rows)}."
+
+
+def compare(folder, out, progress=print):
+    """Report potential filename collisions without changing either folder."""
+    progress(verify(out))
+    other = Path(folder).expanduser()
+    require(other.is_dir() and not link(other), "Выбери папку Override без ссылок.")
+    other = other.resolve(strict=True)
+    pack = Path(out).expanduser().resolve(strict=True)
+    require(not other.is_relative_to(pack) and not pack.is_relative_to(other),
+            "Выбери отдельную папку Override игры или соседнего мода.")
+    ours = {f.name for f in (pack / "Override").iterdir()}
+    shared, masked, priority = set(), set(), set()
+    for i, (name, _, _) in enumerate(walk(other), 1):
+        require(i <= MAX_ENTRIES, "Слишком много файлов. Выбери только каталог Override.")
+        name = name.rsplit("/", 1)[-1].lower()
+        if name in ours:
+            shared.add(name)
+        elif name.endswith(".tpc") and name[:-3] + "tga" in ours:
+            masked.add(name)
+        elif name.endswith(".tga") and name[:-3] + "tpc" in ours:
+            priority.add(name)
+    progress(f"Сравнение с {other}")
+    for names, title in ((masked, "Сторонние TPC могут скрыть наши TGA"),
+                         (priority, "Наши TPC могут скрыть сторонние TGA"),
+                         (shared, "Одинаковые имена, проверь порядок загрузки")):
+        if names:
+            progress(f"{title} ({len(names)}) — " + ", ".join(sorted(names)))
+    return ("Найдено возможных совпадений по именам — "
+            f"{len(masked) + len(priority) + len(shared)}. Проверена только выбранная папка.")
+
+
+def install(kjk, out, progress=print):
+    exe = Path(kjk).expanduser().resolve(strict=True)
+    require(exe.name.lower() in ("kjk", "kjk.exe") and exe.is_file() and os.access(exe, os.X_OK),
+            "Укажи доверенный исполняемый файл kjk или kjk.exe.")
+    progress(verify(out))
+    directory = str(Path(out).expanduser().resolve(strict=True))
+
+    def command(action, *params):
+        args = [str(exe), "mod", action, *params, "--game", "k1", "--json"]
+        progress("kjk mod " + action + (" --dry-run" if "--dry-run" in params else ""))
+        result = subprocess.run(args, stdin=subprocess.DEVNULL, capture_output=True,
+                                encoding="utf-8", errors="replace")
+        output = (result.stdout + "\n" + result.stderr).strip()
+        require(result.returncode == 0, output[-1500:] or f"KJK завершился с кодом {result.returncode}.")
+        try:
+            reply = json.loads(result.stdout)
+        except ValueError:
+            raise ValueError(f"Не удалось прочитать ответ kjk mod {action}. Проверь профиль K1.") from None
+        require(isinstance(reply, dict) and reply.get("ok") is True, "KJK не подтвердил операцию.")
+        return reply
+
+    found = command("inspect", directory)
+    require(found.get("game") == "k1" and found.get("id") == MOD_ID,
+            "KJK не распознал комплект Spire Light для KOTOR I.")
+    plan = command("add", directory, "--dry-run")
+    rev = plan.get("rev")
+    require(plan.get("dry_run") is True and type(rev) is int and rev >= 0,
+            "KJK не подтвердил пробный запуск. Профиль оставлен без изменений.")
+    issues = plan.get("issues_added", [])
+    for issue in issues:
+        progress(f"Замечание KJK {issue['code']} · " + ", ".join(issue.get("mods", [])))
+    require(not plan.get("pauses") and not any(i.get("paused") for i in issues),
+            "KJK приостановит мод. Проверь конфликты в меню Mods перед добавлением.")
+    # Guard against another manager changing the profile after the preview.
+    result = command("add", directory, "--expect-rev", str(rev))
+    if result.get("status") == "pending":
+        return "Запрос ожидает подтверждения в KJK. Комплект пока не применён."
+    require(not result.get("dry_run"), "KJK выполнил только проверку. Проверь профиль K1.")
+    listing = command("list")
+    row = next((r for r in listing.get("mods", []) if r.get("name") == MOD_ID), None)
+    require(listing.get("game") == "k1" and row, "После добавления проверь комплект в профиле K1.")
+    if not row.get("enabled") or row.get("paused"):
+        return "Комплект есть в профиле K1, но не активен. Проверь его в меню Mods."
+    if result.get("applies_on_next_start"):
+        return "Комплект включён в профиле K1. Перезапусти KJK, чтобы применить изменения."
+    return "Spire Light - Characters включён в профиле K1. Проверь порядок модов в меню Mods."
+
+
+def main(argv=None):
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    for key, info in SOURCES.items():
+        cli.add_argument("--" + key, type=Path, help=info["label"] + " · папка или ZIP")
+    cli.add_argument("--out", type=Path, required=True, help="папка комплекта")
+    modes = cli.add_mutually_exclusive_group()
+    modes.add_argument("--dry-run", action="store_true", help="только проверить выбранные источники")
+    modes.add_argument("--verify", action="store_true", help="сверить уже собранный комплект")
+    modes.add_argument("--install", type=Path, metavar="KJK", help="добавить готовую папку в активный профиль K1")
+    cli.add_argument("--against", type=Path, help="сравнить с другой папкой Override при --verify")
+    a = cli.parse_args(argv)
+    require(not a.against or a.verify, "Для сравнения папок укажи --verify и --against.")
+    sources = {k: getattr(a, k) for k in SOURCES if getattr(a, k) is not None}
+    if a.install or a.verify:
+        require(not sources, "Не указывай исходники при проверке или установке готовой папки.")
+        if a.against:
+            print(compare(a.against, a.out))
+        else:
+            print(verify(a.out) if a.verify else install(a.install, a.out))
+    else:
+        print(build(sources, a.out, a.dry_run))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, zipfile.BadZipFile, RuntimeError, EOFError) as error:
+        sys.exit(f"Остановлено. {error}")

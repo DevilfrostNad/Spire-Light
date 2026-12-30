@@ -1,5 +1,19 @@
 # Сборка Spire Light
 
+## Модели сообщества 0.8.0
+
+[Установка и выбор источников](characters/README.md) · [Проверка с кодом KJK](characters/VALIDATION.md)
+
+Из корня репозитория запусти с Python 3.11+. Для двух тестов окна нужен tkinter.
+
+```sh
+python3 -B -m unittest discover -s source/characters -v
+python3 -B -m unittest discover -s testing/characters -v
+python3 -B source/characters/package.py --verify
+```
+
+Без `--verify` последняя команда создаёт ZIP сборщика и контрольную сумму в `dist/0.8.0`. Упаковываются только файлы из явного списка. Папки с пользовательскими модами и игровые материалы в список не входят. Сжатие может зависеть от версии zlib.
+
 ## Модели персонажей 0.7.0
 
 Начни со [сборки и включения](../experimental/models/README.md). Проверка готового комплекта из корня проекта требует Python 3.11+ и Node.js 18+.
