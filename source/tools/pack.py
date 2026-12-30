@@ -1,9 +1,11 @@
+from version import VERSION
 from pathlib import Path
 import numpy as np
 import struct, itertools, collections, hashlib, zipfile, tomllib, sys, os
 def tom(p):return tomllib.loads(p.read_text(encoding="utf-8"))
 def verify(root,full):
  manifest=tom(root/'mod.toml')
+ assert manifest['mod']['version']==VERSION
  assert manifest['requires']['conflicts']==['spire-light-'+('lite' if full else 'full')]
  assert len(tom(root/'lighting/kinds.toml')['kind'])==8
  looks=[tom(root/'looks'/f'end_m01a{x}.toml') for x in 'ab']
@@ -15,7 +17,7 @@ def verify(root,full):
  for p in sorted(d.glob('*.tga')):
   b=p.read_bytes()
   check=hashlib.sha256(b).digest()
-  if check in digests:print('Identical data',p)
+  assert check not in digests, ('unexpected duplicate map', p)
   digests.add(check)
   assert b[:12]==b'\0\0\2'+bytes(9)
   w,h,bit,flags=struct.unpack_from('<HHBB',b,12)
@@ -56,7 +58,7 @@ def pack(label):
  root=Path('work')/label.lower()
  verify(root,label=='Full')
  files=sorted(f for f in root.rglob('*') if f.is_file())
- out=Path('Spire-Light-'+label+'-0.1.0.zip')
+ out=Path('Spire-Light-'+label+'-'+VERSION+'.zip')
  with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=7,allowZip64=False) as z:
   for p in sorted(files,key=lambda p:(p.name!='mod.toml',p)):
    assert not p.is_symlink() and p.suffix in {'.toml','.tga','.md','.txi'}

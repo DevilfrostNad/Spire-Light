@@ -1,0 +1,193 @@
+diff --git a/crates/game/src/frame_gen/render.rs b/crates/game/src/frame_gen/render.rs
+index a69aa37..50ed891 100644
+--- a/crates/game/src/frame_gen/render.rs
++++ b/crates/game/src/frame_gen/render.rs
+@@ -57,6 +57,7 @@ impl Plugin for FrameGenPlugin {
+             .add_systems(
+                 PostUpdate,
+                 update_gate
++                    .after(crate::play_view::Drawn)
+                     .after(crate::temporal::Applied)
+                     .after(crate::fade_view::FadeSet),
+             )
+diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
+index 146800e..37fa789 100644
+--- a/crates/game/src/play_view.rs
++++ b/crates/game/src/play_view.rs
+@@ -857,6 +857,8 @@ pub struct View {
+     /// the sides it chose for its conversation's pairs (`Sides::side`).
+     dialog_shot: std::sync::Mutex<Option<DialogShot>>,
+     sides: std::sync::Mutex<Sides>,
++    /// Only the previous frame actually filmed by K1's dialogue camera.
++    last_talk: Option<(ShotKind, TalkShot)>,
+     /// Per-character filtered vertical head drop for dialog framing
+     /// (`(held_drop, target_drop, last_ms)`), suppressing breathing jitter
+     /// while still lowering for crouched/combat stances.
+@@ -1243,6 +1245,7 @@ pub fn install(app: &mut World, setup: PlayViewSetup) {
+             stance_sent: std::collections::BTreeMap::new(),
+             dialog_shot: std::sync::Mutex::default(),
+             sides: std::sync::Mutex::default(),
++            last_talk: None,
+             head_drops: std::sync::Mutex::default(),
+         });
+         crate::minigame_view::install(app, setup.made.installer.clone());
+@@ -2784,11 +2787,12 @@ fn draw(
+         Option<Res<crate::bolt_hits::BoltHits>>,
+     ),
+     (mut rearms, mut retired, mut fire, mut made, mut wardrobe, mut fading): Handovers,
+-    (swap, mut request, primary, origin): (
++    (swap, mut request, primary, origin, temporal_cut): (
+         Res<SceneSwap>,
+         ResMut<CameraRequest>,
+         PrimaryScene,
+         Option<Res<crate::scene::RenderOrigin>>,
++        Option<ResMut<crate::temporal::TemporalCut>>,
+     ),
+     (time, (screen, clash), kotor): Pace,
+     mut view: ResMut<View>,
+@@ -2887,6 +2891,7 @@ fn draw(
+     near.0 = None;
+     taken.0 = false;
+     view.following = false;
++    let previous_talk = view.last_talk.take();
+     taken_shot.shot = None;
+     taken_shot.me = view.me;
+     let Some((primary_cell, scene)) = primary.cell().zip(primary.get()) else {
+@@ -3445,7 +3450,7 @@ fn draw(
+         + stim
+             .as_deref()
+             .map_or(0.0, crate::stim_fx::StimFx::fov_kick);
+-    let talk = (!view.fixed)
++    let framing = (!view.fixed)
+         .then(|| {
+             talk_camera(
+                 view,
+@@ -3464,6 +3469,7 @@ fn draw(
+             )
+         })
+         .flatten();
++    let talk = framing.map(|(_, pose)| pose);
+     // The own eyes while the player looks through them: its own body, not
+     // watching (down or bodiless), no conversation, `camera` command or
+     // photo mode holding the view.
+@@ -3653,6 +3659,15 @@ fn draw(
+     if let Some(active) = mod_cam_active.as_deref_mut() {
+         active.0 = mod_active;
+     }
++    if scene.game == Some(vfs::Game::Kotor1) && photo.is_none() && !minigame && !mod_active {
++        let fading = view.history.last().is_some_and(|s| s.fade.is_some_and(|f| f.out));
++        view.last_talk = visible_talk(previous_talk, framing, fading);
++        if dialogue_cut(previous_talk, view.last_talk)
++            && let Some(mut cut) = temporal_cut
++        {
++            cut.0 = true;
++        }
++    }
+     taken_shot.shot = shot;
+     taken_shot.held_view = first.map(|_| first_view);
+     taken_shot.grenade_shown = first.and(view.cast.grenade_shown);
+@@ -5299,7 +5314,7 @@ fn talk_camera(
+     seat: sim::Seat,
+     (soles, ms): (Vec3, f64),
+     scene: &TalkScene,
+-) -> Option<TalkShot> {
++) -> Option<(ShotKind, TalkShot)> {
+     let latest = view.history.last()?;
+     let talk = talk_shown(view, seat)?;
+     let mut current = view
+@@ -5317,7 +5332,6 @@ fn talk_camera(
+         &|id| head_point(view, id, (soles, ms), scene.drawn),
+         &|from, to| blocked(view, from, to),
+     )
+-    .map(|(_, shot)| shot)
+ }
+ 
+ /// Where a line is filmed from (`talk_camera`), and how.
+@@ -5331,6 +5345,43 @@ pub enum ShotKind {
+     Dialog(u8, (SimId, SimId)),
+ }
+ 
++// Sides::frame can hold the old picture while a new line is already
++// selected. Keep its identity until the camera really changes.
++fn visible_talk(
++    before: Option<(ShotKind, TalkShot)>,
++    now: Option<(ShotKind, TalkShot)>,
++    fading: bool,
++) -> Option<(ShotKind, TalkShot)> {
++    if fading
++        && let (Some((_, old)), Some((ShotKind::Dialog(..), new))) = (before, now)
++        && old == new
++    {
++        return before;
++    }
++    now
++}
++
++// Require both a change of resolved camera and a visible change of pose.
++// Head tracking, held dialogue shots and a moving clip keep their identity.
++fn dialogue_cut(
++    before: Option<(ShotKind, TalkShot)>,
++    now: Option<(ShotKind, TalkShot)>,
++) -> bool {
++    let (Some((last, (a, r, f))), Some((next, (b, s, g)))) = (before, now) else {
++        return false;
++    };
++    if last == next {
++        return false;
++    }
++    let (forward, _, up) = sim::math::angle_vectors(r);
++    let (new_forward, _, new_up) = sim::math::angle_vectors(s);
++    let limit = 0.25_f32.to_radians().cos();
++    Vec3::from_array(a).distance(Vec3::from_array(b)) > 0.02
++        || sim::math::dot(forward, new_forward) < limit
++        || sim::math::dot(up, new_up) < limit
++        || (f - g).abs() > 0.25
++}
++
+ /// `talk`'s shot in `latest` at `ms` (`talk_camera`, which see), the
+ /// dialog shot under way kept in `current` and the sides chosen in `sides`;
+ /// the bodies' heads as `head` has them, the walls as `walls` does.
+@@ -6886,3 +6937,43 @@ fn camera_shot(
+     };
+     (shot, aim)
+ }
++
++#[cfg(test)]
++mod dialogue_cut_tests {
++    use super::*;
++
++    #[test]
++    fn small_reverse_and_shoulder_cuts_fire_once() {
++        let pair = (SimId(1), SimId(2));
++        let close = ShotKind::Dialog(ANGLE_CLOSE, pair);
++        let shoulder = ShotKind::Dialog(ANGLE_SHOULDER, pair);
++        let reversed = ShotKind::Dialog(ANGLE_CLOSE, (pair.1, pair.0));
++        let a = ([0.0; 3], [0.0; 3], DIALOG_FOV);
++        let b = ([1.642, 0.0, 0.0], [2.86, 0.0, 0.0], DIALOG_FOV);
++        let first = Some((close, a));
++        let next = Some((shoulder, b));
++        assert!(dialogue_cut(first, next));
++        assert!(!dialogue_cut(next, next));
++        assert!(dialogue_cut(first, Some((reversed, b))));
++        assert!(!dialogue_cut(first, Some((reversed, a))));
++        assert!(!dialogue_cut(first, Some((close, b))));
++        assert!(!dialogue_cut(None, first));
++        assert!(!dialogue_cut(next, None));
++        let held = visible_talk(first, Some((shoulder, a)), true);
++        assert!(!dialogue_cut(first, held));
++        assert!(dialogue_cut(held, next));
++    }
++
++    #[test]
++    fn animation_and_same_camera_keep_history() {
++        let a = ([0.0; 3], [0.0; 3], DIALOG_FOV);
++        let b = ([0.1, 0.0, 0.0], [0.0, 1.0, 0.0], DIALOG_FOV);
++        for kind in [ShotKind::Animated, ShotKind::Placed(1)] {
++            assert!(!dialogue_cut(Some((kind, a)), Some((kind, b))));
++        }
++        let first = Some((ShotKind::Placed(1), a));
++        assert!(dialogue_cut(first, Some((ShotKind::Placed(2), b))));
++        let wrap = ([0.0; 3], [0.0, 360.0, 0.0], DIALOG_FOV);
++        assert!(!dialogue_cut(first, Some((ShotKind::Placed(2), wrap))));
++    }
++}

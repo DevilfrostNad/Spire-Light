@@ -3,114 +3,136 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Spire Light · Эндар Спайр · Просмотр материалов</title>
+<title>Spire Light · Эндар Спайр · Материалы</title>
 <style>
-:root{color-scheme:dark;--bg:#0b111a;--panel:#101b27;--line:#253544;--muted:#a3b5c6;--ink:#eef5fa;--teal:#76ede1;--mono:ui-monospace,Consolas,monospace}
+:root{color-scheme:dark;--bg:#08111c;--panel:#111f2f;--line:#2c3d50;--muted:#a9bbce;--ink:#f4f4f4;--gold:#ffcf86;--mono:ui-monospace,Consolas,monospace}
 *{box-sizing:border-box}
-body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 18% 0%,#132638 0,transparent 58%),var(--bg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
-main{width:min(1060px,94%);margin:0 auto;padding:24px 0}
-header,.brand,.readout,.bar,.lightTitle,.row{display:flex;align-items:center}
-header,.readout,.bar,.lightTitle,.row{justify-content:space-between}
-header{padding-bottom:18px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
-.brand{gap:10px;font-size:18px;letter-spacing:-.4px;color:var(--ink)}
-.brand svg{height:27px;width:29px;color:var(--teal)}
-code,.numbers,.tag{font:13px var(--mono);letter-spacing:.02em}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 9% 0%,#1a2e47,transparent 58%),var(--bg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{width:min(1020px,93%);margin:0 auto;padding:22px 0}
+header,.brand,.top,.bar,.info,.row,.switch,.list,.angles{display:flex;align-items:center}
+header,.top,.bar,.row,.info{justify-content:space-between;gap:12px}
+header{padding-bottom:17px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.brand{gap:10px;font-size:19px;letter-spacing:-.4px;color:var(--ink)}
+.brand svg{height:27px;width:29px;color:var(--gold)}
+code,.tag,output{font:13px var(--mono);letter-spacing:.02em;color:var(--gold)}
 .tag{color:var(--muted);font-size:12px}
-h1{font-size:clamp(28px,4vw,40px);font-weight:620;letter-spacing:-.035em;margin:0;line-height:1.05}
-.intro{display:flex;align-items:center;gap:26px;margin:24px 0}
-.intro p{margin:0;color:var(--muted);font-size:14px;max-width:560px;border-left:1px solid #405767;padding-left:22px}
-.layout{display:grid;grid-template-columns: minmax(0,1.12fr) minmax(375px,1fr);gap:clamp(18px,3vw,36px);align-items:start}
-.stage{border:1px solid #364b5c;background:#0d1822;border-radius:16px;overflow:hidden}
-.bar,.readout{padding:12px 16px;gap:8px;min-height:46px}
-.bar strong{font-weight:590;overflow-wrap:anywhere}
-.readout{color:var(--muted);font-size:13px}
-.readout code{color:var(--teal);overflow-wrap:anywhere}
+h1{font-size:clamp(25px,4vw,36px);font-weight:620;letter-spacing:-.04em;margin:0;line-height:1.15}
+.top{margin:21px 0}
+h2,label.title{font-size:16px;line-height:1.4;margin:0;font-weight:600;letter-spacing:-.01em}
+p{font-size:13px;color:var(--muted);margin:8px 0 0}
+button,input,select{font:inherit;accent-color:var(--gold)}
+button,select{cursor:pointer;background:var(--panel);color:#e2ebf5;border:1px solid var(--line);border-radius:8px;min-width:0;font-size:13px;min-height:40px;padding:7px 10px}
+button:hover:enabled,select:hover{border-color:#a59274;color:white}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button[aria-pressed=true]{border-color:#e1ad62;color:var(--gold);background:#352c23}
+button:disabled{opacity:.42;cursor:default}
+.switch{gap:4px;padding:4px;background:#070f19;border:1px solid var(--line);border-radius:11px}
+.switch button{font-weight:600;font-size:14px;min-width:82px;min-height:36px;border-color:transparent;background:none}
+.layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(365px,1fr);grid-template-areas:'stage pick' 'stage controls' 'stage .';gap:18px 34px;grid-template-rows:auto auto 1fr}
+.stage{grid-area:stage;border:1px solid #3b5064;background:#0d1926;border-radius:14px;overflow:hidden;align-self:start;min-width:0}
+.pick{grid-area:pick}
+.controls{grid-area:controls;min-width:0}
+.bar,.info{padding:12px 15px;flex-wrap:wrap;font-size:13px}
+.bar strong{font-size:15px;font-weight:560}
 #view{display:block;width:100%;height:auto;aspect-ratio:1;cursor:crosshair;touch-action:none}
 #view.raw{cursor:default;touch-action:auto;image-rendering:pixelated}
-.side{display:grid;gap:21px}
-h2{font-size:16px;line-height:1.4;margin:0;font-weight:600;letter-spacing:-.01em}
 .row{margin-bottom:10px}
-button,input{font:inherit;accent-color:var(--teal)}
-button{cursor:pointer;background:var(--panel);color:#ccdae5;border:1px solid var(--line);border-radius:9px;min-width:0}
-button:hover:enabled{border-color:#7292a1;color:#fff}
-button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
-button[aria-pressed=true]{border-color:#55c7c1;color:var(--teal);background:#123338}
-button:disabled{opacity:.42;cursor:default}
-#samples{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.sample{display:flex;gap:10px;align-items:center;padding:7px;text-align:left;overflow-wrap:anywhere;font-weight:550;font-size:13px;line-height:1.3}
-.sample canvas{display:block;width:44px;height:44px;border-radius:5px;flex-shrink:0}
-.sample span{display:block;min-width:0}
-.sample code{display:block;color:#9eb3c0;font-size:11px;margin-top:3px}
-#views{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
-#views button{grid-column:span 2;font-size:13px;min-height:39px;padding:7px 3px}
-#views button:nth-child(-n+2){grid-column:span 3}
-.light{padding:17px 18px;background:linear-gradient(110deg,#13232f,#101b26);border:1px solid var(--line);border-radius:13px}
-#reset{border:none;background:none;color:var(--teal);font-size:13px;padding:3px 0 3px 10px}
-.control{display:grid;grid-template-columns:78px minmax(0,1fr) 48px;gap:8px;align-items:center;margin-top:15px;font-size:13px}
-.control input{min-width:0;width:100%;margin:0;cursor:pointer}
-output{font:13px var(--mono);text-align:right;color:var(--teal)}
-#tip{font-size:13px;color:#b1c2d0;margin:13px 0 0}
-#tip:only-child{margin:0}
+.list,.angles{gap:7px}
+.list button{font-size:23px;line-height:1;width:43px;min-height:44px;flex-shrink:0}
+select{flex:1;min-height:44px;font-size:14px;max-width:100%}
+#views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#views button{padding:7px 3px}
+#views button:first-child{grid-column:span 2}
+#tips{margin-top:16px;background:linear-gradient(110deg,#142639,#0f1b28);border:1px solid var(--line);border-radius:13px;padding:15px 16px}
+#reset{border:none;background:none;color:var(--gold);font-size:13px;min-height:28px;padding:2px 0 2px 10px}
+.angles button{flex:1;font-size:12px;padding:6px 3px}
+.control{display:grid;grid-template-columns:68px minmax(0,1fr) 44px;gap:7px;align-items:center;margin-top:12px;font-size:13px}
+.control input{min-width:0;width:100%;margin:0;cursor:pointer;height:24px}
+output{text-align:right}
+#gain{width:100%;margin-top:12px}
+#tip:first-child{margin:0}
 [hidden]{display:none!important}
-footer{font-size:12px;color:#98acbe;line-height:1.55;border-top:1px solid var(--line);padding-top:14px;margin-top:22px}
-@media(min-width:801px) and (max-width:950px){.sample canvas{width:35px;height:35px}.sample{gap:6px;padding:5px}.side{gap:14px}.light{padding:12px}#views button{font-size:12px}}
-@media(max-width:800px){main{width:min(94%,560px);padding-top:15px}.intro{display:block;margin:16px 0}.intro p{margin-top:9px;border:0;padding:0;font-size:13px}.layout{grid-template-columns:1fr;gap:16px}.side{gap:16px}.bar,.readout{min-height:0;padding:10px 12px}.brand{font-size:16px;gap:6px}.brand svg{height:22px;width:23px}.readout,.tag{font-size:11px}.sample{gap:7px;padding:6px;font-size:12px}.sample canvas{width:36px;height:36px}.sample code{font-size:10px}#views button{font-size:12px}.light{padding:13px}.modes{order:-1}header{padding-bottom:12px}}
-@media(max-width:550px){#views button{font-size:11px}.readout{display:flex;flex-wrap:wrap}}@media(max-width:420px){#views button{grid-column:span 3}#views button:first-child{grid-column:span 6}.bar strong{font-size:14px}.bar .tag{white-space:nowrap}.sample canvas{width:28px;height:34px}.sample code{display:none}.sample{font-size:12px}.brand .tag{display:none}}
+footer{font-size:12px;color:var(--muted);line-height:1.55;border-top:1px solid var(--line);padding-top:14px;margin-top:20px}
+#error{background:#372d24;color:#ffddae;padding:14px;margin:12px 0}
+@media(min-width:781px) and (max-width:920px){.layout{gap:16px 21px}#views button{font-size:12px}.info{gap:5px}}
+@media(max-width:780px){
+ main{width:min(93%,506px);padding-top:12px}.layout{grid-template-columns:minmax(0,1fr);grid-template-areas:'pick' 'stage' 'controls';gap:13px;grid-template-rows:auto auto auto}
+ .top{margin:14px 0}.brand{font-size:16px;gap:7px}.brand svg{height:22px;width:22px}header{padding-bottom:12px}.switch button{min-width:58px}.switch{padding:3px}
+ .bar,.info{padding:9px 11px;gap:5px}.bar strong{font-size:14px}.row{margin-bottom:7px}#views button{font-size:12px;min-height:42px}
+ .title,h2{font-size:14px}.info,code,.tag{font-size:11px}#tips{margin-top:11px;padding:12px}
+}
+@media(max-width:420px){#views{grid-template-columns:repeat(2,minmax(0,1fr))}#views button:first-child{grid-column:auto}.brand .tag{display:none}.switch button{min-width:47px;font-size:13px}.top{gap:6px}h1{font-size:23px}.angles button{font-size:11px}.info{font-size:11px}select{font-size:13px}.bar,.info{padding:9px}.control{grid-template-columns:60px minmax(0,1fr) 40px}}
 </style>
 </head>
 <body>
 <main>
 <header>
-<div class="brand"><svg viewBox="0 0 32 30" aria-hidden="true"><path d="M1 27 14 2h5L6 27zm9 0L21 6h5L15 27zm9 0 9-17 3 5-6 12z" fill="currentColor"/></svg><strong>Spire Light</strong><span class="tag">v0.1.0</span></div>
+<div class="brand"><svg viewBox="0 0 32 30" aria-hidden="true"><path d="M1 27 14 2h5L6 27zm9 0L21 6h5L15 27zm9 0 9-17 3 5-6 12z" fill="currentColor"/></svg><strong>Spire Light</strong><span class="tag">v0.2.0</span></div>
 <span class="tag">KJK &nbsp; / &nbsp; KOTOR I</span>
 </header>
-<div class="intro"><h1>Эндар&nbsp;Спайр</h1><p>Восемь образцов из сборки Full на нейтральной пластине. Перемещай свет по поверхности, чтобы рассмотреть рельеф. В игре цвет и рисунок задают оригинальные текстуры.</p></div>
+<div class="top">
+<h1>Эндар&nbsp;Спайр</h1>
+<div class="switch" role="group" aria-label="Сборка"><button id="full" aria-pressed="true">Full</button><button id="lite" aria-pressed="false">Lite</button></div>
+</div>
+<noscript>Включи JavaScript для просмотра материалов.</noscript>
+<div hidden id="error" role="alert"></div>
 <div class="layout">
+<section class="pick">
+<div class="row"><label class="title" for="samples">Материалы</label><span class="tag" id="counter"></span></div>
+<div class="list"><button id="prev" aria-label="Предыдущий материал">‹</button><select id="samples"></select><button id="next" aria-label="Следующий материал">›</button></div>
+<p id="features"></p>
+</section>
 <section class="stage" aria-label="Образец">
-<div class="bar"><strong id="name"></strong><span class="tag" id="size"></span></div>
-<canvas id="view" width="256" height="256" aria-label="Материал на пластине. Перемещайте источник света по пластине или используйте ползунки."></canvas>
-<div class="readout"><code id="file"></code><span id="caption" aria-live="polite"></span></div>
+<div class="bar"><strong id="name">Подготовка образцов…</strong><span class="tag" id="size"></span></div>
+<canvas id="view" width="256" height="256" aria-label="Материал на пластине. Перемещай источник света по пластине или используй ползунки."></canvas>
+<div class="info"><code id="file"></code><span id="caption" aria-live="polite"></span></div>
 </section>
-<div class="side">
-<section><div class="row"><h2>Материалы</h2><span class="tag" id="counter"></span></div><div id="samples" role="group" aria-label="Выбор материала"></div></section>
-<section class="modes"><div class="row"><h2>Режим просмотра</h2></div><div id="views" role="group" aria-label="Выбор карты"></div></section>
-<section class="light">
+<section class="controls">
+<div class="row"><h2>Вид поверхности</h2><span class="tag" id="preview"></span></div>
+<div id="views" role="group" aria-label="Выбор карты"></div>
+<div id="tips">
 <div id="lightControls">
-<div class="lightTitle"><h2>Направление света</h2><button id="reset">Сбросить</button></div>
-<label class="control"><span>Поворот</span><input id="az" type="range" min="0" max="359" value="135"><output for="az" id="azNum"></output></label>
-<label class="control"><span>Высота</span><input id="el" type="range" min="8" max="90" value="62"><output for="el" id="elNum"></output></label>
+<div class="row"><h2>Направление света</h2><button id="reset">Сбросить</button></div>
+<div class="angles" role="group" aria-label="Угол света"><button id="left">Слева</button><button id="front">Фронтально</button><button id="right">Справа</button></div>
+<label class="control"><span>Поворот</span><input id="az" type="range" min="0" max="359" value="137"><output for="az" id="azNum"></output></label>
+<label class="control"><span>Высота</span><input id="el" type="range" min="8" max="90" value="66"><output for="el" id="elNum"></output></label>
 </div>
-<p id="tip"></p>
+<p id="tip"></p><button hidden id="gain" aria-pressed="false"></button>
+</div>
 </section>
 </div>
-</div>
-<footer>Просмотр имитирует свет на образцах размером 256 или 512 пикселей. Карта высот показана отдельно. Параллакс, лак, отражения сцены и дымку рассчитывает сам KJK. Серые кнопки обозначают карты, которых у данного материала нет.</footer>
+<footer>Стенд показывает карты обеих сборок на нейтральной пластине с настройками стартового отсека. В игре цвет и рисунок зависят от оригинальных текстур. Освещение и лак здесь приближённые. Высоты показаны отдельной картой без параллакса. Недоступные каналы отмечены серым.</footer>
 </main>
 <script>
 'use strict';
-const data = __MATERIALS_JSON__;
+const data=__MATERIALS_JSON__;
 const byId=id=>document.getElementById(id);
-const view=byId('view'), ctx=view.getContext('2d',{alpha:false}), az=byId('az'), el=byId('el');
+const view=byId('view'),ctx=view.getContext('2d',{alpha:false}),az=byId('az'),el=byId('el'),samples=byId('samples');
 const modes=[
- ['Материал','',0,'Перемещай свет мышью или пальцем по пластине. Ближе к центру свет падает почти перпендикулярно поверхности.'],
- ['Нормали','n',-1,'Цвет кодирует направление нормали. Красный канал направлен вправо, зелёный вверх, синий к наблюдателю.'],
- ['Шероховатость','rm',0,'Светлые участки сильнее рассеивают отражение. Тёмные дают более чёткий блик. Показан красный канал карты RM.'],
- ['Металл','rm',1,'Белый соответствует металлу, чёрный — неметаллу. Показан зелёный канал карты RM.'],
- ['Рельеф','h',0,'Серый со значением 128 обозначает плоскость. Тёмные области углублены, светлые выступают. Показан красный канал высоты.'],
- ['Свечение','e',-1,'Цвет показывает собственное свечение без внешнего света. Чёрные участки ничего не излучают.']
+ ['Материал','',0,'Перемещай свет по поверхности мышью или пальцем. Для сравнения переключай Full и Lite при одном угле света.'],
+ ['Нормали','n',-1,'Цвет задаёт направление нормали. Красный канал направлен вправо, зелёный вверх, синий к наблюдателю.'],
+ ['Шероховатость','rm',0,'Светлые участки сильнее рассеивают отражение. Тёмные дают более чёткий блик. Показан красный канал RM.'],
+ ['Металл','rm',1,'Белый соответствует металлу, чёрный — неметаллу. Показан зелёный канал RM.'],
+ ['Углубления','rm',2,'Тёмные области получают меньше света. Показан синий канал RM.'],
+ ['Лак','rm',3,'Светлые участки покрыты лаком. Показана маска покрытия по формуле 255 минус альфа-канал RM. В Lite лак отключён.'],
+ ['Рельеф','h',0,'Серый со значением 128 обозначает плоскость. Тёмные области углублены, светлые выступают. Карта есть только у двух плит в Full.'],
+ ['Свечение','e',-1,'Цвет собственного свечения без внешнего света. Чёрные участки не излучают свет. Карта есть у приборов и светильников.']
 ];
-function decode(encoded,size){
- if(!encoded)return null;
- const s=atob(encoded), a=new Uint8Array(s.length);
- if(s.length!==size*size*4)throw Error('Размер карты не совпадает с заявленным.');
- for(let i=0;i<s.length;++i)a[i]=s.charCodeAt(i);
- return a;
-}
-for(const m of data){
- for(const key of ['n','rm','e','h'])m[key]=decode(m[key],m.size);
+let current=0,mode=0,queued=false,profile='full',gain=false,active=null,revision=0;
+const cache=new Map();
+async function decode(meta){
+ const bytes=Uint8Array.from(atob(meta.bytes),ch=>ch.charCodeAt(0));
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+ const raw=new Uint8Array(await new Response(stream).arrayBuffer());
+ const pix=meta.size**2,m={...meta};
+ if(raw.length!==meta.keys.length*4*pix)throw Error('Размер данных');
+ for(const [index,key] of meta.keys.entries()){
+   const rgba=m[key]=new Uint8Array(pix*4),base=index*pix*4;
+   for(let c=0;c<4;c++)for(let i=0;i<pix;i++)rgba[i*4+c]=raw[base+c*pix+i];
+ }
  m.cavity=m.rm.some((v,i)=>i%4===2&&v!==0);
+ return m;
 }
-let current=0,mode=0,queued=false;
 const pi=Math.PI;
 const rgb=new Uint8ClampedArray(8193);
 for(let i=0;i<rgb.length;i++){
@@ -131,8 +153,15 @@ function render(m,context,which,angle,elevation){
    dst[j+3]=255;
    if(which!==0){
     const src=m[source];
-    if(component>=0)dst[j]=dst[j+1]=dst[j+2]=src[i+component];
-    else {dst[j]=src[i];dst[j+1]=src[i+1];dst[j+2]=src[i+2]}
+    if(component>=0){
+     let v=src[i+component];
+     if(component===3)v=255-v;
+     if(gain&&source==='h')v=128+(v-128)*4;
+     dst[j]=dst[j+1]=dst[j+2]=v;
+    }else{
+     const k=gain&&source==='e'?4:1;
+     for(let c=0;c<3;c++)dst[j+c]=src[i+c]*k;
+    }
     continue;
    }
    const x=(col+.5)/s-.5;
@@ -143,7 +172,8 @@ function render(m,context,which,angle,elevation){
    const lx=ax*inv,ly=ay*inv,lz=dz*inv;
    const nl=Math.max(0,nx*lx+ny*ly+nz*lz),nv=Math.max(.02,nz);
    const nh=Math.min(1,Math.max(0,(nx*lx+ny*ly+nz*(lz+1))/Math.sqrt(2+2*lz)));
-   const rough=Math.max(.08,rm[i]/255),metal=rm[i+1]/255;
+   const coat=m.coat*(1-rm[i+3]/255);
+   const rough=Math.min(1,Math.max(.08,rm[i]/255+coat*m.paint)),metal=rm[i+1]/255;
    const cavity=m.cavity ? .44+.56*rm[i+2]/255 : 1;
    const a=rough*rough,a2=a*a,k=(rough+1)*(rough+1)/8;
    const d=nh*nh*(a2-1)+1;
@@ -151,7 +181,9 @@ function render(m,context,which,angle,elevation){
    const f0=.045+.33*metal;
    const lamp=nl*2.7/(.58+.42*dist2);
    const albedo=.39;
-   const shade=cavity*(.055+.065*nz+.035*ny+lamp*(albedo*(1-metal)/pi+spec*f0));
+   const aCoat=Math.max(.16,m.gloss)**4,dc=nh*nh*(aCoat-1)+1;
+   const varnish=coat*lamp*m.highlight*.04*aCoat/(4*pi*dc*dc);
+   const shade=varnish+cavity*(.055+.065*nz+.035*ny+lamp*(albedo*(1-metal)/pi+spec*f0));
    dst[j]=channel(shade*.91+(e?Math.pow(e[i]/255,2.2)*m.glow:0));
    dst[j+1]=channel(shade*.97+(e?Math.pow(e[i+1]/255,2.2)*m.glow:0));
    dst[j+2]=channel(shade*1.03+(e?Math.pow(e[i+2]/255,2.2)*m.glow:0));
@@ -161,43 +193,71 @@ function render(m,context,which,angle,elevation){
 }
 function draw(){
  queued=false;
- const m=data[current];
+ if(!active)return;
  byId('azNum').textContent=az.value+'°';
  byId('elNum').textContent=el.value+'°';
- render(m,ctx,mode,+az.value,+el.value);
+ render(active,ctx,mode,+az.value,+el.value);
 }
 function requestDraw(){if(!queued){queued=true;requestAnimationFrame(draw)}}
-function button(parent,func){
- const b=document.createElement('button');b.type='button';b.onclick=func;byId(parent).append(b);return b;
+const groups=new Map();
+for(const [i,m] of data.entries()){
+ if(!groups.has(m.group)){
+  const g=document.createElement('optgroup');g.label=m.group;samples.append(g);groups.set(m.group,g);
+ }
+ const option=document.createElement('option');
+ option.value=String(i);option.textContent=m.label+' · '+m.id;
+ groups.get(m.group).append(option);
 }
-const sampleBtns=data.map((m,i)=>{
- const b=button('samples',()=>select(i,mode));b.className='sample';
- const c=document.createElement('canvas');c.width=c.height=m.size;
- c.setAttribute('aria-hidden','true');
- render(m,c.getContext('2d'),0,135,62);
- const label=document.createElement('span'),code=document.createElement('code');
- code.textContent=m.id; label.append(m.label,code); b.append(c,label);return b;
-});
 const modeBtns=modes.map(([label],i)=>{
- const b=button('views',()=>select(current,i));b.textContent=label;return b;
+ const b=document.createElement('button');b.textContent=label;
+ b.onclick=()=>select(current,i);byId('views').append(b);return b;
 });
-function select(idx,num){
- current=idx;
- const m=data[current];
- mode=(num&&!m[modes[num][1]])?0:num;
- const [label,key,,tip]=modes[mode];
- sampleBtns.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===current)));
- modeBtns.forEach((b,i)=>{b.setAttribute('aria-pressed',String(i===mode));b.disabled=!!i&&!m[modes[i][1]];});
+function showGain(){
+ const b=byId('gain');
+ b.hidden=mode!==6&&mode!==7;
+ b.textContent=gain?'Вернуть исходные значения':mode===6?'Усилить контраст высот ×4':'Усилить свечение ×4';
+ b.setAttribute('aria-pressed',String(gain));
+ byId('caption').textContent=modes[mode][0]+(gain?' ×4':'');
+}
+async function select(idx,num,version=profile){
+ const ticket=++revision;
+ profile=version; current=(idx+data.length)%data.length;
+ const record=data[current],m=record[profile];
+ const available=i=>i===0||m.keys.includes(modes[i][1])&&(i!==5||m.coat>0);
+ mode=available(num)?num:0;
+ const [,key,,tip]=modes[mode];
+ gain=false;showGain();
+ samples.value=String(current);
+ for(const id of ['full','lite'])byId(id).setAttribute('aria-pressed',String(id===profile));
+ modeBtns.forEach((b,i)=>{b.setAttribute('aria-pressed',String(i===mode));b.disabled=!available(i)});
  byId('lightControls').hidden=mode!==0;
- byId('name').textContent=m.label;
- byId('file').textContent=m.id+(key?'_'+key:'');
- byId('caption').textContent=label;
- byId('counter').textContent=String(idx+1).padStart(2,'0')+' / '+String(data.length).padStart(2,'0');
- byId('size').textContent=m.size+' × '+m.size;
+ byId('name').textContent=record.label;
+ byId('file').textContent=record.id+(key?'_'+key:'');
+ byId('counter').textContent=String(current+1).padStart(2,'0')+' / '+data.length;
+ byId('size').textContent='Карта '+m.source+' × '+m.source;
+ byId('preview').textContent='Образец '+m.size+'²';
+ byId('features').textContent=[profile==='full'?'Full':'Lite',m.coat?'С лаком':'Без лака',m.keys.includes('h')?'Карта высот':'',m.keys.includes('e')?'Свечение':''].filter(Boolean).join(' · ');
  byId('tip').textContent=tip;
  view.classList.toggle('raw',mode!==0);
- if(view.width!==m.size)view.width=view.height=m.size;
- draw();
+ byId('error').hidden=true;
+ active=null;
+ try{
+  if(!cache.has(m)){
+   if(cache.size>=6)cache.delete(cache.keys().next().value);
+   cache.set(m,decode(m));
+  }
+  const pixels=await cache.get(m);
+  if(ticket!==revision)return;
+  active=pixels;
+  if(view.width!==m.size)view.width=view.height=m.size;
+  draw();
+ }catch(error){
+  if(ticket!==revision)return;
+  cache.delete(m);
+  byId('error').hidden=false;
+  byId('error').textContent='Не удалось прочитать карты. Открой файл в современном браузере с поддержкой DecompressionStream. '+error.message;
+  view.width=view.width;
+ }
 }
 function point(ev){
  const rect=view.getBoundingClientRect();
@@ -209,8 +269,16 @@ function point(ev){
 view.onpointerdown=ev=>{if(!mode&&ev.isPrimary){view.setPointerCapture(ev.pointerId);point(ev)}};
 view.onpointermove=ev=>{if(!mode&&view.hasPointerCapture(ev.pointerId))point(ev)};
 az.oninput=el.oninput=requestDraw;
-byId('reset').onclick=()=>{az.value=135;el.value=62;draw()};
-select(0,0);
+function light(angle,height){az.value=angle;el.value=height;draw()}
+byId('reset').onclick=byId('left').onclick=()=>light(137,66);
+byId('right').onclick=()=>light(332,71);
+byId('front').onclick=()=>light(0,90);
+byId('gain').onclick=()=>{gain=!gain;showGain();draw()};
+byId('prev').onclick=()=>select(current-1,mode);
+byId('next').onclick=()=>select(current+1,mode);
+samples.onchange=()=>select(+samples.value,mode);
+for(const id of ['full','lite'])byId(id).onclick=()=>select(current,mode,id);
+const ready=select(0,0);
 </script>
 </body>
 </html>

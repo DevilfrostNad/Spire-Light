@@ -1,12 +1,12 @@
 from pathlib import Path
 import json
-v='0.1.0'
+from version import VERSION as v
 lamps=[
  ('lhr_lit01','panel',[1.0,0.756,0.559],4.15,1.08,0.20,False),
  ('lhr_lit02','point',[0.77,0.916,1.0],4.10,1.04,None,False),
- ('lhr_panl01','faint',[0.58,0.84,1.0],2.65,0.54,0.20,False),
- ('lhr_panl02','faint',[0.89,0.95,1.0],2.50,0.48,None,True),
- ('lhr_panl03','faint',[0.89,0.96,1.0],2.65,0.52,0.20,True),
+ ('lhr_panl01','faint',[0.68,0.875,1.0],2.25,0.46,0.20,False),
+ ('lhr_panl02','faint',[0.92,0.97,1.0],2.10,0.42,None,True),
+ ('lhr_panl03','faint',[0.90,0.96,1.0],2.30,0.44,0.20,True),
  ('lhr_red01','panel',[1.0,0.48,0.305],4.15,0.94,0.20,False),
  ('lhr_trim03','faint',[0.77,0.91,1.0],2.10,0.45,None,False),
  ('lhr_wall01','strip',[0.925,0.977,1.0],4.65,1.01,None,False),
@@ -34,6 +34,7 @@ version = "{v}"
 game = "k1"
 tier = 1
 engine_api = "0.4"
+repository = "https://github.com/DevilfrostNad/Spire-Light"
 description = "Эндар Спайр. {desc}"
 redistributable = false
 
@@ -52,10 +53,10 @@ lighting = true''')
    save(s.with_suffix('.txi').relative_to(root),'clear_coat 0.0')
  for second in (False,True):
   module='end_m01ab' if second else 'end_m01aa'
-  d=dict(exposure_bias=-0.04 if second else 0.06,
-         bloom_strength=0.144 if second else 0.126,
-         pbr_specular=1.10 if second else 1.16,
-         ao_strength=1.10 if second else 1.12)
+  d=dict(exposure_bias=-0.02 if second else 0.04,
+         bloom_strength=0.134 if second else 0.118,
+         pbr_specular=1.06 if second else 1.09,
+         ao_strength=1.06 if second else 1.08)
   if full:
    d.update(ssr_strength=1.05 if second else 1.08,volumetrics_strength=1.09 if second else 1.03)
   s=f'# Spire Light / {name} / {module}\n'+settings(d)
@@ -69,15 +70,15 @@ lighting = true''')
   if full:
    for i in [1,2]:
     s+=add('flr0'+str(i),parallax_depth=0.010 if i==1 else 0.008, parallax_shadow=0.58,
-      parallax_fade_near=6.0,parallax_fade_far=16.0,height_occlusion=0.46,height_lamp_shadows=0.55,
+      parallax_fade_near=5.0,parallax_fade_far=13.0,height_occlusion=0.40,height_lamp_shadows=0.49,
       height_occlusion_specular=0.55,height_occlusion_reach=2.0,clear_coat=0.86,
       clear_coat_roughness=0.155,paint_roughen=0.08,clear_coat_highlight=0.84)
    for i in [1,2]:
-    s+=add('dor0'+str(i),clear_coat=0.73,clear_coat_roughness=0.21,paint_roughen=0.08,clear_coat_highlight=0.86)
+    s+=add('dor0'+str(i),clear_coat=0.74,clear_coat_roughness=0.205 if i==1 else 0.255,paint_roughen=0.07,clear_coat_highlight=0.75)
    for i in range(1,10):
     s+=add('wall0'+str(i),clear_coat=0.68,clear_coat_roughness=0.245,paint_roughen=0.07,clear_coat_highlight=0.71)
-  for i,t in enumerate([1.32,1.06,1.20],1):
-   extra=dict(clear_coat=0.79,clear_coat_roughness=0.19,paint_roughen=0.055,clear_coat_highlight=0.72) if full else {}
+  for i,t in enumerate([1.05,0.91,0.99] if second else [1.12,0.97,1.03],1):
+   extra=dict(clear_coat=0.69,clear_coat_roughness=0.23,paint_roughen=0.055,clear_coat_highlight=0.59) if full else {}
    s+=add('panl0'+str(i),emissive_strength=t,**extra)
   s+=add('lit01',emissive_strength=1.22 if second else 1.02)
   s+=add('lit02',emissive_strength=0.90 if second else 1.04)

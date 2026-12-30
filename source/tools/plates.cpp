@@ -32,7 +32,6 @@ unsigned char quant(double n){return (unsigned char)round(255*sat(n));}
 Pixel rgba(double r,double g,double b,double a=1){return {quant(r),quant(g),quant(b),quant(a)};}
 struct M { double h=0,rough=.5,metal=.12,cavity=1,coat=0; double red=0,green=0,blue=0; };
 struct Spec {string name;int size;string kind;int i;};
-enum {A=1};
 vector<Spec> collection(){
  vector<Spec> all;
  for(auto [kind,n,width]:vector<tuple<string,int,int>>{
@@ -53,8 +52,10 @@ M material(const Spec& s,double u,double v,int seed){
  double roll=noise(u,v,3,4,seed+9);
  double pits=step(.49,.97,noise(u,v,90,90,seed+31))*step(-.4,.51,wear);
  double scratch=step(.55,.93,noise(a,b+.003*sin(tau*a),19,363,seed+13))*step(-.63,.69,roll);
- auto groove=[&](double d,double inner,double outer,double depth,double dirt){
-   double w=band(d,inner,outer);
+ // Mask all channels together. A groove with zero displacement must not
+ // leave a rough line through the clear coat beyond the end of the cut.
+ auto groove=[&](double d,double inner,double outer,double depth,double dirt,double mask=1.){
+   double w=band(d,inner,outer)*mask;
    m.h-=depth*w; m.cavity*=1-dirt*w;
    m.rough+=.09*w; m.coat*=1-w;
  };
@@ -62,6 +63,21 @@ M material(const Spec& s,double u,double v,int seed){
    double t=band(d,0.,width);
    m.h+=amp*t; m.rough-=.071*t;m.metal+=.24*t;
  };
+ // The machined edges and the flexible seals have different responses to
+ // light. Neither carries the transparent finish of the painted panels.
+ auto bare=[&](double w,double roughness){
+   w=sat(w);
+   m.metal=mix(m.metal,.855,w);
+   m.rough=mix(m.rough,roughness,w);
+   m.coat*=1-w;
+ };
+ auto gasket=[&](double w){
+   m.metal=mix(m.metal,.015,w);
+   m.rough=mix(m.rough,.725,w);
+   m.cavity*=1-.15*w;
+   m.coat*=1-w;
+ };
+ const double scuff=step(.02,.84,wear+.27*fleck+.33*scratch);
  auto bolt=[&](double dx,double dy,double r){
    if(abs(dx)>r*1.35||abs(dy)>r*1.35)return;
    double d=hypot(dx,dy)/r;
@@ -76,26 +92,37 @@ M material(const Spec& s,double u,double v,int seed){
  };
  if(family=="flr"){
    // An inset deck joint, shallow traction routes, and recessed fasteners.
-   m.rough=.377+.025*(k-1);m.metal=.36;m.coat=.41+.038*roll-.048*wear;
+   m.rough=.445+.022*(k-1);m.metal=.095;m.coat=.40+.038*roll-.048*wear;
    double d=min(x,y);
    double cham=min(d,(x+y-.046)*.7071);
    double rail=step(.013,.019,d)*(1-step(.045,.054,d));
-   m.rough-=.048*rail; m.metal+=.22*rail;m.coat*=1-.7*rail;
+   // A narrow bright wear edge, a duller rail, then a rubber expansion joint.
+   bare(rail*(.80+.20*scuff),.35);
+   bare(band(d-.025,.0012,.004),.245);
+   gasket(band(d,.005,.012));
    groove(d,.003,.013,.54,.32);
    groove(cham-.058,.0009,.0052,.34,.23);
    lip(cham-.065,.0036,.076);
-   double c=max(step(.072,.11,x)*step(.072,.11,y),0.);
+   bare(band(cham-.065,.001,.004)*(.65+.35*scuff),.335);
+   const double c=step(.072,.11,x)*step(.072,.11,y);
+   // Polishing changes reflectance only. It must not move any lettering
+   // or introduce a ridge through the middle of the deck.
+   double polished=c*step(.23,.41,x+.024*wear)*(.73+.19*roll-.23*pits);
+   m.rough-=.113*polished;
+   m.coat*=1-.38*polished;
+   bare(c*scratch*scuff*.6,.37);
    if(k==1){
      double strip=band(x-.183,.043,.053)*step(.135,.16,y);
      double dash=band(edge(28*v),.07,.19)*strip;
      m.h+=.114*dash;m.cavity-=.032*(1-dash)*strip;
-     m.rough+=.137*strip-.067*dash;m.metal-=.21*strip;m.coat*=1-.69*strip;
-     groove(x-.247,.0007,.003,.135*step(.18,.21,y),.075*step(.18,.21,y));
-     m.rough-=.045*c*band(x-.44,.03,.17);
+     gasket(strip*.86);
+     m.rough-=.095*dash;
+     groove(x-.247,.0007,.003,.135,.075,step(.18,.21,y));
      bolt(x-.089,y-.089,.014);
    } else {
      double grout=min(abs(x-.5),abs(y-.5));
-     groove(grout,.001,.0056,.27*c,.21*c);
+     groove(grout,.001,.0056,.27,.21,c);
+     bare(c*band(grout-.008,.00075,.003)*(.52+.39*scuff),.32);
      double strike=step(.118,.135,d)*(1-step(.438,.46,max(x,y)));
      double diamond=band(edge((a+b)*16),.026,.105)*band(edge((b-a)*16),.13,.37)*strike;
      m.h+=.055*diamond;m.rough+=.07*diamond;m.coat*=1-.52*diamond;
@@ -104,28 +131,57 @@ M material(const Spec& s,double u,double v,int seed){
    }
    m.h+=.0045*grain+.0034*fleck-.020*pits-.012*scratch;
  } else if(family=="dor"){
-   m.rough=k==1?.40:.47;m.metal=.27;m.coat=k==1?.27:.22;
+   m.rough=k==1?.435:.495;m.metal=.045;m.coat=k==1?.35:.26;
    double d=min(x,y);
    double seam=min(d,(x+y-.035)*.7071);
    groove(d,.001,.006,.27,.12);
    groove(seam-.034,.0008,.004,.26,.18);
    lip(seam-.040,.004,.06);
+   double rim=step(.005,.010,d)*(1-step(.025,.030,d));
+   bare(rim,.356);
+   bare(band(seam-.040,.001,.0035)*(.75+.25*scuff),.28);
+   gasket(band(d,.002,.006));
+   // A pressure seal and two types of recessed metal guides. Restrict
+   // the bright parts to narrow strips, leaving the central paint intact.
+   const double run=step(.085,.112,y);
+   const double guide=abs(x-(k==1?.113:.145));
+   const double carrier=band(guide,.023,.027)*run;
+   m.h-=.049*carrier;
+   groove(guide-.025,.0008,.003,.154,.18,run);
+   gasket(band(guide,.019,.024)*run);
+   if(k==1){
+     const double rib=band(edge(24*b),.15,.22)*band(guide,.012,.017)*run;
+     m.h+=.10*rib;
+     bare(rib,.335);
+   }else{
+     const double slide=band(guide-.010,.0035,.006)*run;
+     m.h+=.085*slide;
+     bare(slide,.271);
+     groove(guide,.001,.004,.06,.12,run);
+   }
+   bare(band(guide-.031,.001,.004)*run*(.30+.7*scuff),.33);
    bolt(x-.061,y-.061,.011);
-   double border=band(x-.117,.019,.02)*step(.09,.109,y);
-   double cross=band(edge(v*35),.035,.13)*border;
-   m.rough+=.064*border;m.h-=.04*cross;m.cavity-=.057*cross;
    m.h+=.0048*grain+.0029*fleck-.013*pits-.008*scratch;
  } else if(family=="wall"){
-   m.rough=.455+.041*(k%4);m.metal=.11+.038*(k%3);m.coat=.14+.032*(k%3);
+   m.rough=.471+.036*(k%4);m.metal=.041+.013*(k%3);m.coat=.15+.024*(k%3);
    double d=min(x,y);
    groove(d,.001,.006,.19,.075);
    if(k==2||k==3||k==7||k==8){
      double seam=min(d,(x+y-.028)*.7071);
      groove(seam-.032,.001,.0054,.165,.105);
      lip(seam-.04,.0045,.045);
+     bare(band(seam-.041,.0015,.005)*(.50+.45*scuff),.345);
      bolt(x-.072,y-.072,.0105);
    }
-   if(k%2==0) m.h+=.004*sin(tau*52*b);
+   if(k%2==0) m.h+=.004*sin(tau*36*b);
+   // Satin painted walls contrast with the machined frame and the
+   // softer, dull polymer liners. No new geometry or signage.
+   if(k==4||k==5||k==6){
+     const double liner=step(.08,.14,d);
+     m.rough+=.074*liner;
+     m.metal*=1-.78*liner;
+     m.coat*=1-.80*liner;
+   }
    m.h+=.006*grain+.0037*fleck-.015*pits-.011*scratch;
  } else if(family=="trim"||family=="pipe"){
    m.rough=.302+.018*(k%3);m.metal=.68-.062*(k%3);m.coat=0;
@@ -143,17 +199,30 @@ M material(const Spec& s,double u,double v,int seed){
    bolt(x-.037,y-.037,.012);
    if(family=="tech"){
      double comb=band(x-.18,.05,.058)*step(.11,.14,y);
-     groove(edge(20*b)/20.,.002,.007,.15*comb,.18*comb);
+     groove(edge(20*b)/20.,.002,.007,.15,.18,comb);
+     gasket(comb*.67);
    }
    m.h+=.0068*grain+.0042*fleck-.016*pits-.01*scratch;
  } else if(family=="panl"){
-   m.rough=.285+.016*k;m.metal=.046;m.coat=.46;
-   double screen=step(.01,.062,min(x,y));
-   double scan=.5+.5*cos(tau*48*v);
-   double cell=.5+.5*cos(tau*32*u);
-   double emission=screen*(.062+.041*scan+.016*cell);
-   m.red=emission*.32;m.green=emission*(k==2?.63:.80);m.blue=emission;
-   m.h+=.0015*grain+.0016*fleck+.004*scan;
+   // Restrict added light to different banks of frosted edge lenses.
+   // The middle half of the UV square stays dark on all three overlays.
+   // These are soft, static optical details without invented display text.
+   const double side=k==2?y:x, along=k==2?u:v;
+   const double margin=step(.073,.112,edge(along));
+   const double broad=band(side-.126,.039,.096)*margin;
+   const double cell=band(edge(along*(k==1?7:5)),.252,.423);
+   const double focus=k==3?
+       max(broad*cell,band(y-.094,.03,.065)*step(.25,.33,x)*.72):
+       broad*(.24+.76*cell);
+   double glass=step(.035,.07,min(x,y));
+   double scan=.5+.5*cos(tau*(k==2?22:27)*along);
+   double emission=focus*(.138+.026*scan);
+   m.red=emission*(k==2?.54:.38);
+   m.green=emission*(k==2?.73:.84);
+   m.blue=emission;
+   m.rough=mix(.563,.35+.015*k,glass)-.061*focus;
+   m.metal=.021;m.coat=.35*glass;
+   m.h+=.0013*grain+.0012*fleck+.003*focus*scan;
    groove(min(x,y),.001,.016,.093,.092);
  } else if(family=="lit"){
    m.rough=.38;m.metal=.04;m.coat=0;
@@ -175,18 +244,38 @@ struct Map{
  int n;
  vector<Pixel> px;
  Map(int size):n(size),px(size*size) {}
- Map half(bool normal=false,bool flatten=false) const {
+ // Box filter in the space of the quantity being sampled. For the Lite
+ // roughness map, preserve part of the lost subpixel normal variance.
+ Map half(const string& suffix,const Map& normals) const {
    Map m(n/2);
    for(int j=0;j<m.n;j++)for(int i=0;i<m.n;i++){
-     double c[4]={0};
+     double c[4]={0},mean[3]={0},rough2=0.;
      for(int y=0;y<2;y++)for(int x=0;x<2;x++){
-       Pixel p=px[(2*j+y)*n+2*i+x];for(int d=0;d<4;d++)c[d]+=p[d]/(255.*4);
+       int index=(2*j+y)*n+2*i+x;
+       const Pixel& p=px[index];
+       for(int d=0;d<4;d++){
+         const double value=p[d]/255.;
+         c[d]+=.25*(suffix=="e"&&d<3?pow(value,2.2):value);
+       }
+       if(suffix=="rm"){
+         const Pixel& nn=normals.px[index];
+         const double nx=nn[0]-127.5,ny=nn[1]-127.5,nz=nn[2]-127.5;
+         const double w=.25/sqrt(nx*nx+ny*ny+nz*nz);
+         mean[0]+=nx*w;mean[1]+=ny*w;mean[2]+=nz*w;
+         rough2+=.25*double(p[0])*p[0]/(255.*255.);
+       }
      }
-     if(normal) {
+     if(suffix=="n") {
        double len=sqrt(pow(c[0]-.5,2)+pow(c[1]-.5,2)+pow(c[2]-.5,2));
        for(int d=0;d<3;d++)c[d]=.5+.5*(c[d]-.5)/max(1e-6,len);
+     } else if(suffix=="e"){
+       for(int d=0;d<3;++d)c[d]=pow(c[d],1./2.2);
+     } else if(suffix=="rm"){
+       const double variance=sat(1.-mean[0]*mean[0]-mean[1]*mean[1]-mean[2]*mean[2]);
+       c[0]=min(.89,sqrt(rough2+min(.045,.28*variance)));
+       c[3]=1.;
      }
-     m.px[j*m.n+i]=rgba(c[0],c[1],c[2],flatten?1.:c[3]);
+     m.px[j*m.n+i]=rgba(c[0],c[1],c[2],c[3]);
    }
    return m;
  }
@@ -228,7 +317,7 @@ int main(){
     auto save=[&](Map& map,string suffix){
       string base="/override/"+s.name+"_"+suffix+".tga";
       map.write("work/full"+base);
-      if(suffix!="h")map.half(suffix=="n",suffix=="rm").write("work/lite"+base);
+      if(suffix!="h")map.half(suffix,norm).write("work/lite"+base);
     };
     save(norm,"n");save(rm,"rm");
     if(relief)save(height,"h");
