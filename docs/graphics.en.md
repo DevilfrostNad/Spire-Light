@@ -4,6 +4,7 @@
 
 The Windows installer includes the core packages and rendering changes. Manual instructions below are for testing, development and individual components.
 
+- [1.3 · Nexus and K1R](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0) adds local import for seven visual packs, separate K1R saves and Jedi Academy diagnostics.
 - [1.2 · Catalog and upgrades](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.2.0) adds downloadable mods, Russian translation archives, version checks and optional automatic upgrades.
 - [1.1 · Launcher](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.1.0) adds graphics and combat settings, mod management, lightmaps and a performance test.
 - [1.0 · Windows installer](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.0.0) bundles a patched KJK build and the core graphics packs in one EXE.

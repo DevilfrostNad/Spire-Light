@@ -6,10 +6,10 @@
   Графический мод и лаунчер для <strong>Knights of the Old Republic I</strong> на движке KJK.
 </p>
 
-<h3 align="center"><a href="https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.2.0/Spire-Light-Setup-1.2.0-x64.exe">↓ Скачать Spire Light 1.2.0 для Windows x64</a></h3>
+<h3 align="center"><a href="https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.3.0/Spire-Light-Setup-1.3.0-x64.exe">↓ Скачать Spire Light 1.3.0 для Windows x64</a></h3>
 
 <p align="center">
-  <a href="installer/README.md">Инструкция</a> · <a href="https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.2.0">Выпуск и SHA-256</a> · <a href="docs/README.en.md">English</a>
+  <a href="installer/README.md">Инструкция</a> · <a href="https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0">Выпуск и SHA-256</a> · <a href="docs/README.en.md">English</a>
 </p>
 
 ## Быстрый старт
@@ -18,11 +18,12 @@
 2. Запусти скачанный EXE и проверь папки игр. Нажми **Установить** или **Обновить установку**.
 3. Выбери **Открыть лаунчер → Играть**. Дождись первого импорта. Дальше используй ярлык **Spire Light**.
 
-По умолчанию выбран классический бой с паузой. Для боя в реальном времени понадобится Jedi Academy.
+По умолчанию выбран классический бой с паузой. Для боя в реальном времени понадобится [Jedi Academy](installer/README.md#боевая-система).
 
 | Что хочешь сделать | Где найти |
 | --- | --- |
-| Скачать моды | [Моды → Каталог модов](installer/README.md#моды) |
+| Установить моды | [Каталог](installer/README.md#моды) · [Nexus Mods](installer/README.md#nexus-mods) |
+| Вернуть вырезанные сцены и задания | [Моды → Сюжет · K1R](installer/README.md#kotor-1-restoration) |
 | Добавить русскую озвучку и текст | [Русификаторы → Скачать перевод](installer/README.md#русификаторы) |
 | Включить автообновление | [Обновления → Автообновление](installer/README.md#как-обновить-сменить-графику-или-удалить) |
 
@@ -30,9 +31,9 @@
 <summary>Посмотреть лаунчер</summary>
 
 <p>
-  <a href="docs/assets/launcher-v12.png"><img src="docs/assets/launcher-v12.png" width="32%" alt="Главная"></a>
-  <a href="docs/assets/catalog-v12.png"><img src="docs/assets/catalog-v12.png" width="32%" alt="Каталог модов"></a>
-  <a href="docs/assets/updates-v12.png"><img src="docs/assets/updates-v12.png" width="32%" alt="Обновления"></a>
+  <a href="docs/assets/launcher-v13.png"><img src="docs/assets/launcher-v13.png" width="32%" alt="Главная"></a>
+  <a href="docs/assets/nexus-v13.png"><img src="docs/assets/nexus-v13.png" width="32%" alt="Nexus Mods"></a>
+  <a href="docs/assets/restoration-v13.png"><img src="docs/assets/restoration-v13.png" width="32%" alt="KotOR 1 Restoration"></a>
 </p>
 
 </details>

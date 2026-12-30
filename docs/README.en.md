@@ -6,10 +6,10 @@
   A graphics mod and launcher for <strong>Knights of the Old Republic I</strong> on KJK.
 </p>
 
-<h3 align="center"><a href="https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.2.0/Spire-Light-Setup-1.2.0-x64.exe">↓ Download Spire Light 1.2.0 for Windows x64</a></h3>
+<h3 align="center"><a href="https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.3.0/Spire-Light-Setup-1.3.0-x64.exe">↓ Download Spire Light 1.3.0 for Windows x64</a></h3>
 
 <p align="center">
-  <a href="../installer/README.md">Illustrated guide (RU)</a> · <a href="https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.2.0">Release and SHA-256</a> · <a href="../README.md">Русский</a>
+  <a href="../installer/README.md">Illustrated guide (RU)</a> · <a href="https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0">Release and SHA-256</a> · <a href="../README.md">Русский</a>
 </p>
 
 ## Quick start
@@ -22,7 +22,8 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 
 | Task | Where to go |
 | --- | --- |
-| Download catalog mods | [Моды → Каталог модов](../installer/README.md#моды) |
+| Install mods | [Catalog](../installer/README.md#моды) · [Nexus Mods](../installer/README.md#nexus-mods) |
+| Restored quests and dialogue | [KotOR 1 Restoration](../installer/README.md#kotor-1-restoration) · experimental, separate saves |
 | Download Russian text and voices | [Русификаторы → Скачать перевод](../installer/README.md#русификаторы) |
 | Enable automatic upgrades | [Обновления → Автообновление](../installer/README.md#как-обновить-сменить-графику-или-удалить) |
 
@@ -30,9 +31,9 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 <summary>Preview the launcher</summary>
 
 <p>
-  <a href="assets/launcher-v12.png"><img src="assets/launcher-v12.png" width="32%" alt="Home"></a>
-  <a href="assets/catalog-v12.png"><img src="assets/catalog-v12.png" width="32%" alt="Mod catalog"></a>
-  <a href="assets/updates-v12.png"><img src="assets/updates-v12.png" width="32%" alt="Updates"></a>
+  <a href="assets/launcher-v13.png"><img src="assets/launcher-v13.png" width="32%" alt="Home"></a>
+  <a href="assets/nexus-v13.png"><img src="assets/nexus-v13.png" width="32%" alt="Nexus Mods"></a>
+  <a href="assets/restoration-v13.png"><img src="assets/restoration-v13.png" width="32%" alt="KotOR 1 Restoration"></a>
 </p>
 
 </details>
