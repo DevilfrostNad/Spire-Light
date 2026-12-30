@@ -36,8 +36,8 @@ func destination(path string) (string, error) {
 }
 
 type snapshot struct {
-	previous          installation
-	settings, profile []byte
+	previous                    installation
+	settings, profile, launcher []byte
 }
 
 func (s installer) snapshot() (snapshot, error) {
@@ -47,6 +47,9 @@ func (s installer) snapshot() (snapshot, error) {
 		return state, err
 	}
 	if state.profile, err = existing(s.root, profilePath); err != nil {
+		return state, err
+	}
+	if state.launcher, err = existing(s.root, prefsPath); err != nil {
 		return state, err
 	}
 	state.previous, err = s.previous()

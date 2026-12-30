@@ -454,7 +454,7 @@ func (h *hub) updatesPage() {
 		}
 		browse(h.hwnd, url)
 	})
-	h.line(updates, "", "Проверять наличие новой версии при запуске", 336)
+	h.txt(updates, "", "Проверять наличие новой версии при запуске", 264, 336, 546, 27, 16, soft, false)
 	h.btn(updates, "auto", "", 840, 330, 110, 40, "", func() { h.change(func(s *session) { s.p.AutoCheck = !s.p.AutoCheck }) })
 	h.line(updates, "", "При проверке отправляется только запрос к GitHub. Загрузка вручную.", 413)
 	h.line(updates, "", "Скачайте EXE новой версии и закройте лаунчер. Запустите скачанный файл", 449)

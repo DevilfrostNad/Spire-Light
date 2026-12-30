@@ -424,7 +424,27 @@ func (s installer) install(o options) (string, error) {
 	if err = s.confirm(state); err != nil {
 		return "", err
 	}
-	if err = replace(s.root, stage, []string{"App", profilePath, configPath}); err != nil {
+	parts := []string{"App", profilePath, configPath}
+	if state.launcher != nil {
+		var p preferences
+		if json.Unmarshal(state.launcher, &p) != nil || !validPreset(p.Preset) {
+			return "", fmt.Errorf("Файл User/launcher.json занят или повреждён. Сохраните его отдельно.")
+		}
+		p.Preset = i.Preset
+		p.Geometry = i.Geometry
+		if !p.LocalModels && (!o.KeepModels || !i.Models) {
+			p.Characters = i.Models
+		}
+		data, e := json.MarshalIndent(p, "", "  ")
+		if e != nil {
+			return "", e
+		}
+		if err = save(stage, prefsPath, data); err != nil {
+			return "", err
+		}
+		parts = append(parts, prefsPath)
+	}
+	if err = replace(s.root, stage, parts); err != nil {
 		return "", err
 	}
 	notice := ""

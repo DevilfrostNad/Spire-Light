@@ -195,14 +195,14 @@ func (h *hub) lightPage() {
 	h.btn(lights, "", "Файлы и описание пакета   ↗", 264, 474, 299, 42, "accent", func() { browse(h.hwnd, lighting.ReleaseURL) })
 }
 func (h *hub) doLight(action, folder string) {
+	if (action == "get" || action == "import") && !alert(h.hwnd, "Установить карты света KOTOR I в общий кэш KJK? Если набор уже есть, он будет заменён после проверки файлов.", 0x124) {
+		return
+	}
 	h.work("Проверяем карты освещения…", action == "get" || action == "import", func(ctx context.Context, s session, report func(int, string)) (func(), error) {
 		var state lighting.State
 		var err error
 		switch action {
 		case "get", "import":
-			if !confirmLightReplace(ctx, s) {
-				return nil, fmt.Errorf("Для замены пакета удалите прежние карты KOTOR I из кэша после проверки.")
-			}
 			if action == "get" {
 				state, err = lighting.Install(ctx, s.command, report)
 			} else {
@@ -219,7 +219,7 @@ func (h *hub) doLight(action, folder string) {
 		return func() {
 			caption := "Карты не установлены. Используйте обычное освещение Enhanced."
 			if state.Broken {
-				caption = "Пакет повреждён. Удалите его перед повторной установкой."
+				caption = "Пакет повреждён. Повторите установку."
 			}
 			if state.Installed {
 				caption = fmt.Sprintf("Карты установлены. Локаций в наборе — %d.", state.Areas)
@@ -236,11 +236,6 @@ func (h *hub) doLight(action, folder string) {
 		}, nil
 	})
 }
-func confirmLightReplace(ctx context.Context, s session) bool {
-	state, err := lighting.Status(ctx, s.command)
-	return err == nil && !state.Installed && !state.Broken
-}
-
 func (h *hub) speedPage() {
 	h.head(speed, "Тест производительности", "Равнина Дантуина    /    5 с прогрева    /    8 с измерения")
 	h.sub(speed, "Один ракурс с текущим профилем графики", 163)

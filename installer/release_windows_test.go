@@ -73,6 +73,15 @@ assets=true
 	if strings.Contains(string(list), "spire-light-dantooine-haze") {
 		t.Fatal("disabled layer loaded")
 	}
+	// Verify the benchmark entry point in the actual player build without
+	// trying to render a scene from mock game data.
+	help, err := state.command(ctx, "play", "--help").CombinedOutput()
+	testOK(t, err)
+	for _, flag := range []string{"--stage", "--headless", "--cmds", "--size"} {
+		if !strings.Contains(string(help), flag) {
+			t.Fatalf("missing KJK play option %s: %.220s", flag, help)
+		}
+	}
 	_, err = lighting.Status(ctx, state.command)
 	testOK(t, err)
 	folder := filepath.Join(filepath.Dir(s.root), "JA")

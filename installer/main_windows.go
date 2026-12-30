@@ -337,6 +337,10 @@ func start() error {
 	if old, e := readRecord(root); e == nil {
 		u.installed = old
 		u.preset = old.Preset
+		if session, err := loadSession(root, old); err == nil {
+			u.preset = session.p.Preset
+			u.installed.Geometry = session.p.Geometry
+		}
 		if discover.Validate(old.K1, old.K2) == nil {
 			u.path1, u.path2 = old.K1, old.K2
 		}
