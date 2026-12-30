@@ -1,0 +1,90 @@
+"""Offline checks for packaging. Tests never run the synthetic PE header."""
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+import build
+
+
+class WindowsPlayer(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.stage = self.home / "payload"
+        self.stage.mkdir()
+        dos = bytearray(128)
+        dos[:2] = b"MZ"
+        struct.pack_into("<I", dos, 60, 80)
+        dos[80:86] = b"PE\0\0\x64\x86"
+        dos[104:106] = b"\x0b\x02"
+        self.exe = self.stage / "kjk.exe"
+        self.exe.write_bytes(dos)
+        for name in build.FILES[1:-1]:
+            (self.stage / name).write_bytes(b"synthetic notice")
+
+    def test_exact_package_and_provenance(self):
+        for name in ("extra.mdl", "steam_api64.dll", "nvngx_dlss.dll", "game.bif", "save.sav"):
+            (self.stage / name).write_bytes(b"never copied")
+        first = self.home / "first.zip"
+        second = self.home / "second.zip"
+        build.pack(self.stage, first)
+        build.pack(self.stage, second)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        with zipfile.ZipFile(first) as z:
+            self.assertEqual(set(z.namelist()), {"kjk.exe", "LICENSE.txt", "NOTICE.txt",
+                                                 "THIRD-PARTY-LICENSES.html", "SPIRE-ENGINE.json"})
+            doc = json.loads(z.read("SPIRE-ENGINE.json"))
+            self.assertEqual(doc["engine"], "0.26.1")
+            self.assertEqual(doc["spire"], build.SPIRE)
+            self.assertEqual(doc["commit"], build.COMMIT)
+            self.assertEqual(doc["sha256"], hashlib.sha256(z.read("kjk.exe")).hexdigest())
+            patch_file = build.MODELS / "Spire-Light-Engine-K1-0.7.0.patch"
+            patch_data = patch_file.read_bytes().replace(b"\r\n", b"\n")
+            self.assertEqual(doc["patch_sha256"], hashlib.sha256(patch_data).hexdigest())
+
+    def test_wrong_architecture_or_missing_licence(self):
+        (self.stage / "LICENSE.txt").unlink()
+        with self.assertRaisesRegex(ValueError, "LICENSE.txt"):
+            build.pack(self.stage, self.home / "bad.zip")
+        bad = self.exe.read_bytes().replace(b"\x64\x86", b"\x4c\x01")
+        self.exe.write_bytes(bad)
+        with self.assertRaisesRegex(ValueError, "64-bit"):
+            build.check_exe(self.exe)
+
+    def test_smoke_requires_both_mods_in_new_profile(self):
+        calls = []
+
+        def fake(args, cwd, env, **kwargs):
+            self.assertEqual(cwd, self.stage)
+            self.assertEqual(Path(env["KJK_HOME"]), self.home / "profile")
+            calls.append(args[1])
+            if args[1] == "--version":
+                return f"kjk v{build.ENGINE} ({build.COMMIT}-dirty)"
+            if args[2] == "add":
+                self.assertTrue(args[3].is_file())
+                self.assertTrue(args[3].is_relative_to(self.home / "profile" / "mods"))
+                return '{"ok": true}'
+            rows = [{"name": k, "enabled": True} for k in build.PACKS]
+            rows[-1]["paused"] = "M201"
+            return json.dumps({"ok": True, "game": "k1", "mods": rows})
+
+        with patch.object(build.subprocess, "check_output", fake):
+            with self.assertRaisesRegex(ValueError, "Both graphics"):
+                build.smoke(self.stage, self.home)
+        self.assertEqual(calls, ["--version", "mod", "mod", "mod"])
+
+    def test_wrong_commit_never_gets_checked_out(self):
+        with patch.object(build.subprocess, "run") as command:
+            with patch.object(build.subprocess, "check_output", return_value="0" * 40):
+                with self.assertRaisesRegex(ValueError, "revision"):
+                    build.checkout(self.home / "src")
+        self.assertEqual(command.call_count, 1)
+        self.assertIn("--no-checkout", command.call_args.args[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

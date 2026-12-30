@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/spire-windows.yml'
-      - 'installer/engine/**'
+      - 'installer/engine/*.py'
       - 'experimental/models/**'
       - 'dist/0.2.0/*.zip'
       - 'dist/0.4.0/Spire-Light-Dantooine-Haze-*.zip'
@@ -47,7 +47,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: spire-engine-x64
       - name: Publish the verified engine once per version
