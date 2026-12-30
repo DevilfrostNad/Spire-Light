@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"spirelight/discover"
+	"spirelight/shading"
 )
 
 // Config uses the launcher's verified absolute paths. Profile stays where
@@ -28,6 +29,7 @@ type Config struct {
 	Settings             map[string]string
 	Geometry, Portraits  bool
 	MergeTransparency    bool
+	LightmapGuard        bool
 	Edges                discover.EdgeFilters
 	Grass, Detail        string
 }
@@ -120,6 +122,11 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	cmd := exec.CommandContext(ctx, cfg.Exe, cfg.Scene.arguments(cfg.Profile, size)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work)
+	if cfg.LightmapGuard {
+		if err = shading.Attach(cmd, work, linked); err != nil {
+			return res, err
+		}
+	}
 	cmd.WaitDelay = 2 * time.Second
 	hideConsole(cmd)
 	progress(10, cfg.Scene.Name()+" · Загрузка · "+size)
@@ -145,6 +152,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.Size = size
 	res.MergeTransparency = cfg.MergeTransparency
 	res.EdgeFilters = cfg.Edges.Description()
+	res.LightmapGuard = cfg.LightmapGuard
 	res.RaysRequested = settings["display.shadows"] == "ultra"
 	res.FSRRequested = strings.HasPrefix(strings.TrimSpace(settings["display.msaa"]), "fsr_")
 	res.BakedFallback = cfg.Settings["display.lighting"] == "baked"

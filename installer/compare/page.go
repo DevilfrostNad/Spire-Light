@@ -105,6 +105,9 @@ func (cfg Config) page(before []byte, after shot, pack bool) []byte {
 		changes = append(changes, "Кожа, глаза и волосы")
 		info = append(info, after.materials.report())
 	}
+	if cfg.LightmapGuard {
+		info = append(info, "На обоих кадрах включена защита стыков карты освещения.")
+	}
 	if edges := cfg.Edges.Description(); edges != "" {
 		info = append(info, "На обоих кадрах запрошены фильтры границ — "+edges+".")
 	}

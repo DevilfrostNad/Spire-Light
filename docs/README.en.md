@@ -16,9 +16,9 @@
 
 ## In-game testing
 
-[Windows field results (RU)](field-tests.md) cover the opening dialogue, equipment, droids and rifle fire. On a Radeon 890M the new launcher kept particles at full resolution with no green blocks in 24 Endar Spire corridor frames. It disables transparent layer merging by default. In Preview 1 try **Effects Quality → Low**. Bridge windows still need a check during story combat.
+[Windows field results (RU)](field-tests.md) cover the opening dialogue, equipment, droids and rifle fire. On a Radeon 890M the new launcher kept particles at full resolution with no green blocks in 24 Endar Spire corridor frames. It disables transparent layer merging by default. In Preview 1 try **Effects Quality → Low**. In a separate bridge combat test the screen-space detector flagged 17 of 108 frames with merging and none of 108 without it.
 
-Source builds from `main` now include separate effects controls and an Endar Spire FPS scene. The downloads above are the existing releases.
+Source builds from `main` now include an Endar Spire FPS scene, [optional lightmap seam protection](field-tests.md#стыки-на-песке), tone mapping, exposure and [ray tracing controls](field-tests.md#трассировка-лучей). The FPS report checks for active tracing on both measurement boundaries. The experimental SSR and contact filters require a new engine build. The downloads above are the existing releases.
 
 ## Quick start
 

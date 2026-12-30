@@ -122,6 +122,57 @@ func TestLiveBenchmarkLoop(t *testing.T) {
 	}
 }
 
+// Run the actual launcher -> benchmark -> KJK path, with no GUI changes.
+// Opt in separately because this test requires working hardware ray queries.
+func TestLiveLighting(t *testing.T) {
+	root := os.Getenv("SPIRE_LIVE_ROOT")
+	if !filepath.IsAbs(root) || os.Getenv("SPIRE_LIVE_RAYS") != "1" {
+		t.Skip("requires a local Spire installation, both games and a ray-capable GPU")
+	}
+	i, err := readRecord(root)
+	testOK(t, err)
+	s, err := loadSession(root, i)
+	testOK(t, err)
+	if s.p.K1R || s.p.Russian || s.p.LocalModels || s.p.UseOverride {
+		t.Skip("requires the base profile")
+	}
+	files := map[string][]byte{}
+	for _, key := range []string{configPath, prefsPath, runPath, profilePath} {
+		body, err := existing(root, key)
+		testOK(t, err)
+		files[key] = body
+	}
+	t.Cleanup(func() {
+		for key, before := range files {
+			body, err := existing(root, key)
+			testOK(t, err)
+			if !bytes.Equal(before, body) || (before == nil) != (body == nil) {
+				t.Errorf("changed session file: %s", key)
+			}
+		}
+	})
+	s.settings["display.size"] = "1920x1080"
+	s.settings["display.lighting"] = "enhanced"
+	s.settings["game.combat_mode"] = classic
+	s.settings["display.rt_direct"] = "auto"
+	s.settings["display.rt_gi"] = "true"
+	s.settings["display.rt_reflections"] = "true"
+	s.settings["display.ssr"] = "full"
+	s.p.LightmapGuard = true
+	for _, scene := range []benchmark.Scene{benchmark.EndarSpire, benchmark.Dantooine} {
+		for _, aa := range []string{"taa", "fsr_quality"} {
+			s.setScale(aa)
+			s.setUltra(true)
+			r, err := s.measureScene(context.Background(), scene, nil)
+			testOK(t, err)
+			if !r.RaysRequested || !r.RaysActive || !r.LightmapGuard || (aa == "fsr_quality" && !r.FSRReady) {
+				t.Fatalf("unexpected %s result: %+v", aa, r)
+			}
+			t.Logf("%s · %s", aa, r.String())
+		}
+	}
+}
+
 func TestBenchmarkPlayerRelease(t *testing.T) {
 	for _, busy := range []int{0, 1, 3, 100} {
 		var checks int

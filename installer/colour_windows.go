@@ -43,7 +43,10 @@ func (h *hub) lightPairs(page, y int, rows []lightOption) {
 func (h *hub) colourPage() {
 	h.head(colour, "Свет и вода", "Сила отражений и объёмного света действует только при включённом эффекте.")
 	h.lightPairs(colour, 158, colourRows)
-	h.sub(colour, "Фильтры границ · эксперимент", 322)
+	h.sub(colour, "Фильтры границ · эксперимент", 318)
+	h.btn(colour, "mapSeams", "", 622, 316, 328, 40, "", func() {
+		h.change(func(s *session) { s.p.LightmapGuard = !s.p.LightmapGuard })
+	})
 	h.pair(colour, "edgeSSR", "Отражения", 264, 365, 328, func() {
 		if h.s.edgeSupport {
 			h.change(func(s *session) { s.p.Edges.SSR = !s.p.Edges.SSR })
@@ -54,7 +57,8 @@ func (h *hub) colourPage() {
 			h.change(func(s *session) { s.p.Edges.Contact = !s.p.Edges.Contact })
 		}
 	})
-	h.line(colour, "edgeHint", "", 424)
+	h.line(colour, "edgeHint", "", 414)
+	h.line(colour, "", "Защита стыков сглаживает перепады света на песке и других поверхностях.", 441)
 	h.btn(colour, "", "К эффектам", 264, 497, 210, 43, "", func() { h.show(effects) })
 	h.btn(colour, "", "Сбросить цвет", 486, 497, 212, 43, "", func() {
 		h.change(func(s *session) { s.resetColour() })
@@ -113,6 +117,9 @@ func (h *hub) refreshColour() {
 			h.put(row.key, row.label(h.s.lightValue(row)))
 		}
 	}
+	guard := h.s.p.LightmapGuard
+	h.put("mapSeams", "Защита стыков   ·   "+choose(guard, "Вкл.", "Выкл."))
+	h.active[h.fields["mapSeams"]] = guard
 	edges := h.s.edgeFilters()
 	var enabled uintptr
 	if h.s.edgeSupport && !h.busy {
@@ -124,7 +131,7 @@ func (h *hub) refreshColour() {
 		h.put(key, choose(h.s.edgeSupport, choose(on, "Вкл.", "Выкл."), "Недоступно"))
 		enableWin.Call(b, enabled)
 	}
-	h.put("edgeHint", choose(h.s.edgeSupport, "Фильтры работают при включённых отражениях или контактных тенях.", "Для фильтров нужен движок Spire Light с патчем границ."))
+	h.put("edgeHint", choose(h.s.edgeSupport, "Фильтры работают при включённых отражениях или контактных тенях.", "Для фильтров теней и отражений нужен новый движок Spire Light."))
 	shadows := h.s.settings["display.shadows"]
 	h.active[h.fields["rayOn"]] = shadows == "ultra"
 	h.active[h.fields["rayOff"]] = shadows == "high"

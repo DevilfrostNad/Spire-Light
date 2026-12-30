@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"spirelight/discover"
+	"spirelight/shading"
 )
 
 // All paths are absolute. The launcher verifies Exe before calling Run.
@@ -27,6 +28,7 @@ type Config struct {
 	Settings                    map[string]string
 	Geometry, People, Portraits bool
 	MergeTransparency           bool
+	LightmapGuard               bool
 	Edges                       discover.EdgeFilters
 }
 
@@ -264,6 +266,11 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 		"--headless", "--size", size, "--cmds", script)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work, after)
+	if cfg.LightmapGuard {
+		if err := shading.Attach(cmd, work, linked); err != nil {
+			return result, err
+		}
+	}
 	cmd.WaitDelay = 2 * time.Second
 	var log startupLog
 	cmd.Stderr, cmd.Stdout = &log, &log

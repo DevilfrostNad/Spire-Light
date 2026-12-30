@@ -196,6 +196,8 @@ func TestSetupEXE(t *testing.T) {
 	button("35 %")
 	click("Свет и вода")
 	control("STATIC", "Экспозиция")
+	click("Защита стыков   ·   Выкл.")
+	button("Защита стыков   ·   Вкл.")
 	click("0 EV")
 	button("+0,3 EV")
 	click("Сбросить цвет")
@@ -262,7 +264,7 @@ func TestSetupEXE(t *testing.T) {
 	if state.settings["display.msaa"] != "fsr_quality" || state.settings["display.frame_gen"] != "off" || state.settings["display.frame_limit"] != "60" || state.settings["display.effects"] != "low" {
 		t.Fatal("portable settings did not persist")
 	}
-	if state.settings["display.shadows"] != "high" || state.settings["display.exposure_bias"] != "0.0" {
+	if !state.p.LightmapGuard || state.settings["display.shadows"] != "high" || state.settings["display.exposure_bias"] != "0.0" {
 		t.Fatal("RT and colour choices did not persist")
 	}
 	if state.settings["display.dark_room_light"] != "0.35" {

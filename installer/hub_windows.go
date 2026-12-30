@@ -397,7 +397,7 @@ func (h *hub) change(fn func(*session)) {
 		h.fail(err)
 		return
 	}
-	if !maps.Equal(h.s.settings, s.settings) || h.s.p.Edges != s.p.Edges {
+	if !maps.Equal(h.s.settings, s.settings) || h.s.p.Edges != s.p.Edges || h.s.p.LightmapGuard != s.p.LightmapGuard {
 		h.clearMeasurement()
 	}
 	h.s = s

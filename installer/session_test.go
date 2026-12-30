@@ -11,6 +11,38 @@ import (
 	"testing"
 )
 
+func TestSeamGuardIsOptInAndIsolated(t *testing.T) {
+	setup, o := testInstaller(t)
+	i := installTest(t, setup, o)
+	s, err := loadSession(setup.root, i)
+	testOK(t, err)
+	t.Setenv("KJK_SHADER_DIR", t.TempDir())
+	want := maps.Clone(s.settings)
+	for _, on := range []bool{false, true, false} {
+		s.p.LightmapGuard = on
+		testOK(t, s.store(""))
+		reloaded, err := loadSession(setup.root, i)
+		testOK(t, err)
+		if reloaded.p.LightmapGuard != on || !maps.Equal(want, reloaded.settings) {
+			t.Fatal("isolated shader preference not preserved")
+		}
+		cmd, err := reloaded.playerCommand()
+		testOK(t, err)
+		count := 0
+		for _, kv := range cmd.Environ() {
+			if path, ok := strings.CutPrefix(kv, "KJK_SHADER_DIR="); ok {
+				count++
+				if filepath.Dir(path) != filepath.Join(setup.root, "User") {
+					t.Fatal("leaked external shader folder")
+				}
+			}
+		}
+		if on && count != 1 || !on && count != 0 {
+			t.Fatal(on, count)
+		}
+	}
+}
+
 func TestTransparencyIsIndependentAndPersistent(t *testing.T) {
 	setup, o := testInstaller(t)
 	record := installTest(t, setup, o)
@@ -30,7 +62,9 @@ func TestTransparencyIsIndependentAndPersistent(t *testing.T) {
 			t.Fatal("changed KJK settings or lost launcher option")
 		}
 		var values []string
-		for _, entry := range restored.playerCommand().Environ() {
+		cmd, err := restored.playerCommand()
+		testOK(t, err)
+		for _, entry := range cmd.Environ() {
 			k, v, _ := strings.Cut(entry, "=")
 			if strings.EqualFold(k, "KJK_LEGACY_BLEND_MERGE") {
 				values = append(values, v)

@@ -109,7 +109,9 @@ func TestEdgeOptionsMatchTheInstalledEngine(t *testing.T) {
 	}
 	s.p.Edges.Contact = false
 	var flags []string
-	for _, entry := range s.playerCommand().Environ() {
+	cmd, err := s.playerCommand()
+	testOK(t, err)
+	for _, entry := range cmd.Environ() {
 		if strings.Contains(entry, "_EDGES=") {
 			flags = append(flags, entry)
 		}

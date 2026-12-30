@@ -81,7 +81,8 @@ func TestSteamAndDesktopShareThePlayerCommand(t *testing.T) {
 	if err := checkSteamK1(s.base.K1, []string{filepath.Join(o.K1, "swkotor.exe")}, os.Getenv("SteamAppId"), ""); err != nil {
 		t.Fatal(err)
 	}
-	cmd := s.playerCommand()
+	cmd, err := s.playerCommand()
+	testOK(t, err)
 	if cmd.Path != filepath.Join(s.root, playerPath) || len(cmd.Args) != 5 || cmd.Args[1] != "--game" || cmd.Args[2] != "k1" || cmd.Args[3] != "--profile" || cmd.Args[4] != filepath.Join(s.root, runPath) {
 		t.Fatal(cmd.Args)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"spirelight/discover"
 	"spirelight/mods"
+	"spirelight/shading"
 )
 
 const (
@@ -29,6 +30,7 @@ type preferences struct {
 	Preset                                       string
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
+	LightmapGuard                                bool                 `json:",omitempty"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
 	MergeTransparency                            bool                 `json:",omitempty"`
 	Portraits                                    bool                 `json:",omitempty"`
@@ -304,15 +306,24 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 	}
 	return use(f.Name(), body)
 }
-func (s session) playerCommand() *exec.Cmd {
-	return s.command(context.Background(), "--game", "k1", "--profile", filepath.Join(s.root, runPath))
+func (s session) playerCommand() (*exec.Cmd, error) {
+	cmd := s.command(context.Background(), "--game", "k1", "--profile", filepath.Join(s.root, runPath))
+	if s.p.LightmapGuard {
+		if err := shading.Attach(cmd, filepath.Join(s.root, "User"), reparse); err != nil {
+			return nil, err
+		}
+	}
+	return cmd, nil
 }
 
 func (s session) play(ctx context.Context) error {
 	if err := s.prepare(ctx); err != nil {
 		return err
 	}
-	cmd := s.playerCommand()
+	cmd, err := s.playerCommand()
+	if err != nil {
+		return err
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}

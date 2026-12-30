@@ -18,7 +18,9 @@ func TestDetailProfiles(t *testing.T) {
 	checkEnv := func(state session, detail, smoothing string) {
 		t.Helper()
 		var got []string
-		for _, v := range state.playerCommand().Environ() {
+		cmd, err := state.playerCommand()
+		testOK(t, err)
+		for _, v := range cmd.Environ() {
 			key, _, _ := strings.Cut(v, "=")
 			if strings.EqualFold(key, "KJK_SPIRE_DETAIL") || strings.EqualFold(key, "KJK_SPIRE_MODELS") {
 				got = append(got, v)

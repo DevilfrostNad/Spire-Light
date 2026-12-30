@@ -30,7 +30,10 @@ func launchFromSteam(root string, command []string) error {
 	if err := s.prepare(context.Background()); err != nil {
 		return err
 	}
-	cmd := s.playerCommand()
+	cmd, err := s.playerCommand()
+	if err != nil {
+		return err
+	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("Не удалось запустить KJK. %w", err)
 	}
