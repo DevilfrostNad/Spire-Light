@@ -108,7 +108,7 @@ index ea3729f..1f4880a 100644
      missing.extend(absent.map(|name| format!("{name}.mdl")));
      Ok(Dressed {
 diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
-index 7d44161..5808fe2 100644
+index 7d44161..9e02189 100644
 --- a/crates/game/src/viewer/spire_models.rs
 +++ b/crates/game/src/viewer/spire_models.rs
 @@ -230,9 +230,15 @@ fn category(nodes: &[NodeIr], mesh: &MeshIr, head: bool) -> Option<Part> {
@@ -137,7 +137,7 @@ index 7d44161..5808fe2 100644
          })
          .collect();
      Some(
-@@ -304,6 +310,267 @@ pub(super) fn apply(
+@@ -304,6 +310,285 @@ pub(super) fn apply(
      counts
  }
  
@@ -299,7 +299,7 @@ index 7d44161..5808fe2 100644
 +    }
 +    let name = model.name.to_ascii_lowercase();
 +    let (surface, budget) = match kind {
-+        DetailKind::Head => (None, 4096),
++        DetailKind::Head => (None, 5120),
 +        DetailKind::Body
 +            if DETAIL.people
 +                && (clothes(&name)
@@ -349,7 +349,11 @@ index 7d44161..5808fe2 100644
 +    {
 +        return 0;
 +    }
++    // A dense face must not spend the hair allowance or vice versa.
++    // Finish the first level on every part before considering new edges.
 +    let mut total = 0;
++    let mut portrait = [0usize; 3];
++    let mut second = Vec::new();
 +    for (index, mesh) in model.meshes.iter_mut().enumerate() {
 +        if total == budget {
 +            break;
@@ -382,22 +386,36 @@ index 7d44161..5808fe2 100644
 +        let Some(mut ok) = part.mask(&model.nodes, mesh) else {
 +            continue;
 +        };
++        let available = match part {
++            Surface::Portrait(region) => 2048 - portrait[region as usize],
++            Surface::Uniform => 2304 - total,
++            _ => budget - total,
++        };
 +        let original = ok.len();
-+        let added = subdivide(mesh, &ok, part.cap(), budget - total, part.mechanical(), 0);
-+        total += added;
-+        // Only newly created edges can receive a second, smaller correction.
-+        // Old vertices, excluded corners and indexed seams stay fixed.
-+        if !part.mechanical() && added > 0 && total < budget {
-+            ok.resize(original + added, true);
-+            total += subdivide(
-+                mesh,
-+                &ok,
-+                part.cap() * 0.25,
-+                budget - total,
-+                false,
-+                original,
-+            );
++        let added = subdivide(mesh, &ok, part.cap(), available, part.mechanical(), 0);
++        if let Surface::Portrait(region) = part {
++            portrait[region as usize] += added;
 +        }
++        total += added;
++        if !part.mechanical() && added > 0 {
++            ok.resize(original + added, true);
++            second.push((index, ok, part.cap(), original, added));
++        }
++    }
++    // Distribute the remaining vertices in proportion to first-pass splits.
++    // A mesh with few remaining candidates passes its unused share forward.
++    let mut weight = total;
++    for (index, ok, cap, original, added) in second {
++        let share = ((budget - total) * added).div_ceil(weight);
++        total += subdivide(
++            &mut model.meshes[index],
++            &ok,
++            cap * 0.25,
++            share,
++            false,
++            original,
++        );
++        weight -= added;
 +    }
 +    total
 +}
@@ -405,7 +423,7 @@ index 7d44161..5808fe2 100644
  type Edge = (u32, u32);
  
  fn key(a: u32, b: u32) -> Edge {
-@@ -323,7 +590,13 @@ fn point(mesh: &MeshIr, a: u32) -> Vec3 {
+@@ -323,7 +608,13 @@ fn point(mesh: &MeshIr, a: u32) -> Vec3 {
  
  /// Midpoint of a cubic PN edge, constrained by its chord, the two
  /// adjacent altitudes and the region's absolute displacement limit.
@@ -420,7 +438,7 @@ index 7d44161..5808fe2 100644
      if sides.repeated || sides.forward == sides.back {
          return None;
      }
-@@ -340,6 +613,14 @@ fn candidate(mesh: &MeshIr, (i, j): Edge, sides: Sides, cap: f32) -> Option<(Vec
+@@ -340,6 +631,14 @@ fn candidate(mesh: &MeshIr, (i, j): Edge, sides: Sides, cap: f32) -> Option<(Vec
      let r = right.try_normalize()?;
      let a = Vec3::from_array(mesh.normals[i as usize]).try_normalize()?;
      let b = Vec3::from_array(mesh.normals[j as usize]).try_normalize()?;
@@ -435,7 +453,7 @@ index 7d44161..5808fe2 100644
      if l.dot(r) < 0.65
          || a.dot(b) < 0.60
          || [a, b].iter().any(|n| n.dot(l) < 0.45 || n.dot(r) < 0.45)
-@@ -401,6 +682,17 @@ fn children(mesh: &MeshIr, tri: [u32; 3], map: &BTreeMap<Edge, u32>, out: &mut V
+@@ -401,6 +700,17 @@ fn children(mesh: &MeshIr, tri: [u32; 3], map: &BTreeMap<Edge, u32>, out: &mut V
  }
  
  fn refine(mesh: &mut MeshIr, ok: &[bool], cap: f32, budget: usize) -> usize {
@@ -453,7 +471,7 @@ index 7d44161..5808fe2 100644
      let n = mesh.positions.len();
      if budget == 0
          || !(4..=16384).contains(&n)
-@@ -431,7 +723,7 @@ fn refine(mesh: &mut MeshIr, ok: &[bool], cap: f32, budget: usize) -> usize {
+@@ -431,7 +741,7 @@ fn refine(mesh: &mut MeshIr, ok: &[bool], cap: f32, budget: usize) -> usize {
      let mut edges = BTreeMap::<Edge, Sides>::new();
      for &[a, b, c] in mesh.indices.as_chunks::<3>().0 {
          for (i, j, k) in [(a, b, c), (b, c, a), (c, a, b)] {
@@ -462,7 +480,7 @@ index 7d44161..5808fe2 100644
                  continue;
              }
              let entry = edges.entry(key(i, j)).or_default();
-@@ -451,7 +743,7 @@ fn refine(mesh: &mut MeshIr, ok: &[bool], cap: f32, budget: usize) -> usize {
+@@ -451,7 +761,7 @@ fn refine(mesh: &mut MeshIr, ok: &[bool], cap: f32, budget: usize) -> usize {
          }) {
              continue;
          }

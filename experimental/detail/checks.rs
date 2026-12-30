@@ -3,7 +3,7 @@ use spire_models::{
     detail,
 };
 
-fn run(ir: &mut ModelIr, kind: DetailKind) -> usize {
+fn trial(ir: &mut ModelIr, kind: DetailKind) -> usize {
     detail(ir, kind, |_, _| false)
 }
 
@@ -22,7 +22,7 @@ fn curved(name: &str, rigid: bool) -> ModelIr {
 
 fn verify(mut ir: ModelIr, kind: DetailKind, expected: bool, cap: f32, budget: usize) {
     let original = ir.clone();
-    let n = run(&mut ir, kind);
+    let n = trial(&mut ir, kind);
     assert_eq!(n > 0, expected, "{} {kind:?}", ir.name);
     assert!(n <= budget);
     let mut actual = 0;
@@ -62,17 +62,21 @@ fn verify(mut ir: ModelIr, kind: DetailKind, expected: bool, cap: f32, budget: u
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("sample") {
+        sample();
+        return;
+    }
     let mask: u8 = std::env::args().nth(1).unwrap().parse().unwrap();
     let people = mask & 1 != 0;
     let armor = mask & 2 != 0;
     let weapons = mask & 4 != 0;
     let droids = mask & 8 != 0;
     let (mut body, mut head) = pair();
-    verify(head.clone(), Head, people, 0.0025, 4096);
+    verify(head.clone(), Head, people, 0.0025, 5120);
     verify(body.clone(), Body, people, 0.0025, 3072);
     if people {
-        assert!(run(&mut head, Head) > 2);
-        assert!(run(&mut body, Body) > 1);
+        assert!(trial(&mut head, Head) > 2);
+        assert!(trial(&mut body, Body) > 1);
     }
     for name in ["N_RepSold", "N_RepSold_F", "PFBBL"] {
         let mut ir = curved(name, false);
@@ -120,10 +124,10 @@ fn main() {
     }
     let mut heavy = weapon();
     heavy.meshes = vec![heavy.meshes[0].clone(); 800];
-    assert_eq!(run(&mut heavy, Weapon), 768);
+    assert_eq!(trial(&mut heavy, Weapon), 768);
     let mut large = weapon();
     large.meshes = vec![large.meshes[0].clone(); 4097];
-    assert_eq!(run(&mut large, Weapon), 0);
+    assert_eq!(trial(&mut large, Weapon), 0);
     let mut plate = curved("PMBCM", false);
     assert_eq!(detail(&mut plate, Body, |i, node| i == 0 && node == 4), 0);
     plate.meshes[0]
@@ -159,6 +163,6 @@ fn main() {
             12 => m.skinned = true,
             _ => m.uv2.truncate(3),
         }
-        assert_eq!(run(&mut gun, Weapon), 0, "case {case}");
+        assert_eq!(trial(&mut gun, Weapon), 0, "case {case}");
     }
 }
