@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spire Light · Эндар Спайр · Просмотр материалов</title>
+<style>
+:root{color-scheme:dark;--bg:#0b111a;--panel:#101b27;--line:#253544;--muted:#a3b5c6;--ink:#eef5fa;--teal:#76ede1;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 18% 0%,#132638 0,transparent 58%),var(--bg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{width:min(1060px,94%);margin:0 auto;padding:24px 0}
+header,.brand,.readout,.bar,.lightTitle,.row{display:flex;align-items:center}
+header,.readout,.bar,.lightTitle,.row{justify-content:space-between}
+header{padding-bottom:18px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+.brand{gap:10px;font-size:18px;letter-spacing:-.4px;color:var(--ink)}
+.brand svg{height:27px;width:29px;color:var(--teal)}
+code,.numbers,.tag{font:13px var(--mono);letter-spacing:.02em}
+.tag{color:var(--muted);font-size:12px}
+h1{font-size:clamp(28px,4vw,40px);font-weight:620;letter-spacing:-.035em;margin:0;line-height:1.05}
+.intro{display:flex;align-items:center;gap:26px;margin:24px 0}
+.intro p{margin:0;color:var(--muted);font-size:14px;max-width:560px;border-left:1px solid #405767;padding-left:22px}
+.layout{display:grid;grid-template-columns: minmax(0,1.12fr) minmax(375px,1fr);gap:clamp(18px,3vw,36px);align-items:start}
+.stage{border:1px solid #364b5c;background:#0d1822;border-radius:16px;overflow:hidden}
+.bar,.readout{padding:12px 16px;gap:8px;min-height:46px}
+.bar strong{font-weight:590;overflow-wrap:anywhere}
+.readout{color:var(--muted);font-size:13px}
+.readout code{color:var(--teal);overflow-wrap:anywhere}
+#view{display:block;width:100%;height:auto;aspect-ratio:1;cursor:crosshair;touch-action:none}
+#view.raw{cursor:default;touch-action:auto;image-rendering:pixelated}
+.side{display:grid;gap:21px}
+h2{font-size:16px;line-height:1.4;margin:0;font-weight:600;letter-spacing:-.01em}
+.row{margin-bottom:10px}
+button,input{font:inherit;accent-color:var(--teal)}
+button{cursor:pointer;background:var(--panel);color:#ccdae5;border:1px solid var(--line);border-radius:9px;min-width:0}
+button:hover:enabled{border-color:#7292a1;color:#fff}
+button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+button[aria-pressed=true]{border-color:#55c7c1;color:var(--teal);background:#123338}
+button:disabled{opacity:.42;cursor:default}
+#samples{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sample{display:flex;gap:10px;align-items:center;padding:7px;text-align:left;overflow-wrap:anywhere;font-weight:550;font-size:13px;line-height:1.3}
+.sample canvas{display:block;width:44px;height:44px;border-radius:5px;flex-shrink:0}
+.sample span{display:block;min-width:0}
+.sample code{display:block;color:#9eb3c0;font-size:11px;margin-top:3px}
+#views{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+#views button{grid-column:span 2;font-size:13px;min-height:39px;padding:7px 3px}
+#views button:nth-child(-n+2){grid-column:span 3}
+.light{padding:17px 18px;background:linear-gradient(110deg,#13232f,#101b26);border:1px solid var(--line);border-radius:13px}
+#reset{border:none;background:none;color:var(--teal);font-size:13px;padding:3px 0 3px 10px}
+.control{display:grid;grid-template-columns:78px minmax(0,1fr) 48px;gap:8px;align-items:center;margin-top:15px;font-size:13px}
+.control input{min-width:0;width:100%;margin:0;cursor:pointer}
+output{font:13px var(--mono);text-align:right;color:var(--teal)}
+#tip{font-size:13px;color:#b1c2d0;margin:13px 0 0}
+#tip:only-child{margin:0}
+[hidden]{display:none!important}
+footer{font-size:12px;color:#98acbe;line-height:1.55;border-top:1px solid var(--line);padding-top:14px;margin-top:22px}
+@media(min-width:801px) and (max-width:950px){.sample canvas{width:35px;height:35px}.sample{gap:6px;padding:5px}.side{gap:14px}.light{padding:12px}#views button{font-size:12px}}
+@media(max-width:800px){main{width:min(94%,560px);padding-top:15px}.intro{display:block;margin:16px 0}.intro p{margin-top:9px;border:0;padding:0;font-size:13px}.layout{grid-template-columns:1fr;gap:16px}.side{gap:16px}.bar,.readout{min-height:0;padding:10px 12px}.brand{font-size:16px;gap:6px}.brand svg{height:22px;width:23px}.readout,.tag{font-size:11px}.sample{gap:7px;padding:6px;font-size:12px}.sample canvas{width:36px;height:36px}.sample code{font-size:10px}#views button{font-size:12px}.light{padding:13px}.modes{order:-1}header{padding-bottom:12px}}
+@media(max-width:550px){#views button{font-size:11px}.readout{display:flex;flex-wrap:wrap}}@media(max-width:420px){#views button{grid-column:span 3}#views button:first-child{grid-column:span 6}.bar strong{font-size:14px}.bar .tag{white-space:nowrap}.sample canvas{width:28px;height:34px}.sample code{display:none}.sample{font-size:12px}.brand .tag{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 32 30" aria-hidden="true"><path d="M1 27 14 2h5L6 27zm9 0L21 6h5L15 27zm9 0 9-17 3 5-6 12z" fill="currentColor"/></svg><strong>Spire Light</strong><span class="tag">v0.1.0</span></div>
+<span class="tag">KJK &nbsp; / &nbsp; KOTOR I</span>
+</header>
+<div class="intro"><h1>Эндар&nbsp;Спайр</h1><p>Восемь образцов из сборки Full на нейтральной пластине. Перемещай свет по поверхности, чтобы рассмотреть рельеф. В игре цвет и рисунок задают оригинальные текстуры.</p></div>
+<div class="layout">
+<section class="stage" aria-label="Образец">
+<div class="bar"><strong id="name"></strong><span class="tag" id="size"></span></div>
+<canvas id="view" width="256" height="256" aria-label="Материал на пластине. Перемещайте источник света по пластине или используйте ползунки."></canvas>
+<div class="readout"><code id="file"></code><span id="caption" aria-live="polite"></span></div>
+</section>
+<div class="side">
+<section><div class="row"><h2>Материалы</h2><span class="tag" id="counter"></span></div><div id="samples" role="group" aria-label="Выбор материала"></div></section>
+<section class="modes"><div class="row"><h2>Режим просмотра</h2></div><div id="views" role="group" aria-label="Выбор карты"></div></section>
+<section class="light">
+<div id="lightControls">
+<div class="lightTitle"><h2>Направление света</h2><button id="reset">Сбросить</button></div>
+<label class="control"><span>Поворот</span><input id="az" type="range" min="0" max="359" value="135"><output for="az" id="azNum"></output></label>
+<label class="control"><span>Высота</span><input id="el" type="range" min="8" max="90" value="62"><output for="el" id="elNum"></output></label>
+</div>
+<p id="tip"></p>
+</section>
+</div>
+</div>
+<footer>Просмотр имитирует свет на образцах размером 256 или 512 пикселей. Карта высот показана отдельно. Параллакс, лак, отражения сцены и дымку рассчитывает сам KJK. Серые кнопки обозначают карты, которых у данного материала нет.</footer>
+</main>
+<script>
+'use strict';
+const data = __MATERIALS_JSON__;
+const byId=id=>document.getElementById(id);
+const view=byId('view'), ctx=view.getContext('2d',{alpha:false}), az=byId('az'), el=byId('el');
+const modes=[
+ ['Материал','',0,'Перемещай свет мышью или пальцем по пластине. Ближе к центру свет падает почти перпендикулярно поверхности.'],
+ ['Нормали','n',-1,'Цвет кодирует направление нормали. Красный канал направлен вправо, зелёный вверх, синий к наблюдателю.'],
+ ['Шероховатость','rm',0,'Светлые участки сильнее рассеивают отражение. Тёмные дают более чёткий блик. Показан красный канал карты RM.'],
+ ['Металл','rm',1,'Белый соответствует металлу, чёрный — неметаллу. Показан зелёный канал карты RM.'],
+ ['Рельеф','h',0,'Серый со значением 128 обозначает плоскость. Тёмные области углублены, светлые выступают. Показан красный канал высоты.'],
+ ['Свечение','e',-1,'Цвет показывает собственное свечение без внешнего света. Чёрные участки ничего не излучают.']
+];
+function decode(encoded,size){
+ if(!encoded)return null;
+ const s=atob(encoded), a=new Uint8Array(s.length);
+ if(s.length!==size*size*4)throw Error('Размер карты не совпадает с заявленным.');
+ for(let i=0;i<s.length;++i)a[i]=s.charCodeAt(i);
+ return a;
+}
+for(const m of data){
+ for(const key of ['n','rm','e','h'])m[key]=decode(m[key],m.size);
+ m.cavity=m.rm.some((v,i)=>i%4===2&&v!==0);
+}
+let current=0,mode=0,queued=false;
+const pi=Math.PI;
+const rgb=new Uint8ClampedArray(8193);
+for(let i=0;i<rgb.length;i++){
+ const c=i/2048, mapped=c/(1+c);
+ rgb[i]=255*(mapped<=.0031308?12.92*mapped:1.055*Math.pow(mapped,1/2.4)-.055);
+}
+const channel=c=>rgb[Math.min(8192,Math.max(0,Math.round(c*2048)))];
+function render(m,context,which,angle,elevation){
+ const {size:s,n,rm,e}=m, img=context.createImageData(s,s), dst=img.data;
+ const [,source,component]=modes[which];
+ const phi=angle*pi/180, alt=elevation*pi/180;
+ const dx=Math.cos(phi)*Math.cos(alt), dy=Math.sin(phi)*Math.cos(alt), dz=Math.sin(alt);
+ let j=0;
+ for(let row=0;row<s;row++){
+  let i=(s-row-1)*s*4;
+  const y=.5-(row+.5)/s;
+  for(let col=0;col<s;col++,i+=4,j+=4){
+   dst[j+3]=255;
+   if(which!==0){
+    const src=m[source];
+    if(component>=0)dst[j]=dst[j+1]=dst[j+2]=src[i+component];
+    else {dst[j]=src[i];dst[j+1]=src[i+1];dst[j+2]=src[i+2]}
+    continue;
+   }
+   const x=(col+.5)/s-.5;
+   let nx=n[i]/127.5-1,ny=n[i+1]/127.5-1,nz=n[i+2]/127.5-1;
+   const norm=1/Math.sqrt(Math.max(nx*nx+ny*ny+nz*nz,.0001));
+   nx*=norm;ny*=norm;nz*=norm;
+   const ax=dx-.86*x,ay=dy-.86*y,dist2=ax*ax+ay*ay+dz*dz,inv=1/Math.sqrt(dist2);
+   const lx=ax*inv,ly=ay*inv,lz=dz*inv;
+   const nl=Math.max(0,nx*lx+ny*ly+nz*lz),nv=Math.max(.02,nz);
+   const nh=Math.min(1,Math.max(0,(nx*lx+ny*ly+nz*(lz+1))/Math.sqrt(2+2*lz)));
+   const rough=Math.max(.08,rm[i]/255),metal=rm[i+1]/255;
+   const cavity=m.cavity ? .44+.56*rm[i+2]/255 : 1;
+   const a=rough*rough,a2=a*a,k=(rough+1)*(rough+1)/8;
+   const d=nh*nh*(a2-1)+1;
+   const spec=a2/(4*pi*d*d*(nl*(1-k)+k)*(nv*(1-k)+k));
+   const f0=.045+.33*metal;
+   const lamp=nl*2.7/(.58+.42*dist2);
+   const albedo=.39;
+   const shade=cavity*(.055+.065*nz+.035*ny+lamp*(albedo*(1-metal)/pi+spec*f0));
+   dst[j]=channel(shade*.91+(e?Math.pow(e[i]/255,2.2)*m.glow:0));
+   dst[j+1]=channel(shade*.97+(e?Math.pow(e[i+1]/255,2.2)*m.glow:0));
+   dst[j+2]=channel(shade*1.03+(e?Math.pow(e[i+2]/255,2.2)*m.glow:0));
+  }
+ }
+ context.putImageData(img,0,0);
+}
+function draw(){
+ queued=false;
+ const m=data[current];
+ byId('azNum').textContent=az.value+'°';
+ byId('elNum').textContent=el.value+'°';
+ render(m,ctx,mode,+az.value,+el.value);
+}
+function requestDraw(){if(!queued){queued=true;requestAnimationFrame(draw)}}
+function button(parent,func){
+ const b=document.createElement('button');b.type='button';b.onclick=func;byId(parent).append(b);return b;
+}
+const sampleBtns=data.map((m,i)=>{
+ const b=button('samples',()=>select(i,mode));b.className='sample';
+ const c=document.createElement('canvas');c.width=c.height=m.size;
+ c.setAttribute('aria-hidden','true');
+ render(m,c.getContext('2d'),0,135,62);
+ const label=document.createElement('span'),code=document.createElement('code');
+ code.textContent=m.id; label.append(m.label,code); b.append(c,label);return b;
+});
+const modeBtns=modes.map(([label],i)=>{
+ const b=button('views',()=>select(current,i));b.textContent=label;return b;
+});
+function select(idx,num){
+ current=idx;
+ const m=data[current];
+ mode=(num&&!m[modes[num][1]])?0:num;
+ const [label,key,,tip]=modes[mode];
+ sampleBtns.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===current)));
+ modeBtns.forEach((b,i)=>{b.setAttribute('aria-pressed',String(i===mode));b.disabled=!!i&&!m[modes[i][1]];});
+ byId('lightControls').hidden=mode!==0;
+ byId('name').textContent=m.label;
+ byId('file').textContent=m.id+(key?'_'+key:'');
+ byId('caption').textContent=label;
+ byId('counter').textContent=String(idx+1).padStart(2,'0')+' / '+String(data.length).padStart(2,'0');
+ byId('size').textContent=m.size+' × '+m.size;
+ byId('tip').textContent=tip;
+ view.classList.toggle('raw',mode!==0);
+ if(view.width!==m.size)view.width=view.height=m.size;
+ draw();
+}
+function point(ev){
+ const rect=view.getBoundingClientRect();
+ const x=(ev.clientX-rect.left)/rect.width*2-1,y=1-(ev.clientY-rect.top)/rect.height*2;
+ az.value=Math.round(Math.atan2(y,x)*180/pi+360)%360;
+ el.value=Math.max(8,Math.round(90-82*Math.min(1,Math.hypot(x,y))));
+ requestDraw();
+}
+view.onpointerdown=ev=>{if(!mode&&ev.isPrimary){view.setPointerCapture(ev.pointerId);point(ev)}};
+view.onpointermove=ev=>{if(!mode&&view.hasPointerCapture(ev.pointerId))point(ev)};
+az.oninput=el.oninput=requestDraw;
+byId('reset').onclick=()=>{az.value=135;el.value=62;draw()};
+select(0,0);
+</script>
+</body>
+</html>

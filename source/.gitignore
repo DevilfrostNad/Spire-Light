@@ -1,0 +1,8 @@
+/Spire-Light-*.zip
+/Spire-Light-Materials.html
+/.spire-build.*/
+/work/
+/tmp/
+.venv/
+__pycache__/
+*.py[cod]
