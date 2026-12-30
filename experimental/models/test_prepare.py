@@ -64,9 +64,31 @@ def check_installation(clean, mode):
     print(f"PASS {mode} dry run, apply, undo, repeat and local edits")
 
 
+def check_line_endings(clean, mode):
+    original = prepare.snapshot(clean, prepare.patch_data(mode)[1])
+    for pattern in ("crlf", "per-file"):
+        with tempfile.TemporaryDirectory(prefix="spire-eol-") as directory:
+            root = Path(directory).resolve()
+            for i, (name, data) in enumerate(original.items()):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                lf = data.replace(b"\r\n", b"\n")
+                path.write_bytes(lf if pattern == "per-file" and i % 2 else lf.replace(b"\n", b"\r\n"))
+            before = files(root)
+            prepare.run(root, mode, "apply")
+            prepare.run(root, mode, "revert")
+            prepare.require(files(root) == before, f"Changed line endings in {pattern} test")
+            path = root / next(iter(original))
+            path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n", 1))
+            must_refuse(root, mode, "apply")
+    print(f"PASS {mode} CRLF and per-file endings, refuse mixed lines")
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("clean", type=Path, help="Unmodified KJK source tree")
     args = cli.parse_args()
     for mode in prepare.PATCHES:
-        check_installation(args.clean.expanduser().resolve(strict=True), mode)
+        clean = args.clean.expanduser().resolve(strict=True)
+        check_installation(clean, mode)
+        check_line_endings(clean, mode)

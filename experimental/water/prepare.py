@@ -59,15 +59,34 @@ def snapshot(root, hashes):
             require(not file.exists(), f"Файл уже существует. {path}")
             continue
         require(file.is_file(), f"Нет файла {path}. Укажи корень исходников KJK.")
-        content = file.read_bytes().replace(b"\r\n", b"\n")
-        got = git(root, "hash-object", "--stdin", data=content).decode().strip()
+        content = file.read_bytes()
+        canonical = content.replace(b"\r\n", b"\n")
+        require(content == canonical or content == canonical.replace(b"\n", b"\r\n"),
+                f"Смешанные окончания строк в одном файле. {path}")
+        # The pinned diff indexes identify canonical Git blobs. Check these
+        # locally so a full round trip does not spawn Git for every file.
+        header = f"blob {len(canonical)}\0".encode("ascii")
+        got = hashlib.sha1(header + canonical, usedforsecurity=False).hexdigest()
         require(got == want, f"Другая версия или локальные изменения. {path}")
         data[path] = content
     return data
 
 
+def match_endings(patch, original):
+    # The patch and blob IDs are pinned in LF form. Git for Windows can
+    # rewrite the whole file even outside a checkout. Adapt each diff to its
+    # checked preimage, retaining LF for files created by the patch.
+    parts = patch.split(b"diff --git ")
+    for i in range(1, len(parts)):
+        path = parts[i].split(None, 1)[0][2:].decode("ascii")
+        if b"\r\n" in original.get(path, b""):
+            parts[i] = parts[i].replace(b"\n", b"\r\n")
+    return b"diff --git ".join(parts)
+
+
 def apply(root, patch, reverse):
-    args = ["apply", "--whitespace=error-all"]
+    args = ["-c", "core.autocrlf=false", "-c", "core.eol=lf", "-c", "core.whitespace=cr-at-eol",
+            "apply", "--whitespace=error-all"]
     if reverse:
         args.append("--reverse")
     git(root, *args, "--check", "-", data=patch)
@@ -80,6 +99,7 @@ def run(root, mode, action):
     reverse = action == "revert"
     start, end = (after, before) if reverse else (before, after)
     original = snapshot(root, start)
+    patch = match_endings(patch, original)
     # Test the selected direction and its inverse in a disposable tree first.
     with tempfile.TemporaryDirectory(prefix="spire-water-") as temp:
         scratch = Path(temp).resolve()
@@ -89,7 +109,7 @@ def run(root, mode, action):
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
         apply(scratch, patch, reverse)
-        snapshot(scratch, end)
+        expected = snapshot(scratch, end)
         apply(scratch, patch, not reverse)
         require(snapshot(scratch, start) == original, "Не совпали данные после отката.")
     print(f"OK  {mode} / {len(start)} paths / dry run + rollback")
@@ -97,7 +117,7 @@ def run(root, mode, action):
         return
     require(snapshot(root, start) == original, "Рабочие файлы изменились во время проверки.")
     apply(root, patch, reverse)
-    snapshot(root, end)
+    require(snapshot(root, end) == expected, "Отличаются байты файлов после применения патча.")
     print(f"OK  {action} / {mode}")
 
 
