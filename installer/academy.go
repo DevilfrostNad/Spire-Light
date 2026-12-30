@@ -60,7 +60,7 @@ func (s session) academy(ctx context.Context, folder string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
-	data, err := s.academyCommand(ctx, folder).Output()
+	data, err := playerOutput(s.academyCommand(ctx, folder))
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("Проверка Jedi Academy прервана. %w", ctx.Err())

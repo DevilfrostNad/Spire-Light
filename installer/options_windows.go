@@ -278,6 +278,7 @@ func (h *hub) doLight(action, folder string) {
 		return
 	}
 	h.work("Проверяем карты освещения…", action == "get" || action == "import", func(ctx context.Context, s session, report func(int, string)) (func(), error) {
+		defer s.afterPlayer()
 		var state lighting.State
 		var err error
 		switch action {
@@ -368,20 +369,10 @@ func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progre
 		}, progress)
 		// Wait on the worker, including cancellation. Windows may retain
 		// an image lock after cmd.Wait, when no process remains to close.
-		waitForPlayerRelease(exe, running, time.Sleep)
+		s.afterPlayer()
 		return err
 	})
 	return result, err
-}
-
-// This is only a grace period. A later launch still has to pass ready().
-func waitForPlayerRelease(exe string, locked func(string) bool, sleep func(time.Duration)) {
-	for _, ms := range [...]int{25, 50, 100, 200, 400, 600, 800, 1000} {
-		if !locked(exe) {
-			return
-		}
-		sleep(time.Duration(ms) * time.Millisecond)
-	}
 }
 
 func (h *hub) measure() {

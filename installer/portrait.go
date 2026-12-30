@@ -133,6 +133,7 @@ func (s session) comparePortrait(ctx context.Context, progress func(int, string)
 	}
 	// Always use the main installation, even while K1R or Russian is selected.
 	// Never prepare or persist a play session merely to render a comparison.
+	defer s.afterPlayer()
 	return compare.Run(ctx, compare.Config{
 		Root: s.root, Exe: filepath.Join(s.root, playerPath),
 		K1: s.base.K1, K2: s.base.K2, Pack: p.pack, Geometry: p.geometry,

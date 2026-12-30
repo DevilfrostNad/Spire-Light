@@ -294,7 +294,7 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 		return err
 	}
 	check, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	data, err := s.command(check, "profile", "check", f.Name(), "--json").Output()
+	data, err := playerOutput(s.command(check, "profile", "check", f.Name(), "--json"))
 	cancel()
 	if ctx.Err() != nil {
 		return ctx.Err()

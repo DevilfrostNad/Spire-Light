@@ -80,7 +80,7 @@ func TestPackagedPlayer(t *testing.T) {
 	if p := state.portraitPlan(); !p.head || !p.uniform || !p.mask || p.maps != 5 || p.materials != changed.Enhanced {
 		t.Fatal(p)
 	}
-	result, err := state.command(ctx, "mod", "list", "--game", "k1", "--json").Output()
+	result, err := playerOutput(state.command(ctx, "mod", "list", "--game", "k1", "--json"))
 	testOK(t, err)
 	if !strings.Contains(string(result), "spire-light-characters") {
 		t.Fatalf("missing portrait pack %s", result)
@@ -118,7 +118,7 @@ func TestPackagedPlayer(t *testing.T) {
 		t.Fatal("Nexus import did not preserve the K1 texture")
 	}
 	testOK(t, state.prepare(ctx))
-	data, err := state.command(ctx, "mod", "list", "--game", "k1", "--json").Output()
+	data, err := playerOutput(state.command(ctx, "mod", "list", "--game", "k1", "--json"))
 	testOK(t, err)
 	var active struct {
 		OK            bool
@@ -155,7 +155,7 @@ assets=true
 	_, err = mods.Import(s.root, dir)
 	testOK(t, err)
 	testOK(t, state.prepare(ctx))
-	list, err := state.command(ctx, "mod", "list", "--game", "k1", "--json").Output()
+	list, err := playerOutput(state.command(ctx, "mod", "list", "--game", "k1", "--json"))
 	testOK(t, err)
 	t.Logf("Session: %s", list)
 	for _, want := range []string{"demo-addon", "spire-light-full", "spire-light-characters", "spire-session"} {
@@ -179,6 +179,7 @@ assets=true
 		}
 	}
 	_, err = lighting.Status(ctx, state.command)
+	state.afterPlayer()
 	testOK(t, err)
 	folder := filepath.Join(filepath.Dir(s.root), "JA")
 	putTest(t, filepath.Join(folder, "GameData/base/assets0.pk3"), "")
@@ -206,6 +207,17 @@ assets=true
 	state.settings["game.combat_mode"] = classic
 	delete(state.settings, "install.ja")
 	state.p.AutoInstall = true
+	// A profile check and a settings write use the same player path.
+	// Repeat with no delay so a transient Windows lock cannot be hidden
+	// behind the time needed to open the next page.
+	state.p.Motion.Feet = "collision"
+	state.p.Motion.FreezeSway = true
+	state.p.LightmapGuard = true
+	state.p.Edges.Contact = true
+	for range 4 {
+		testOK(t, state.prepare(ctx))
+		testOK(t, state.ready())
+	}
 	state.settings["display.lighting"] = "baked"
 	testOK(t, state.store(""))
 	changed.Version = "1.1.0"
@@ -217,6 +229,9 @@ assets=true
 	testOK(t, err)
 	if updated.Version != version || !next.p.AutoInstall || !updated.Models || next.p.Haze || next.settings["display.lighting"] != "baked" {
 		t.Fatal("upgrade failed to retain state")
+	}
+	if next.p.Motion != state.p.Motion || !next.p.LightmapGuard || next.p.Edges != state.p.Edges || next.edgeSupport != state.edgeSupport {
+		t.Fatal("upgrade changed movement or lighting preferences")
 	}
 	testOK(t, next.prepare(ctx))
 	testOK(t, s.uninstall())

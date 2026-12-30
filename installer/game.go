@@ -146,6 +146,30 @@ func (i installation) command(ctx context.Context, root string, args ...string) 
 
 var missingRuntime = errors.New("KJK не запустился. Windows не нашла VCRUNTIME140.dll. Установите пакет Microsoft Visual C++ для x64 и повторите установку.")
 
+// Run on a worker. Windows may retain the image lock after Output has
+// reaped our CLI process. A subsequent store still checks the live lock.
+func playerOutput(cmd *exec.Cmd) ([]byte, error) {
+	data, err := cmd.Output()
+	if cmd.ProcessState != nil {
+		waitForPlayerRelease(cmd.Path, running, time.Sleep)
+	}
+	return data, err
+}
+
+func (s session) afterPlayer() {
+	waitForPlayerRelease(filepath.Join(s.root, playerPath), running, time.Sleep)
+}
+
+// This is only a grace period. A later launch still has to pass ready().
+func waitForPlayerRelease(exe string, locked func(string) bool, sleep func(time.Duration)) {
+	for _, ms := range [...]int{25, 50, 100, 200, 400, 600, 800, 1000} {
+		if !locked(exe) {
+			return
+		}
+		sleep(time.Duration(ms) * time.Millisecond)
+	}
+}
+
 func validateProfile(root string, i installation) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
@@ -156,7 +180,7 @@ func validateProfile(root string, i installation) error {
 	cmd := i.command(ctx, root, "profile", "check", filepath.Join(root, profilePath), "--json")
 	// Do not touch the live cache while inspecting an uncommitted install.
 	cmd.Env = append(cmd.Env, "KJK_STORE="+filepath.Join(root, "test-cache"))
-	data, err := cmd.Output()
+	data, err := playerOutput(cmd)
 	if err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {
 			if runtimeUnavailable(uint32(exit.ExitCode()), os.Getenv("SystemRoot")) {
@@ -173,7 +197,7 @@ func validateProfile(root string, i installation) error {
 	// the active profile as KJK will see it after restarting from first setup.
 	cmd = i.command(ctx, root, "mod", "list", "--game", "k1", "--json")
 	cmd.Env = append(cmd.Env, "KJK_STORE="+filepath.Join(root, "test-cache"))
-	data, err = cmd.Output()
+	data, err = playerOutput(cmd)
 	if err != nil {
 		return fmt.Errorf("KJK не смог открыть активный профиль. %w", err)
 	}
