@@ -15,6 +15,9 @@ import tempfile
 import zlib
 
 MODULES = {"upper": "tar_m02ae", "cantina": "tar_m03ae", "arena": "tat_m17aa"}
+# Both cantinas share the same central passage. The original upper
+# benchmark sits above the ceiling, the lower entry intersects an actor.
+PASSAGE = (110, 116.5, 1.65, 90, -5, 75)
 BASE_CAMERAS = {"upper": (108, 95, 9, 90, -30, 70), "arena": (75, 160, 14, -40, -30, 60)}
 TICKS = {"upper": 375, "cantina": 375, "arena": 650}
 SWITCH = "KJK_SPIRE_VOLUMETRICS"
@@ -22,6 +25,7 @@ TIERS = {"low": 10, "high": 16}
 MODES = ("off", "on")
 ANGLES = tuple(range(0, 181, 30))
 OVERRIDES = {
+    "KJK_LEGACY_BLEND_MERGE": "0",
     "KJK_AA": "taa", "KJK_FOG_GRID": "off", "KJK_SS_OPT": "on", "KJK_RAYS": "off",
     "KJK_VOLUMETRICS_STRENGTH": "1", "KJK_SSR": "off",
 }
@@ -170,7 +174,10 @@ def inputs(a):
     require(len(paths) == 1, f"Нужен modules/{module}.rim.")
     require(not any(p.name.lower() == module + ".mod" for p in dirs[0].iterdir()),
             f"Найден изменённый модуль {module}.mod. Для сравнения нужна чистая установка.")
-    x, y, z, yaw, pitch, fov = entrance(paths[0]) if a.scene == "cantina" else BASE_CAMERAS[a.scene]
+    if a.scene == "arena" or a.reference_camera:
+        x, y, z, yaw, pitch, fov = entrance(paths[0]) if a.scene == "cantina" else BASE_CAMERAS[a.scene]
+    else:
+        x, y, z, yaw, pitch, fov = PASSAGE
     cameras = [(x, y, z, yaw - 90 + angle, pitch, fov) for angle in ANGLES]
     return exe, game, out, cameras
 
@@ -233,6 +240,10 @@ def trace_cameras(path, cameras):
 def snapshot(doc, scene, tier, mode):
     facts = doc.get("facts") if isinstance(doc, dict) else None
     require(isinstance(facts, dict), "В дампе отсутствует facts.")
+    pipelines = facts.get("pipelines")
+    require(isinstance(pipelines, dict) and type(pipelines.get("failed")) is int
+            and pipelines["failed"] == 0,
+            "Есть ошибки графических конвейеров или нет счётчика KJK.")
     sim, vol = facts.get("sim"), facts.get("spire_volumetrics")
     require(isinstance(sim, dict) and str(sim.get("module")).lower() == MODULES[scene]
             and type(sim.get("tick")) is int and sim["tick"] == TICKS[scene]
@@ -295,16 +306,19 @@ def main(args=None):
                      help="upper — верхняя кантина, cantina — нижняя, arena — бой в Анкорхеде")
     cli.add_argument("--lights", choices=("live", "stock"), default="live",
                      help="live — включить рассчитанные лампы KJK, stock — выбор движка")
+    cli.add_argument("--reference-camera", action="store_true",
+                     help="использовать прежнюю камеру KJK вместо прохода кантины, на арену не влияет")
     cli.add_argument("--dry-run", action="store_true", help="проверить пути и показать команды без запуска и записи")
     a = cli.parse_args(args)
     exe, game, out, cameras = inputs(a)
     report = dict(kjk="0.26.1", scene=a.scene, module=MODULES[a.scene], cameras=cameras, tick=TICKS[a.scene],
+                  camera_source="reference" if a.scene == "arena" or a.reference_camera else "passage",
                   lights=a.lights, settings=SETTINGS, overrides=OVERRIDES, runs={}, pairs={})
     plan = [(tier, mode, f"{tier}-{mode}") for tier in TIERS for mode in MODES]
     if a.dry_run:
         for tier, mode, key in plan:
             cmd = command(exe, f"<temp>/{key}/profile.toml", a.scene, cameras)
-            print(f"KJK_VOLUMETRICS={tier}  {SWITCH}={mode}  lights={a.lights}", json.dumps(cmd, ensure_ascii=False))
+            print(f"KJK_VOLUMETRICS={tier}  {SWITCH}={mode}  lights={a.lights}  KJK_LEGACY_BLEND_MERGE=0", json.dumps(cmd, ensure_ascii=False))
         return
     images, states = {}, set()
     report["binary_sha256"] = digest(exe)

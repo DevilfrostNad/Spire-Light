@@ -60,6 +60,7 @@ class WaterTest(unittest.TestCase):
         self.version = "kjk 0.26.1"
 
     def fake(self, cmd, cwd, env, **kwargs):
+        self.assertEqual(env["KJK_LEGACY_BLEND_MERGE"], "0")
         self.assertNotIn("KJK_SSR_DEBUG", env)
         for key in ("KJK_HOME", "KJK_STORE", "KJK_SAVES", "KJK_SETTINGS", "KJK_CAMERA_CSV"):
             self.assertTrue(Path(env[key]).is_relative_to(cwd))
@@ -90,7 +91,7 @@ class WaterTest(unittest.TestCase):
         (folder / "kjk.log").write_text(self.log)
         (folder / "water.png").write_bytes(self.png)
         for name in ("before", "after"):
-            facts = {"sim": {"tick": 375, "hash": "same_" + module, "module": module},
+            facts = {"pipelines": {"failed": 0}, "sim": {"tick": 375, "hash": "same_" + module, "module": module},
                      "spire_water": {"enabled": mode == "on", "frozen": True, "ssr": tier, "sdf": True,
                                      "modern_water": True, "ssr_active": True}}
             self.edit(cwd.name, name, facts)
@@ -98,18 +99,28 @@ class WaterTest(unittest.TestCase):
         return CompletedProcess(cmd, 0, "", "run folder: run\n")
 
     def test_matrix(self):
-        with patch.dict(os.environ, KJK_SSR_DEBUG="1", KJK_SSR="off", KJK_SPIRE_WATER="invalid"):
+        with patch.dict(os.environ, KJK_LEGACY_BLEND_MERGE="1",
+                        KJK_SSR_DEBUG="1", KJK_SSR="off", KJK_SPIRE_WATER="invalid"):
             w.main(self.args)
         self.assertEqual(self.proc.call_count, 9)
         report = json.loads((self.out / "report.json").read_text())
-        self.assertEqual(report["cameras"]["manaan"], [-10, -30, 70, 180, -25, 70])
-        self.assertEqual(report["cameras"]["lehon"], [5, -22, 4.7, 90, -5, 75])
+        self.assertEqual(report["overrides"]["KJK_LEGACY_BLEND_MERGE"], "0")
+        self.assertEqual(report["cameras"]["manaan"], [7.5, -1.5, 61.3, -125, -14, 75])
+        self.assertEqual(report["lehon_view"], "shore")
+        self.assertEqual(report["cameras"]["lehon"], [56, 147, 25, 135, -9, 75])
         self.assertEqual(len(report["runs"]), 8)
         self.assertEqual(len(list(self.out.glob("*.png"))), 8)
         html = (self.out / "compare.html").read_text(encoding="utf-8")
         self.assertNotIn("/*REPORT*/", html)
         self.assertIn('"identical": true', html)
         self.assertNotIn(str(self.game), json.dumps(report))
+
+    def test_original_entry(self):
+        w.main(self.args + ["--lehon-yaw", "0", "--manaan", "surf"])
+        report = json.loads((self.out / "report.json").read_text())
+        self.assertEqual(report["lehon_view"], "entry")
+        self.assertEqual(report["cameras"]["manaan"], [-10, -30, 70, 180, -25, 70])
+        self.assertEqual(report["cameras"]["lehon"], [5, -22, 4.7, 90, -5, 75])
 
     def test_sdf_optional_and_custom_angle(self):
         self.edit = lambda _, name, facts: facts["spire_water"].update(sdf=False)
@@ -156,6 +167,14 @@ class WaterTest(unittest.TestCase):
         self.edit = lambda key, name, facts: "full" in key and facts["spire_water"].update(sdf=False)
         self.assertRaises(ValueError, w.main, self.args)
         self.assertFalse(self.out.exists())
+
+    def test_bad_pipelines(self):
+        for result in (None, {}, {"failed": False}, {"failed": 1}):
+            with self.subTest(result=result):
+                self.edit = lambda key, name, facts: name == "after" and facts.update(pipelines=result)
+                with self.assertRaisesRegex(ValueError, "конвейеров"):
+                    w.main(self.args)
+                self.assertFalse(self.out.exists())
 
     def test_bad_camera_png_version_or_profile(self):
         self.bad_camera = True

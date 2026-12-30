@@ -61,6 +61,7 @@ class VolumetricsTest(unittest.TestCase):
         self.live = True
 
     def fake(self, cmd, cwd, env, **kwargs):
+        self.assertEqual(env["KJK_LEGACY_BLEND_MERGE"], "0")
         self.assertNotIn("KJK_VOLUMETRICS_DEBUG", env)
         for key in ("KJK_HOME", "KJK_STORE", "KJK_SAVES", "KJK_SETTINGS", "KJK_CAMERA_CSV"):
             self.assertTrue(Path(env[key]).is_relative_to(cwd))
@@ -105,7 +106,7 @@ class VolumetricsTest(unittest.TestCase):
             for tag in ("before", "after"):
                 name = tag + str(angle)
                 budget = 10 if tier == "low" else 16
-                facts = {"sim": {"tick": 650 if arena else 375, "hash": "same_" + module, "module": module},
+                facts = {"pipelines": {"failed": 0}, "sim": {"tick": 650 if arena else 375, "hash": "same_" + module, "module": module},
                          "spire_volumetrics": {"enabled": mode == "on", "active": True, "quality": tier,
                          "fog_grid": False, "candidates": 30, "budget": budget, "blades": 0,
                          "nonzero": budget-3, "selected": budget, "visible": budget if mode == "on" else budget-3}}
@@ -115,11 +116,14 @@ class VolumetricsTest(unittest.TestCase):
         return CompletedProcess(cmd, 0, "", "run folder: run\n")
 
     def test_matrix(self):
-        with patch.dict(os.environ, KJK_SS_OPT="off", KJK_FOG_GRID="on", KJK_VOLUMETRICS_DEBUG="1"):
+        with patch.dict(os.environ, KJK_LEGACY_BLEND_MERGE="1",
+                        KJK_SS_OPT="off", KJK_FOG_GRID="on", KJK_VOLUMETRICS_DEBUG="1"):
             w.main(self.args)
         self.assertEqual(self.proc.call_count, 5)
         report = json.loads((self.out / "report.json").read_text())
-        self.assertEqual(report["cameras"][3], [108, 95, 9, 90, -30, 70])
+        self.assertEqual(report["overrides"]["KJK_LEGACY_BLEND_MERGE"], "0")
+        self.assertEqual(report["camera_source"], "passage")
+        self.assertEqual(report["cameras"][3], [110, 116.5, 1.65, 90, -5, 75])
         self.assertEqual([c[3] for c in report["cameras"]], list(range(0, 181, 30)))
         self.assertEqual(len(report["runs"]), 4)
         self.assertEqual(len(list(self.out.glob("*.png"))), 28)
@@ -130,10 +134,22 @@ class VolumetricsTest(unittest.TestCase):
         self.assertEqual(report["pairs"]["high"][2]["nonzero_delta"], 0)
         self.assertNotIn(str(self.game), json.dumps(report))
 
+    def test_reference_upper(self):
+        w.main(self.args + ["--reference-camera"])
+        report = json.loads((self.out / "report.json").read_text())
+        self.assertEqual(report["camera_source"], "reference")
+        self.assertEqual(report["cameras"][3], [108, 95, 9, 90, -30, 70])
+
+    def test_lower_passage(self):
+        w.main(self.args + ["--scene", "cantina"])
+        report = json.loads((self.out / "report.json").read_text())
+        self.assertEqual(report["camera_source"], "passage")
+        self.assertEqual(report["cameras"][3], [110, 116.5, 1.65, 90, -5, 75])
+
     def test_lower_and_stock(self):
         self.live = False
         with patch.dict(os.environ, KJK_FITTED_LIGHTS="lamps"):
-            w.main(self.args + ["--scene", "cantina", "--lights", "stock"])
+            w.main(self.args + ["--scene", "cantina", "--lights", "stock", "--reference-camera"])
         report = json.loads((self.out / "report.json").read_text())
         self.assertEqual(report["module"], "tar_m03ae")
         self.assertEqual(report["cameras"][3], [5, -22, 4.7, 90, -5, 75])
@@ -162,7 +178,7 @@ class VolumetricsTest(unittest.TestCase):
     def test_bad_paths_and_metadata(self):
         self.assertRaises(ValueError, w.main, self.args + ["--out", str(self.game / "unsafe")])
         self.lower.write_bytes(rim()[:-3])
-        self.assertRaises(ValueError, w.main, self.args + ["--scene", "cantina"])
+        self.assertRaises(ValueError, w.main, self.args + ["--scene", "cantina", "--reference-camera"])
         (self.game / "Modules/TAR_M02AE.MOD").touch()
         self.assertRaises(ValueError, w.main, self.args)
         self.out.mkdir()
@@ -190,6 +206,14 @@ class VolumetricsTest(unittest.TestCase):
         self.edit = lambda key, name, facts: key.endswith("on") and facts["sim"].update(hash="diff")
         self.assertRaises(ValueError, w.main, self.args)
         self.assertFalse(self.out.exists())
+
+    def test_bad_pipelines(self):
+        for result in (None, {}, {"failed": False}, {"failed": 1}):
+            with self.subTest(result=result):
+                self.edit = lambda key, name, facts: name == "after120" and facts.update(pipelines=result)
+                with self.assertRaisesRegex(ValueError, "конвейеров"):
+                    w.main(self.args)
+                self.assertFalse(self.out.exists())
 
     def test_bad_camera_png_version_or_profile(self):
         self.bad_camera = True

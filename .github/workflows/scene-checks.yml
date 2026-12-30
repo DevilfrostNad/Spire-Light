@@ -1,0 +1,44 @@
+name: Scene checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/scene-checks.yml'
+      - 'testing/**/*.py'
+      - 'testing/**/*.html'
+      - 'testing/**/test-compare.cjs'
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Exercise capture scripts with synthetic inputs
+        shell: pwsh
+        run: |
+          foreach ($area in 'characters','dantooine','models','scenes','taris','volumetrics','water') {
+            Push-Location "testing/$area"
+            try {
+              python -B -m unittest -bv
+              if ($LASTEXITCODE) { exit 1 }
+            } finally { Pop-Location }
+          }
+      - name: Test offline comparison pages
+        shell: pwsh
+        run: |
+          foreach ($area in 'dantooine','taris','volumetrics','water') {
+            node "testing/$area/test-compare.cjs"
+            if ($LASTEXITCODE) { exit 1 }
+          }

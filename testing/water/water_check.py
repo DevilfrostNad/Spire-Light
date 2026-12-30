@@ -17,7 +17,11 @@ import zlib
 
 MODULES = {"manaan": "manm26aa", "lehon": "unk_m41aa"}
 MANAAN = {"surf": (-10, -30, 70, 180, -25, 70), "reel": (7.5, -1.5, 61.3, -125, -14, 75)}
+# The entrance camera intersects the player's head and faces inland.
+LEHON_SHORE = (56, 147, 25, 135, -9, 75)
 SWITCH = "KJK_SPIRE_WATER"
+OVERRIDES = {"KJK_LEGACY_BLEND_MERGE": "0", "KJK_WATER": "on", "KJK_RT_REFLECTIONS": "off",
+             "KJK_SSR_STRENGTH": "1", "KJK_SPIRE_WATER_FREEZE": "1"}
 TIERS = ("half", "full")
 MODES = ("off", "on")
 TICK = 375
@@ -67,8 +71,7 @@ def run(cmd, work, game, tier="half", mode="off"):
     env.update(KJK_KOTOR1=str(game), KJK_HOME=str(work / "home"), KJK_STORE=str(work / "store"),
                KJK_SETTINGS=str(work / "settings.json"), KJK_SAVES=str(work / "saves"),
                KJK_MUTE="1", KJK_MOVIES="0", KJK_UNCAPPED="1", RUST_LOG="info")
-    env.update(KJK_CAMERA_CSV=str(work / "camera.csv"), KJK_WATER="on", KJK_SSR=tier,
-               KJK_RT_REFLECTIONS="off", KJK_SSR_STRENGTH="1", KJK_SPIRE_WATER_FREEZE="1")
+    env.update(OVERRIDES, KJK_CAMERA_CSV=str(work / "camera.csv"), KJK_SSR=tier)
     env[SWITCH] = mode
     proc = subprocess.run(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL,
                           capture_output=True, timeout=300, encoding="utf-8", errors="replace")
@@ -167,8 +170,10 @@ def inputs(a):
         require(not any(p.name.lower() == module + ".mod" for p in dirs[0].iterdir()),
                 f"Найден изменённый модуль {module}.mod. Для сравнения нужна чистая установка.")
         rims[key] = paths[0]
-    require(-180 <= a.lehon_yaw <= 180, "Поворот камеры от −180 до 180 градусов.")
-    cameras = {"manaan": MANAAN[a.manaan], "lehon": lehon_camera(rims["lehon"], a.lehon_yaw)}
+    require(a.lehon_yaw is None or -180 <= a.lehon_yaw <= 180, "Поворот камеры от −180 до 180 градусов.")
+    # Keep validating the module metadata for both camera choices.
+    entry = lehon_camera(rims["lehon"], a.lehon_yaw or 0)
+    cameras = {"manaan": MANAAN[a.manaan], "lehon": LEHON_SHORE if a.lehon_yaw is None else entry}
     return exe, game, out, cameras
 
 
@@ -208,6 +213,10 @@ def trace_camera(path, pose):
 def snapshot(doc, module, tier, mode):
     facts = doc.get("facts") if isinstance(doc, dict) else None
     require(isinstance(facts, dict), "В дампе отсутствует facts.")
+    pipelines = facts.get("pipelines")
+    require(isinstance(pipelines, dict) and type(pipelines.get("failed")) is int
+            and pipelines["failed"] == 0,
+            "Есть ошибки графических конвейеров или нет счётчика KJK.")
     sim, water = facts.get("sim"), facts.get("spire_water")
     require(isinstance(sim, dict) and str(sim.get("module")).lower() == module
             and type(sim.get("tick")) is int and sim["tick"] == TICK
@@ -252,18 +261,19 @@ def main(args=None):
     cli.add_argument("--kjk", required=True, type=Path, help="исполняемый файл KJK с патчем воды")
     cli.add_argument("--game", required=True, type=Path, help="каталог данных KOTOR I")
     cli.add_argument("--out", required=True, type=Path, help="новый каталог вне игры")
-    cli.add_argument("--manaan", choices=MANAAN, default="surf", help="ракурс Манаана, по умолчанию surf")
-    cli.add_argument("--lehon-yaw", type=int, default=0, help="поворот от направления входа, в градусах")
+    cli.add_argument("--manaan", choices=MANAAN, default="reel", help="ракурс Манаана, по умолчанию reel")
+    cli.add_argument("--lehon-yaw", type=int, help="вместо берега взять точку входа с поворотом в градусах")
     cli.add_argument("--dry-run", action="store_true", help="проверить данные и показать команды без запуска и записи")
     a = cli.parse_args(args)
     exe, game, out, cameras = inputs(a)
     report = dict(kjk="0.26.1", modules=MODULES, cameras=cameras, tick=TICK, animation_seconds=3,
-                  manaan=a.manaan, lehon_yaw=a.lehon_yaw, settings=SETTINGS, runs={})
+                  manaan=a.manaan, lehon_yaw=a.lehon_yaw, lehon_view="shore" if a.lehon_yaw is None else "entry",
+                  settings=SETTINGS, overrides=OVERRIDES, runs={})
     plan = [(loc, tier, mode, f"{loc}-{tier}-{mode}") for loc in MODULES for tier in TIERS for mode in MODES]
     if a.dry_run:
         for loc, tier, mode, key in plan:
             cmd = command(exe, f"<temp>/{key}/profile.toml", MODULES[loc], cameras[loc])
-            print(f"{key}  KJK_SSR={tier}  {SWITCH}={mode}  KJK_SPIRE_WATER_FREEZE=1", json.dumps(cmd, ensure_ascii=False))
+            print(f"{key}  KJK_SSR={tier}  {SWITCH}={mode}  KJK_SPIRE_WATER_FREEZE=1  KJK_LEGACY_BLEND_MERGE=0", json.dumps(cmd, ensure_ascii=False))
         return
     images, states = {}, {}
     report["binary_sha256"] = digest(exe)
