@@ -1,0 +1,99 @@
+diff --git a/crates/game/src/foot_plant.rs b/crates/game/src/foot_plant.rs
+index 0f2202f..504b858 100644
+--- a/crates/game/src/foot_plant.rs
++++ b/crates/game/src/foot_plant.rs
+@@ -398,6 +398,57 @@ pub struct Planted {
+     /// measured before knee bending.
+     #[serde(skip)]
+     pub clip_lifts: [f32; 2],
++    #[serde(skip_serializing_if = "Option::is_none")]
++    contact: Option<ContactProbe>,
++}
++
++/// Read-only comparison at the same instant, on the same lowered root.
++/// No point from the model's skin is needed. Use KJK's nominal foot size.
++#[derive(Debug, Clone, Copy, Default, serde::Serialize)]
++struct ContactProbe {
++    ground: f32,
++    root_z: f32,
++    drawn: bool,
++    before: [Option<Sample>; 2],
++    after: [Option<Sample>; 2],
++}
++
++#[derive(Debug, Clone, Copy, serde::Serialize)]
++struct Sample {
++    ankle: [f32; 3],
++    // Heel, centre, toe. A missing trace is never a contact at zero.
++    sole: [[f32; 3]; 3],
++    floor: [Option<f32>; 3],
++}
++
++fn contact_probe() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("KJK_SPIRE_CONTACT").is_ok_and(|v| v == "1"))
++}
++
++fn probe_sole(
++    chain: &Chain,
++    leg: &Leg,
++    root: Transform,
++    ground: f32,
++    floor: &mut dyn FnMut(Vec3, f32) -> Option<Floor>,
++) -> Sample {
++    let at = chain.ankle.translation;
++    let rotation = chain.ankle.rotation * leg.foot_rest.inverse();
++    let sole = [-FOOT_HALF_M, 0.0, FOOT_HALF_M].map(|y| {
++        root.transform_point(at + rotation * Vec3::new(0.0, y, -leg.sole))
++    });
++    let heights = sole.map(|p| {
++        let start = Vec3::new(p.x, p.y, ground + TRACE_FROM_M);
++        floor(start, ground - SHEER_M - CACHE_STEP_M)
++            .filter(|f| f.z - ground >= -SHEER_M)
++            .map(|f| f.z)
++    });
++    Sample {
++        ankle: root.transform_point(at).to_array(),
++        sole: sole.map(|p| p.to_array()),
++        floor: heights,
++    }
+ }
+ 
+ impl Feet {
+@@ -503,6 +554,12 @@ impl Feet {
+         let model_up = (to_model * Vec3::Z).normalize_or(Vec3::Z);
+         let mut planted = Planted {
+             drop: self.drop,
++            contact: contact_probe().then(|| ContactProbe {
++                ground,
++                root_z: root.translation.z,
++                drawn: on_drawn_floors(),
++                ..ContactProbe::default()
++            }),
+             ..Planted::default()
+         };
+         let mut wanted_offsets = [0.0f32; 2];
+@@ -511,6 +568,9 @@ impl Feet {
+             let Some(chain) = Chain::read(leg, nodes, transforms) else {
+                 continue;
+             };
++            if let Some(probe) = &mut planted.contact {
++                probe.before[side] = Some(probe_sole(&chain, leg, root, ground, floor));
++            }
+             let ankle = root.transform_point(chain.ankle.translation);
+             // How high the clip lifts the foot over where it stands at rest;
+             // a slope stance's lift taken off.
+@@ -625,6 +685,13 @@ impl Feet {
+                 self.written[side] = chain.written(leg, nodes, transforms);
+             }
+         }
++        if let Some(probe) = &mut planted.contact {
++            for (side, leg) in legs.sides.iter().enumerate() {
++                if let Some(chain) = Chain::read(leg, nodes, transforms) {
++                    probe.after[side] = Some(probe_sole(&chain, leg, root, ground, floor));
++                }
++            }
++        }
+         if first {
+             self.drop = self.wanted;
+         }

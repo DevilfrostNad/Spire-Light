@@ -1,0 +1,41 @@
+"""Private validation build for ankle and sole diagnostics."""
+import importlib.util
+from pathlib import Path
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+PATCH = Path(__file__).with_name("Spire-Light-Contact-K1.patch")
+PATCH_SHA = "bdb301dfc611594a1502a5acad94273b69c67a1c85e563e4b5c44d132519985d"
+
+
+def rules():
+    spec = importlib.util.spec_from_file_location("contact_engine", ROOT / "installer/engine/build.py")
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    build.SPIRE += "-contact." + PATCH_SHA[:12]
+    return build
+
+
+def main():
+    build = rules()
+    build.require(sys.platform == "win32", "Build the contact player on Windows x64")
+    out = ROOT / "artifacts/Spire-Light-Contact-Test.zip"
+    out.parent.mkdir(exist_ok=True)
+    build.require(not out.exists(), "Use a fresh build directory")
+    with tempfile.TemporaryDirectory(prefix="sl-contact-") as directory:
+        work = Path(directory).resolve()
+        source, stage = work / "src", work / "payload"
+        stage.mkdir()
+        build.checkout(source)
+        build.apply_checked(source, PATCH, PATCH_SHA, "contact")
+        build.compile_player(source, stage)
+        build.smoke(stage, work)
+        build.pack(stage, out)
+    checksum = f"{build.sha(out)}  {out.name}\n"
+    out.with_suffix(".zip.sha256").write_bytes(checksum.encode("ascii"))
+    print(checksum, end="")
+
+
+if __name__ == "__main__":
+    main()

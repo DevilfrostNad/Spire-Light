@@ -1,0 +1,45 @@
+name: Experimental contact player for Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/contact-player.yml'
+      - 'experimental/contact/*.py'
+      - 'experimental/contact/*.patch'
+permissions:
+  contents: read
+
+jobs:
+  contact:
+    runs-on: windows-2025
+    timeout-minutes: 150
+    env:
+      CARGO_PROFILE_DIST_LTO: "false"
+      CARGO_PROFILE_DIST_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: cargo-about@0.9.3
+      - name: Verify the build marker and patch
+        run: |
+          python -B -m unittest discover -s experimental/contact -v
+          if ($LASTEXITCODE) { exit 1 }
+          python -B -m unittest discover -s installer/engine -v
+      - name: Build a test player with optional sole diagnostics
+        run: python -B experimental/contact/build_contact.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spire-contact-test
+          path: |
+            artifacts/Spire-Light-Contact-Test.zip
+            artifacts/Spire-Light-Contact-Test.zip.sha256
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
