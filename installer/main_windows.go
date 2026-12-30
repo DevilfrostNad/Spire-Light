@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"spirelight/characters"
 	"spirelight/desktop"
@@ -317,10 +318,20 @@ func start() error {
 	}
 	apply := len(os.Args) == 4 && os.Args[1] == "--apply-release"
 	resume := len(os.Args) == 3 && os.Args[1] == "--after-update"
+	steam := len(os.Args) > 1 && os.Args[1] == steamFlag
 	unlock, ok := acquire(apply || resume)
 	defer unlock()
 	if !ok {
+		if steam {
+			return fmt.Errorf("Закройте лаунчер Spire Light и игру, затем снова нажмите «Играть» в Steam.")
+		}
 		return fmt.Errorf("Закройте предыдущее окно установки Spire Light.")
+	}
+	if steam {
+		if !strings.EqualFold(self, filepath.Join(root, launcherPath)) {
+			return fmt.Errorf("Для Steam нужна установленная копия Spire Light. Скопируйте команду с главной страницы лаунчера.")
+		}
+		return launchFromSteam(root, os.Args[2:])
 	}
 	if resume && strings.EqualFold(self, filepath.Join(root, launcherPath)) {
 		finishUpdate(root, os.Args[2])
@@ -366,6 +377,16 @@ func main() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if err := start(); err != nil {
+		if code, ok := err.(gameExit); ok {
+			os.Exit(int(code))
+		}
+		if len(os.Args) > 1 && os.Args[1] == steamFlag {
+			// start has already released the instance lock. A forgotten
+			// startup error must not keep Steam in a session indefinitely.
+			time.AfterFunc(20*time.Second, func() { os.Exit(1) })
+			alert(0, err.Error(), 0x10)
+			os.Exit(1)
+		}
 		alert(0, err.Error(), 0x10)
 	}
 }

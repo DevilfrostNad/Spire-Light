@@ -41,6 +41,7 @@ const (
 	nexus
 	restoration
 	portraits
+	playtime
 )
 
 type hub struct {
@@ -170,6 +171,9 @@ func (h *hub) draw(item *drawItem) {
 		bg, fg = side, soft
 		flags = 0x8824
 		section := h.page
+		if section == playtime {
+			section = home
+		}
 		if section == downloads {
 			section = localize
 		}
@@ -261,7 +265,7 @@ func (h *hub) layout() {
 		b := h.btn(-1, "", label, 14, 122+j*51, 200, 45, "nav", func() { h.show(j) })
 		h.nav[b] = j
 	}
-	h.txt(-1, "", "Spire Light  1.4 P2", 28, 581, 190, 25, 16, snow, true)
+	h.txt(-1, "", "Spire Light  1.4 P3", 28, 581, 190, 25, 16, snow, true)
 	h.txt(-1, "", "KJK  0.26.1   /   x64", 28, 610, 188, 23, 14, soft, false)
 	h.launch = h.btn(-1, "", "Играть", 748, 581, 203, 52, "play", h.playGame)
 	h.cancelButton = h.btn(-1, "", "Отменить", 748, 581, 203, 52, "warn", func() {
@@ -280,7 +284,8 @@ func (h *hub) layout() {
 		h.txt(home, "", row.title, row.x, 427, row.w, 22, 13, gold, true)
 		h.txt(home, row.key, "", row.x, 455, row.w, 34, 19, snow, true)
 	}
-	h.txt(home, "gpu", h.gpu, 264, 506, 686, 25, 15, soft, false)
+	h.txt(home, "gpu", h.gpu, 264, 506, 460, 25, 15, soft, false)
+	h.btn(home, "", "Время в Steam", 748, 497, 203, 42, "accent", func() { h.show(playtime) })
 	h.videoPage()
 	h.combatPage()
 	h.modPages()
@@ -293,6 +298,7 @@ func (h *hub) layout() {
 	h.nexusPage()
 	h.restorationPage()
 	h.portraitPage()
+	h.playtimePage()
 }
 func (h *hub) message(t string) { set(h.status, t) }
 func (h *hub) show(page int) {

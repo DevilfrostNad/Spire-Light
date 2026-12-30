@@ -280,11 +280,15 @@ func (s session) prepare(ctx context.Context) error {
 	s.settings["install.tsl"] = i.K2
 	return s.store(body)
 }
+func (s session) playerCommand() *exec.Cmd {
+	return s.command(context.Background(), "--game", "k1", "--profile", filepath.Join(s.root, runPath))
+}
+
 func (s session) play(ctx context.Context) error {
 	if err := s.prepare(ctx); err != nil {
 		return err
 	}
-	cmd := s.command(context.Background(), "--game", "k1", "--profile", filepath.Join(s.root, runPath))
+	cmd := s.playerCommand()
 	if err := cmd.Start(); err != nil {
 		return err
 	}

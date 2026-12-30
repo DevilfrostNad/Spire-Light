@@ -17,7 +17,7 @@ import (
 var resources embed.FS
 
 const (
-	version       = "1.4.0-preview.2"
+	version       = "1.4.0-preview.3"
 	engineVersion = "1.1.0"
 	portraitPatch = "59fc4353d5faa74137c5421063472c431af7e6beced098198beb84d173f42217"
 	upstream      = "5a13aa7ed31306242c46bd0d2c51ba545148d944"

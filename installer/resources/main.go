@@ -59,17 +59,17 @@ func block(key string, kind uint16, value data, children ...data) data {
 
 func versionInfo() data {
 	var fixed, lang data
-	fixed.put([13]uint32{0xfeef04bd, 0x10000, 0x10004, 2, 0x10004, 2, 0x3f, 2, 0x40004, 1, 0, 0, 0})
+	fixed.put([13]uint32{0xfeef04bd, 0x10000, 0x10004, 3, 0x10004, 3, 0x3f, 2, 0x40004, 1, 0, 0, 0})
 	lang.put([2]uint16{0x409, 1200})
 	var strings []data
 	for _, field := range [][2]string{
 		{"CompanyName", "Spire Light contributors"},
 		{"FileDescription", "Spire Light Setup"},
-		{"FileVersion", "1.4.0-preview.2"},
+		{"FileVersion", "1.4.0-preview.3"},
 		{"InternalName", "SpireLight"},
-		{"OriginalFilename", "Spire-Light-Setup-1.4.0-preview.2-x64.exe"},
+		{"OriginalFilename", "Spire-Light-Setup-1.4.0-preview.3-x64.exe"},
 		{"ProductName", "Spire Light"},
-		{"ProductVersion", "1.4.0-preview.2"},
+		{"ProductVersion", "1.4.0-preview.3"},
 	} {
 		strings = append(strings, block(field[0], 1, wide(field[1])))
 	}

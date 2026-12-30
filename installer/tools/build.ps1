@@ -7,7 +7,7 @@ try {
     $assets = Get-Content -Raw -LiteralPath 'assets/hashes.json' | ConvertFrom-Json
     $stock = $assets.'engine.zip' -eq 'f1b2fedb1bc3c916c766a7bbaa4231d81cb006fdcf1738dff6376988aae7fc40'
     if ($stock -ne $Standard.IsPresent) { throw 'Wrong KJK build for this package' }
-    $name = if ($Standard) { 'Test-Only-Stock.exe' } else { 'Spire-Light-Setup-1.4.0-preview.2-x64.exe' }
+    $name = if ($Standard) { 'Test-Only-Stock.exe' } else { 'Spire-Light-Setup-1.4.0-preview.3-x64.exe' }
     $out = New-Item -ItemType Directory -Force -Path 'out'
     $env:SPIRE_SETUP_EXE = Join-Path $out.FullName $name
     $env:CGO_ENABLED = '0'
@@ -19,7 +19,7 @@ try {
     if ($file.VersionInfo.ProductName -ne 'Spire Light' -or $file.VersionInfo.FileMajorPart -ne 1) {
         throw 'Missing version resources'
     }
-    go test -count=1 -v -run '^TestSetupEXE$' .
+    go test -count=1 -v -run '^(TestSetupEXE|TestSteamSessionEXE)$' .
     if ($LASTEXITCODE) { throw 'Setup UI test failed' }
     if (!$Standard) {
         $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
