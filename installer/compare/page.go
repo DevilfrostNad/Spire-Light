@@ -105,6 +105,9 @@ func (cfg Config) page(before []byte, after shot, pack bool) []byte {
 		changes = append(changes, "Кожа, глаза и волосы")
 		info = append(info, after.materials.report())
 	}
+	if cfg.RoomGuard {
+		info = append(info, "На обоих кадрах включена защита глубоких теней при подсветке.")
+	}
 	if cfg.LightmapGuard {
 		info = append(info, "На обоих кадрах включена защита стыков карты освещения.")
 	}

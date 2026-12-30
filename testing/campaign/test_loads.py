@@ -21,7 +21,9 @@ def frame():
 
 def dump(mode, tick):
     combat, locomotion, rig = c.MODES[mode]
-    return dict(sim=dict(module="test", hash=f"{tick:064x}", tick=tick),
+    return dict(lifecycle=dict(first=dict(module="test"), loading_screen=False, installing=None,
+                               declined=[], installs=[]), ui=dict(screens=[]),
+                sim=dict(module="test", hash=f"{tick:064x}", tick=tick),
                 scene=dict(name="play test in test", meshes=1, materials=2,
                            **{key: [] for key in c.ISSUES}),
                 rtwp=dict(me=dict(hp=1, locomotion=locomotion, rig=rig), mode=combat, paused=False),
@@ -70,6 +72,28 @@ class Loads(unittest.TestCase):
             facts[topic][key] = wrong
             self.assertRaises(ValueError, c.state, facts, "test", "classic")
         self.assertRaises(ValueError, c.state, dump("ja", 1), "test", "classic")
+
+    def test_transition(self):
+        facts = dump("classic", 10)
+        facts["lifecycle"]["first"]["module"] = "ebo_m40aa"
+        self.assertRaises(ValueError, c.destination, facts, "ebo_m40aa", "k1-14")
+        facts["lifecycle"]["installs"] = [dict(module="lev_m40aa", arrival="lev40_wptorturecs")]
+        self.assertEqual(c.destination(facts, "ebo_m40aa", "k1-14"), "lev_m40aa")
+        facts["ui"]["screens"] = ["loading"]
+        self.assertRaises(ValueError, c.destination, facts, "ebo_m40aa", "k1-14")
+        self.assertNotEqual(c.script("k1-14"), c.SCRIPT)
+
+    def test_tone(self):
+        cases = list(render.tone_cases())
+        self.assertEqual(len({name for name, _, _ in cases}), 14)
+        for size in ("1280x720", "1920x1080"):
+            rows = [display for _, res, display in cases if size == res]
+            self.assertEqual(len(rows), 7)
+            self.assertEqual(rows[1], rows[5])
+            self.assertEqual(rows[1], rows[6])
+            for i in (0, 2, 3, 4):
+                self.assertEqual(sum(v != rows[1][k] for k, v in rows[i].items()), 1)
+        self.assertRaises(ValueError, c.png, frame(), "1920x1080")
 
     def test_truncated_frame(self):
         data = frame()

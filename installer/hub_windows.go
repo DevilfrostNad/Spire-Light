@@ -406,7 +406,7 @@ func (h *hub) change(fn func(*session)) {
 		h.fail(err)
 		return
 	}
-	if !maps.Equal(h.s.settings, s.settings) || h.s.p.Motion != s.p.Motion || h.s.p.Edges != s.p.Edges || h.s.p.LightmapGuard != s.p.LightmapGuard {
+	if !maps.Equal(h.s.settings, s.settings) || h.s.p.Motion != s.p.Motion || h.s.p.Edges != s.p.Edges || h.s.p.LightmapGuard != s.p.LightmapGuard || h.s.p.RoomGuard != s.p.RoomGuard {
 		h.clearMeasurement()
 	}
 	h.s = s

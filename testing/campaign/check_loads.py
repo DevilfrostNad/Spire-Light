@@ -18,6 +18,27 @@ ISSUES = ("missing_models", "missing_textures", "missing_clips", "creature_refus
           "skin_vertices_weight_below_half")
 
 
+def script(slot, tone=False):
+    if tone:
+        return SCRIPT.replace("wait 2s", "wait 2120ms")
+    # The Leviathan slot starts aboard the Ebon Hawk. Its scripted transfer
+    # begins immediately. Let it finish before recording the destination.
+    return SCRIPT.replace("wait 2s", "wait 8s") if slot == "k1-14" else SCRIPT
+
+
+def destination(facts, module, slot):
+    life = facts["lifecycle"]
+    require(life["first"]["module"] == module and life["loading_screen"] is False
+            and life["installing"] is None and not life["declined"]
+            and "loading" not in facts["ui"]["screens"], "Wrong origin or load in progress.")
+    if slot == "k1-14":
+        require(module == "ebo_m40aa" and any(step.get("module") == "lev_m40aa"
+                and step.get("arrival") == "lev40_wptorturecs" for step in life["installs"]),
+                "Missing Leviathan arrival.")
+        return "lev_m40aa"
+    return module
+
+
 def local(root, name, limit=64 << 20):
     file = root / name
     require(not file.is_symlink() and file.resolve(strict=True).is_relative_to(root) and
@@ -25,7 +46,9 @@ def local(root, name, limit=64 << 20):
     return file.read_bytes()
 
 
-def png(data):
+def png(data, size="1280x720"):
+    require(size in ("1280x720", "1920x1080"), "Unsupported size.")
+    wanted = tuple(map(int, size.split("x")))
     require(data.startswith(b"\x89PNG\r\n\x1a\n"), "Missing PNG signature.")
     pos, image = 8, False
     while pos + 12 <= len(data):
@@ -35,7 +58,7 @@ def png(data):
                 struct.unpack_from(">I", data, end)[0], "Broken PNG chunk.")
         if pos == 8:
             require(tag == b"IHDR" and size == 13 and
-                    struct.unpack_from(">II", data, pos+8) == (1280, 720), "Expected a 720p frame.")
+                    struct.unpack_from(">II", data, pos+8) == wanted, "Unexpected frame dimensions.")
         if tag == b"IDAT" and size:
             image = True
         pos = end + 4
@@ -63,7 +86,7 @@ def state(facts, module, mode):
     return {key: len(scene[key]) for key in ISSUES}
 
 
-def check(root, saves, slot, mode):
+def check(root, saves, slot, mode, size="1280x720", tone=False):
     require(slot in SLOTS and mode in MODES, "Unexpected load.")
     require(root.is_dir() and not root.is_symlink() and root.resolve() == root,
             "Use the isolated capture folder.")
@@ -76,20 +99,22 @@ def check(root, saves, slot, mode):
     args = run["args"]
     require(run["mode"] == mode and run["detail"] == DETAIL and run["portraits"] == "on"
             and args == ["--profile", manifest["mods"]["file"], "--load", slot, "--headless",
-                         "--size", "1280x720", "--cmds", SCRIPT] and manifest["headless"] is True
-            and manifest["script"] == SCRIPT, "Wrong capture configuration.")
+                         "--size", size, "--cmds", script(slot, tone)] and manifest["headless"] is True
+            and manifest["script"] == script(slot, tone), "Wrong capture configuration.")
     evidence = local(root, "evidence.txt").decode("utf-8-sig")
     require(not re.search(r"ERROR|runs on stand-ins|left out|starts without", evidence), "Review engine log.")
     amounts = {key: len(re.findall("^Spire Light " + key + " ", evidence, re.M))
                for key in ("detail", "portrait")}
     require(amounts["detail"] > 0, "No evidence of active detail.")
     before, after = [json.loads(local(root, tag + ".json"))["facts"] for tag in ("loaded", "settled")]
-    first, last = state(before, module, mode), state(after, module, mode)
+    target = destination(before, module, slot)
+    require(destination(after, module, slot) == target, "Location changed during capture.")
+    first, last = state(before, target, mode), state(after, target, mode)
     ticks = after["sim"]["tick"] - before["sim"]["tick"]
     require(ticks > 0 and before["sim"]["hash"] != after["sim"]["hash"], "World did not advance.")
     frame = local(root, "scene.png")
-    png(frame)
-    return dict(slot=slot, mode=mode, module=module, ticks=ticks,
+    png(frame, size)
+    return dict(slot=slot, mode=mode, origin=module, module=target, ticks=ticks,
                 frame_sha256=hashlib.sha256(frame).hexdigest(),
                 issues={k: max(first[k], last[k]) for k in ISSUES}, **amounts)
 

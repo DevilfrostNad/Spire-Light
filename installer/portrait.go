@@ -139,7 +139,7 @@ func (s session) comparePortrait(ctx context.Context, progress func(int, string)
 		K1: s.base.K1, K2: s.base.K2, Pack: p.pack, Geometry: p.geometry,
 		Settings: s.settings, Portraits: p.materials, People: p.people,
 		MergeTransparency: s.p.MergeTransparency, Edges: s.edgeFilters(), Motion: s.motionOptions(),
-		LightmapGuard: s.p.LightmapGuard,
+		LightmapGuard: s.p.LightmapGuard, RoomGuard: s.p.RoomGuard,
 	}, progress)
 }
 

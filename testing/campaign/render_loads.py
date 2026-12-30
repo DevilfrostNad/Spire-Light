@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tomllib
 
-from check_loads import DETAIL, MODES, SCRIPT, SLOTS, check, local
+from check_loads import DETAIL, MODES, SLOTS, check, local, script
 from run_chain import ROOT, require
 
 
@@ -43,9 +43,11 @@ def prepare(install, chain, out, expected, ja=None):
     return player, game, tsl, ja, profile, settings
 
 
-def capture(paths, saves, root, slot, mode):
+def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, guard=False):
     player, game, tsl, ja, profile, settings = paths
     require(slot in SLOTS and mode in MODES, "Unexpected test case.")
+    require(size in ("1280x720", "1920x1080") and all(k.startswith("display.") for k in display or {}),
+            "Unsupported display settings.")
     root.mkdir()
     for folder in ("home", "store", "saves/" + slot):
         (root / folder).mkdir(parents=True)
@@ -58,15 +60,25 @@ def capture(paths, saves, root, slot, mode):
                KJK_SAVES=str(root / "saves"), KJK_SPIRE_DETAIL=DETAIL, KJK_SPIRE_MODELS="off",
                KJK_SPIRE_GRASS="full", KJK_SPIRE_PORTRAITS="on", KJK_LEGACY_BLEND_MERGE="0",
                KJK_MOVIES="0", KJK_MUTE="1", KJK_UNCAPPED="1", KJK_NO_SPLASH="1", RUST_LOG="info")
-    cfg = {**settings, "display.size": "1280x720", "display.mode": "window", "display.vsync": "false",
+    cfg = {**settings, **(display or {}), "display.size": size, "display.mode": "window", "display.vsync": "false",
            "display.frame_limit": "0", "game.autosave": "false", "feedback.tutorials": "false",
            "game.combat_mode": MODES[mode][0] or "ja",
            "game.saber_rules": "ja" if mode == "ja" else "advanced"}
+    if guard:
+        file = "odyssey_ambient.wesl"
+        shader = local(ROOT, "installer/shading/" + file)
+        require(hashlib.sha256(shader.replace(b"\r\n", b"\n")).hexdigest() ==
+                "b0f533c49639d9dbf201e3fc16018342ef5fb13e438292ebc86f80e5a687d3ce",
+                "Review the ambient shader before comparison.")
+        folder = root / "shader"
+        folder.mkdir()
+        (folder / file).write_bytes(shader)
+        env["KJK_SHADER_DIR"] = str(folder)
     if mode == "ja":
         env["KJK_JA"] = cfg["install.ja"] = str(ja)
     (root / "settings.json").write_text(json.dumps(cfg), encoding="utf-8")
-    args = ["--profile", str(profile), "--load", slot, "--headless", "--size", "1280x720",
-            "--cmds", SCRIPT]
+    args = ["--profile", str(profile), "--load", slot, "--headless", "--size", size,
+            "--cmds", script(slot, tone=display is not None)]
     run = dict(args=args, detail=DETAIL, mode=mode, portraits="on")
     (root / "run.json").write_text(json.dumps(run), encoding="utf-8")
     with (root / "console.txt").open("xb") as log:
@@ -81,7 +93,19 @@ def capture(paths, saves, root, slot, mode):
     keep = {re.sub("^.*?: (Spire Light )", r"\1", line) for line in lines if re.search(
         r"Spire Light (detail|portrait)|runs on stand-ins|left out|starts without|\bERROR\b", line)}
     (root / "evidence.txt").write_text("\n".join(sorted(keep)) + "\n", encoding="utf-8")
-    return check(root, saves, slot, mode)
+    return check(root, saves, slot, mode, size, tone=display is not None)
+
+
+def tone_cases():
+    base = {"display.preset": "custom", "display.tonemap": "agx", "display.bloom": "1.00",
+            "display.dark_room_light": "0.35", "display.exposure_bias": "0.0",
+            "display.msaa": "taa", "display.pbr": "true", "display.lighting": "enhanced"}
+    changes = {"base": {"display.dark_room_light": "0.00"}, "lamp": {},
+               "ev": {"display.exposure_bias": "0.3"}, "aces": {"display.tonemap": "aces"},
+               "nobloom": {"display.bloom": "0.00"}, "lamprepeat": {}, "guard": {}}
+    for size in ("1280x720", "1920x1080"):
+        for name, options in changes.items():
+            yield f"stage-tone{name}{size.split('x')[1]}-classic-03", size, {**base, **options}
 
 
 def main():
@@ -90,10 +114,17 @@ def main():
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--ja", type=Path, help="Jedi Academy root when not in settings")
     parser.add_argument("--sha256", required=True, help="trusted SHA-256 of installed kjk.exe")
+    parser.add_argument("--tone", action="store_true", help="compare the Undercity lighting instead")
     args = parser.parse_args()
     require(not args.out.is_symlink(), "Use a new folder.")
     out, chain = args.out.resolve(), args.chain.resolve()
     paths = prepare(args.install.resolve(), chain, out, args.sha256, args.ja)
+    if args.tone:
+        for name, size, display in tone_cases():
+            row = capture(paths, chain / "saves", out / name, "k1-03", "classic",
+                          size=size, display=display, guard=name.startswith("stage-toneguard"))
+            print(json.dumps(dict(row, variant=name)), flush=True)
+        return
     for slot in sorted(SLOTS):
         for mode in MODES:
             root = out / f"stage-base-{mode}-{slot[-2:]}"

@@ -44,11 +44,13 @@ func (h *hub) effectsPage() {
 		h.change(func(s *session) { s.cycleRoomLight() })
 		h.clearMeasurement()
 	})
-	h.sub(effects, "Свет и прозрачность", 324)
+	h.pair(effects, "roomGuard", "Беречь глубокие тени", 264, 319, 328, func() {
+		h.change(func(s *session) { s.p.RoomGuard = !s.p.RoomGuard })
+	})
 	h.btn(effects, "", "Свет и вода", 724, 319, 226, 40, "accent", func() { h.show(colour) })
 	h.line(effects, "particleStatus", "", 366)
 	h.line(effects, "", "Если остались зелёные блоки, попробуйте низкое качество эффектов.", 396)
-	h.line(effects, "", "Свет в тёмных зонах помогает разглядеть лица. Для исходного света выберите 0 %.", 426)
+	h.line(effects, "roomGuardHint", "", 426)
 	h.btn(effects, "", "К графике", 264, 497, 190, 43, "", func() { h.show(video) })
 	h.btn(effects, "", "Масштаб и кадры", 466, 497, 246, 43, "accent", func() { h.show(scaling) })
 	h.btn(effects, "", "Тест в коридоре", 724, 497, 226, 43, "accent", func() {
@@ -67,6 +69,10 @@ func (h *hub) refreshEffects() {
 		h.put(row.key, row.label(h.s.settings[row.key]))
 	}
 	h.put(roomFill.key, roomFill.label(h.s.roomValue()))
+	h.put("roomGuard", choose(h.s.p.RoomGuard, "Да", "Нет"))
+	h.put("roomGuardHint", choose(h.s.p.RoomGuard && h.s.roomValue() == "0.00",
+		"Для защиты теней выберите подсветку 35 % или 70 % в тёмных зонах.",
+		"Защита теней ограничивает подсветку тёмных поверхностей, сохраняя свет на лицах."))
 	h.put("blendMode", choose(h.s.p.MergeTransparency, "Вместе", "Раздельно"))
 	h.put("particleStatus", choose(h.s.p.MergeTransparency,
 		"Включено объединение слоёв KJK. При зелёных блоках выберите «Раздельно».",

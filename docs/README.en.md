@@ -16,6 +16,10 @@
 
 ## In-game testing
 
+The [K1 campaign simulation](field-tests.md#две-концовки-в-симуляции-k1) reached both endings and all 1,694 objectives across 29 scripted routes. The tests used a boosted character. Six script instruction limits and 13 calls to missing scripts remain under review. The installed player separately loaded [19 test saves](field-tests.md#загрузка-контрольных-точек) in both Classic and Jedi Academy mode with Spire Light enabled. A regular campaign, translations and K1R still need separate testing.
+
+In the source launcher, **Graphics → Effects** includes an optional setting to protect deep shadows when brightening dark areas. In [one Undercity conversation](field-tests.md#подсветка-в-подгороде), the doorway stayed dark while the character's face remained brighter. The subtitle area matched the reference at both 720p and 1080p.
+
 The source launcher adds [photo controls and a Dantooine test shot](../installer/README.md#фоторежим). It can capture a local 720p landscape from your K1 installation without loading your campaign. The in-game mouse shutter still needs verification.
 
 The source launcher now lets you adjust foot placement and disable cloth simulation or mesh sway separately. The [Dantooine movement test](../testing/dantooine/gait.md) compares male and female K1 models across both combat modes. It checks movement and simulation state outside combat. In [26 rifle duels on Taris](field-tests.md#исход-боя-на-тарисе) the outcome was consistent within each mode. Classic simulation hashes varied even in identical control runs.

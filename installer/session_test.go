@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
+	"errors"
 
 	"maps"
 	"os"
@@ -11,6 +13,35 @@ import (
 	"testing"
 )
 
+func TestRetryOnlyPlayerLocksBeforeWriting(t *testing.T) {
+	checks := 0
+	run := func() error {
+		checks++
+		if checks < 3 {
+			return errPlayerBusy
+		}
+		return nil
+	}
+	testOK(t, retryPlayerBusy(context.Background(), run))
+	if checks != 3 {
+		t.Fatal(checks)
+	}
+	other := errors.New("write failed")
+	checks = 0
+	if retryPlayerBusy(context.Background(), func() error { checks++; return other }) != other || checks != 1 {
+		t.Fatal("retried a write error")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	checks = 0
+	if retryPlayerBusy(ctx, func() error { checks++; cancel(); return errPlayerBusy }) != context.Canceled || checks != 1 {
+		t.Fatal("cancellation was ignored")
+	}
+	if retryPlayerBusy(ctx, run) != context.Canceled || checks != 1 {
+		t.Fatal("called after cancellation")
+	}
+}
+
 func TestSeamGuardIsOptInAndIsolated(t *testing.T) {
 	setup, o := testInstaller(t)
 	i := installTest(t, setup, o)
@@ -18,12 +49,14 @@ func TestSeamGuardIsOptInAndIsolated(t *testing.T) {
 	testOK(t, err)
 	t.Setenv("KJK_SHADER_DIR", t.TempDir())
 	want := maps.Clone(s.settings)
-	for _, on := range []bool{false, true, false} {
+	for _, flags := range []int{0, 1, 2, 3, 0} {
+		on, room := flags&1 != 0, flags&2 != 0
 		s.p.LightmapGuard = on
+		s.p.RoomGuard = room
 		testOK(t, s.store(""))
 		reloaded, err := loadSession(setup.root, i)
 		testOK(t, err)
-		if reloaded.p.LightmapGuard != on || !maps.Equal(want, reloaded.settings) {
+		if reloaded.p.LightmapGuard != on || reloaded.p.RoomGuard != room || !maps.Equal(want, reloaded.settings) {
 			t.Fatal("isolated shader preference not preserved")
 		}
 		cmd, err := reloaded.playerCommand()
@@ -37,7 +70,7 @@ func TestSeamGuardIsOptInAndIsolated(t *testing.T) {
 				}
 			}
 		}
-		if on && count != 1 || !on && count != 0 {
+		if (on || room) && count != 1 || !on && !room && count != 0 {
 			t.Fatal(on, count)
 		}
 	}

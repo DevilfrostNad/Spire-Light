@@ -28,7 +28,7 @@ type Config struct {
 	Settings                    map[string]string
 	Geometry, People, Portraits bool
 	MergeTransparency           bool
-	LightmapGuard               bool
+	LightmapGuard, RoomGuard    bool
 	Edges                       discover.EdgeFilters
 	Motion                      discover.Motion
 }
@@ -264,8 +264,8 @@ func (cfg Config) runScene(ctx context.Context, work string, settings []byte, pa
 	cmd := exec.CommandContext(ctx, cfg.Exe, append(base, args...)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work, after)
-	if cfg.LightmapGuard {
-		if err := shading.Attach(cmd, work, linked); err != nil {
+	if cfg.LightmapGuard || cfg.RoomGuard {
+		if err := (shading.Guards{Lightmap: cfg.LightmapGuard, Room: cfg.RoomGuard}).Attach(cmd, work, linked); err != nil {
 			return "", nil, err
 		}
 	}

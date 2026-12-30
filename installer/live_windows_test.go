@@ -159,13 +159,15 @@ func TestLiveLighting(t *testing.T) {
 	s.settings["display.rt_reflections"] = "true"
 	s.settings["display.ssr"] = "full"
 	s.p.LightmapGuard = true
+	s.p.RoomGuard = true
+	s.settings[roomFill.key] = "0.35"
 	for _, scene := range []benchmark.Scene{benchmark.EndarSpire, benchmark.Dantooine} {
 		for _, aa := range []string{"taa", "fsr_quality"} {
 			s.setScale(aa)
 			s.setUltra(true)
 			r, err := s.measureScene(context.Background(), scene, nil)
 			testOK(t, err)
-			if !r.RaysRequested || !r.RaysActive || !r.LightmapGuard || (aa == "fsr_quality" && !r.FSRReady) {
+			if !r.RaysRequested || !r.RaysActive || !r.LightmapGuard || !r.RoomGuard || (aa == "fsr_quality" && !r.FSRReady) {
 				t.Fatalf("unexpected %s result: %+v", aa, r)
 			}
 			t.Logf("%s · %s", aa, r.String())

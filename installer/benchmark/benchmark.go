@@ -24,15 +24,15 @@ import (
 // it is so KJK resolves mod folders relative to the original TOML file.
 // Run reads Settings without changing it.
 type Config struct {
-	Scene                Scene
-	Exe, Profile, K1, K2 string
-	Settings             map[string]string
-	Geometry, Portraits  bool
-	MergeTransparency    bool
-	LightmapGuard        bool
-	Edges                discover.EdgeFilters
-	Motion               discover.Motion
-	Grass, Detail        string
+	Scene                    Scene
+	Exe, Profile, K1, K2     string
+	Settings                 map[string]string
+	Geometry, Portraits      bool
+	MergeTransparency        bool
+	LightmapGuard, RoomGuard bool
+	Edges                    discover.EdgeFilters
+	Motion                   discover.Motion
+	Grass, Detail            string
 }
 
 const (
@@ -123,8 +123,8 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	cmd := exec.CommandContext(ctx, cfg.Exe, cfg.Scene.arguments(cfg.Profile, size)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work)
-	if cfg.LightmapGuard {
-		if err = shading.Attach(cmd, work, linked); err != nil {
+	if cfg.LightmapGuard || cfg.RoomGuard {
+		if err = (shading.Guards{Lightmap: cfg.LightmapGuard, Room: cfg.RoomGuard}).Attach(cmd, work, linked); err != nil {
 			return res, err
 		}
 	}
@@ -155,6 +155,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.EdgeFilters = cfg.Edges.Description()
 	res.Motion = cfg.Motion.Description()
 	res.LightmapGuard = cfg.LightmapGuard
+	res.RoomGuard = cfg.RoomGuard
 	res.RaysRequested = settings["display.shadows"] == "ultra"
 	res.FSRRequested = strings.HasPrefix(strings.TrimSpace(settings["display.msaa"]), "fsr_")
 	res.BakedFallback = cfg.Settings["display.lighting"] == "baked"

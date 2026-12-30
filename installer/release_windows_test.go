@@ -213,6 +213,7 @@ assets=true
 	state.p.Motion.Feet = "collision"
 	state.p.Motion.FreezeSway = true
 	state.p.LightmapGuard = true
+	state.p.RoomGuard = true
 	state.p.Edges.Contact = true
 	for range 4 {
 		testOK(t, state.prepare(ctx))
@@ -230,7 +231,7 @@ assets=true
 	if updated.Version != version || !next.p.AutoInstall || !updated.Models || next.p.Haze || next.settings["display.lighting"] != "baked" {
 		t.Fatal("upgrade failed to retain state")
 	}
-	if next.p.Motion != state.p.Motion || !next.p.LightmapGuard || next.p.Edges != state.p.Edges || next.edgeSupport != state.edgeSupport {
+	if next.p.Motion != state.p.Motion || !next.p.LightmapGuard || !next.p.RoomGuard || next.p.Edges != state.p.Edges || next.edgeSupport != state.edgeSupport {
 		t.Fatal("upgrade changed movement or lighting preferences")
 	}
 	testOK(t, next.prepare(ctx))

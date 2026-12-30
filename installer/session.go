@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -30,7 +31,7 @@ type preferences struct {
 	Preset                                       string
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
-	LightmapGuard                                bool                 `json:",omitempty"`
+	LightmapGuard, RoomGuard                     bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
 	MergeTransparency                            bool                 `json:",omitempty"`
@@ -107,9 +108,33 @@ func (s session) effective() installation {
 	i.portraits = s.p.Portraits && s.canUsePortraits()
 	return i
 }
+
+var errPlayerBusy = errors.New("Сначала закройте KJK.")
+
+// A second transient image lock can appear after a CLI process has
+// already released its first lock. Retry only the pre-write busy signal
+// on the profile worker. Never repeat a partial write or a failed check.
+func retryPlayerBusy(ctx context.Context, check func() error) error {
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := check()
+		if err != errPlayerBusy || attempt >= 7 {
+			return err
+		}
+		delay := min(25*time.Millisecond<<attempt, 800*time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+}
+
 func (s session) ready() error {
 	if running(filepath.Join(s.root, playerPath)) {
-		return fmt.Errorf("Сначала закройте KJK.")
+		return errPlayerBusy
 	}
 	return nil
 }
@@ -237,7 +262,7 @@ func (s session) prepare(ctx context.Context) error {
 		s.settings["mods.profile.k1"] = "spire-session"
 		s.settings["install.k1"] = i.K1
 		s.settings["install.tsl"] = i.K2
-		return s.store(body)
+		return retryPlayerBusy(ctx, func() error { return s.store(body) })
 	})
 }
 
@@ -245,7 +270,7 @@ func (s session) prepare(ctx context.Context) error {
 // lives next to the named profiles so all relative mod paths still resolve.
 // Only starting a game should change the user's selected KJK profile.
 func (s session) withCheckedProfile(ctx context.Context, use func(path, body string) error) error {
-	if err := s.ready(); err != nil {
+	if err := retryPlayerBusy(ctx, s.ready); err != nil {
 		return err
 	}
 	i := s.effective()
@@ -313,8 +338,8 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 }
 func (s session) playerCommand() (*exec.Cmd, error) {
 	cmd := s.command(context.Background(), "--game", "k1", "--profile", filepath.Join(s.root, runPath))
-	if s.p.LightmapGuard {
-		if err := shading.Attach(cmd, filepath.Join(s.root, "User"), reparse); err != nil {
+	if s.p.LightmapGuard || s.p.RoomGuard {
+		if err := (shading.Guards{Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard}).Attach(cmd, filepath.Join(s.root, "User"), reparse); err != nil {
 			return nil, err
 		}
 	}

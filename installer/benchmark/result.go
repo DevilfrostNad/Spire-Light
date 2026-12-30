@@ -20,7 +20,7 @@ type Result struct {
 	Size                               string
 	BakedFallback                      bool
 	EdgeFilters, Motion                string
-	LightmapGuard                      bool
+	LightmapGuard, RoomGuard           bool
 	RaysRequested, RaysActive          bool
 	MergeTransparency                  bool
 	FSRRequested, FSRReady             bool
@@ -41,6 +41,9 @@ func (r Result) String() string {
 		line += "\nПрозрачные слои — вместе."
 	} else {
 		line += "\nПрозрачные слои — раздельно."
+	}
+	if r.RoomGuard {
+		line += "\nВключена защита глубоких теней при подсветке."
 	}
 	if r.LightmapGuard {
 		line += "\nВключена защита стыков карты освещения."

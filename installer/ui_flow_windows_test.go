@@ -251,6 +251,8 @@ func TestSetupEXE(t *testing.T) {
 	button("Вместе")
 	click("0 %")
 	button("35 %")
+	click("Нет")
+	button("Да")
 	click("Свет и вода")
 	control("STATIC", "Экспозиция")
 	click("Защита стыков   ·   Выкл.")
@@ -327,7 +329,7 @@ func TestSetupEXE(t *testing.T) {
 	if !state.p.LightmapGuard || state.settings["display.shadows"] != "high" || state.settings["display.exposure_bias"] != "0.0" {
 		t.Fatal("RT and colour choices did not persist")
 	}
-	if state.settings["display.dark_room_light"] != "0.35" {
+	if !state.p.RoomGuard || state.settings["display.dark_room_light"] != "0.35" {
 		t.Fatal("room light did not persist")
 	}
 	if !state.p.MergeTransparency {
