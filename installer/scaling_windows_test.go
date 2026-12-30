@@ -1,0 +1,65 @@
+package main
+
+import (
+	"maps"
+	"testing"
+
+	"spirelight/discover"
+)
+
+func TestScaleModes(t *testing.T) {
+	s := session{settings: discover.Settings("high")}
+	for _, v := range []string{"taa", "fsr_native", "fsr_quality", "fsr_balanced", "fsr_performance", "fsr_ultra_performance"} {
+		s.setScale(v)
+		if selectedScale(v) == "" || s.settings["display.msaa"] != v {
+			t.Fatal(v)
+		}
+		if !s.toggleGeneration() || s.settings["display.frame_gen"] != "fsr3" || !s.generating() {
+			t.Fatal(v)
+		}
+		if !s.toggleGeneration() || s.settings["display.frame_gen"] != "off" {
+			t.Fatal(v)
+		}
+	}
+	s.settings["display.msaa"] = "4"
+	before := maps.Clone(s.settings)
+	s.setScale("dlss_quality")
+	if s.toggleGeneration() || !maps.Equal(s.settings, before) {
+		t.Fatal("overrode a custom MSAA mode")
+	}
+	s.settings["display.frame_gen"] = "fsr3"
+	if !s.toggleGeneration() || s.generating() {
+		t.Fatal("could not disable generation")
+	}
+}
+
+func TestPortableSettings(t *testing.T) {
+	s := session{settings: discover.Settings("high")}
+	s.settings["display.size"] = "1920x1080"
+	s.settings["display.lighting"] = "baked"
+	s.settings["display.frame_gen"] = "fsr3"
+	s.settings["game.combat_mode"] = "ja"
+	want := maps.Clone(s.settings)
+	want["display.msaa"] = "fsr_quality"
+	want["display.effects"] = "low"
+	want["display.frame_gen"] = "off"
+	want["display.frame_limit"] = "60"
+	s.portable60()
+	s.portable60()
+	if !maps.Equal(s.settings, want) {
+		t.Fatalf("profile changed unrelated keys: %v", s.settings)
+	}
+}
+func TestLimitCycleAndGenAlias(t *testing.T) {
+	s := session{settings: discover.Settings("balanced")}
+	for _, want := range []string{"30", "40", "60", "90", "120", "144", "0"} {
+		s.nextLimit()
+		if s.settings[frameLimit.key] != want {
+			t.Fatalf("expected %s", want)
+		}
+	}
+	s.settings["display.frame_gen"] = " FSR3 "
+	if !s.generating() || !s.toggleGeneration() || s.generating() {
+		t.Fatal("unrecognized generation alias")
+	}
+}

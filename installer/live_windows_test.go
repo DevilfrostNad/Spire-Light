@@ -1,0 +1,119 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"spirelight/benchmark"
+)
+
+// Opt-in only. Read the installed profile and use the real renderer, but
+// never persist the temporary profile, change user settings or open a save.
+// Keep one message loop for the whole run, including both cancellations.
+func TestLiveBenchmarkLoop(t *testing.T) {
+	root := os.Getenv("SPIRE_LIVE_ROOT")
+	if root == "" {
+		t.Skip("requires a local Spire installation and both games")
+	}
+	if !filepath.IsAbs(root) {
+		t.Fatal("expected absolute installation path")
+	}
+	i, err := readRecord(root)
+	testOK(t, err)
+	testOK(t, trusted(root, i))
+	testOK(t, checkProfile(root, i))
+	s, err := loadSession(root, i)
+	testOK(t, err)
+	testOK(t, s.ready())
+	files := map[string][]byte{}
+	for _, key := range []string{configPath, prefsPath, runPath, profilePath} {
+		body, err := existing(root, key)
+		testOK(t, err)
+		files[key] = body
+	}
+	s.portable60()
+	s.p.Geometry = false
+	s.p.Detail = modelDetail{Armor: true}
+	s.settings["display.size"] = "1920x1080"
+	s.settings["game.combat_mode"] = classic
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	old := current
+	defer func() { current = old }()
+	h := newHub(s, false)
+	h.page = speed
+	h.window()
+	visible(h.hwnd, false)
+	const runs = 12
+	completed := 0
+	var run func()
+	run = func() {
+		n := completed + 1
+		cancel := n == 4 || n == 9
+		scene := benchmark.Dantooine
+		if n%2 == 0 {
+			scene = benchmark.EndarSpire
+		}
+		h.selectScene(scene)
+		h.work(scene.Name(), true, func(ctx context.Context, s session, progress func(int, string)) (func(), error) {
+			r, err := s.measureScene(ctx, scene, func(p int, msg string) {
+				progress(p, msg)
+				if cancel && p == 35 {
+					h.async(h.actions[h.cancelButton])
+				}
+			})
+			// Check on the UI thread after the production completion handler.
+			// Cancellation deliberately skips the normal success callback.
+			var check func()
+			check = func() {
+				if h.busy {
+					time.AfterFunc(50*time.Millisecond, func() { h.async(check) })
+					return
+				}
+				enabled, _, _ := user32.NewProc("IsWindowEnabled").Call(h.launch)
+				if h.cancel != nil || enabled == 0 || completed+1 != n {
+					t.Errorf("run %d: controls not restored", n)
+				}
+				if cancel {
+					if !errors.Is(err, context.Canceled) || get(h.status) != "Операция отменена" {
+						t.Errorf("run %d: cancellation failed: %v", n, err)
+					}
+					t.Logf("%d: cancelled", n)
+				} else if err != nil || r.Scene != scene || !r.FSRRequested || !r.FSRReady {
+					t.Errorf("run %d: %v %v", n, err, r)
+				} else {
+					t.Logf("%d: %s", n, r.String())
+				}
+				completed++
+				if completed == runs || t.Failed() {
+					postMsg.Call(h.hwnd, 0x10, 0, 0)
+					return
+				}
+				run()
+			}
+			h.async(check)
+			if errors.Is(err, context.Canceled) {
+				return nil, err
+			}
+			return nil, nil // avoid modal dialogs in the unattended test
+		})
+	}
+	run()
+	h.loop()
+	for key, old := range files {
+		body, err := existing(root, key)
+		testOK(t, err)
+		if !bytes.Equal(body, old) || (old == nil) != (body == nil) {
+			t.Errorf("changed session file: %s", key)
+		}
+	}
+	if completed != runs {
+		t.Fatalf("completed %d of %d jobs", completed, runs)
+	}
+}

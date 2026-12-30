@@ -139,6 +139,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 		return Result{}, err
 	}
 	res.Size = size
+	res.FSRRequested = strings.HasPrefix(strings.TrimSpace(settings["display.msaa"]), "fsr_")
 	res.BakedFallback = cfg.Settings["display.lighting"] == "baked"
 	progress(100, "Завершение проверки…")
 	return res, nil

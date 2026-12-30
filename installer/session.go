@@ -219,6 +219,19 @@ func (s session) command(ctx context.Context, args ...string) *exec.Cmd {
 }
 
 func (s session) prepare(ctx context.Context) error {
+	return s.withCheckedProfile(ctx, func(_ string, body string) error {
+		i := s.effective()
+		s.settings["mods.profile.k1"] = "spire-session"
+		s.settings["install.k1"] = i.K1
+		s.settings["install.tsl"] = i.K2
+		return s.store(body)
+	})
+}
+
+// Validate the same layers for play and measurement. The temporary file
+// lives next to the named profiles so all relative mod paths still resolve.
+// Only starting a game should change the user's selected KJK profile.
+func (s session) withCheckedProfile(ctx context.Context, use func(path, body string) error) error {
 	if err := s.ready(); err != nil {
 		return err
 	}
@@ -270,9 +283,12 @@ func (s session) prepare(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	data, err := s.command(ctx, "profile", "check", f.Name(), "--json").Output()
+	check, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	data, err := s.command(check, "profile", "check", f.Name(), "--json").Output()
+	cancel()
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	var result struct {
 		Status, Game string
 		Layers       int
@@ -280,10 +296,7 @@ func (s session) prepare(ctx context.Context) error {
 	if err != nil || json.Unmarshal(data, &result) != nil || result.Status != "ok" || result.Game != "k1" || result.Layers != strings.Count(body, "[[layers]]") {
 		return fmt.Errorf("KJK отклонил профиль. Проверьте подключённые моды. %.320s", data)
 	}
-	s.settings["mods.profile.k1"] = "spire-session"
-	s.settings["install.k1"] = i.K1
-	s.settings["install.tsl"] = i.K2
-	return s.store(body)
+	return use(f.Name(), body)
 }
 func (s session) playerCommand() *exec.Cmd {
 	return s.command(context.Background(), "--game", "k1", "--profile", filepath.Join(s.root, runPath))

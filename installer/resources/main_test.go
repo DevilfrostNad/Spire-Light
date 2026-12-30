@@ -65,3 +65,12 @@ func TestWindowsResources(t *testing.T) {
 		}
 	}
 }
+func TestDevelopmentLabel(t *testing.T) {
+	previous := launcherOnly
+	defer func() { launcherOnly = previous }()
+	launcherOnly = "dev"
+	v := versionInfo()
+	if !bytes.Contains(v, wide("Spire-Light-Dev.exe")) || !bytes.Contains(v, wide("1.5.0-dev")) || bytes.Contains(v, wide("Spire Light Setup")) {
+		t.Fatal("development launcher must not be presented as a release installer")
+	}
+}

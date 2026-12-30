@@ -45,6 +45,7 @@ const (
 	playtime
 	detail
 	effects
+	scaling
 )
 
 type hub struct {
@@ -178,7 +179,7 @@ func (h *hub) draw(item *drawItem) {
 		if section == playtime {
 			section = home
 		}
-		if section == detail || section == effects {
+		if section == detail || section == effects || section == scaling {
 			section = video
 		}
 		if section == downloads {
@@ -272,7 +273,7 @@ func (h *hub) layout() {
 		b := h.btn(-1, "", label, 14, 122+j*51, 200, 45, "nav", func() { h.show(j) })
 		h.nav[b] = j
 	}
-	h.txt(-1, "", "Spire Light  1.5 P1", 28, 581, 190, 25, 16, snow, true)
+	h.txt(-1, "", choose(launcherOnly == "dev", "Spire Light  1.5 dev", "Spire Light  1.5 P1"), 28, 581, 190, 25, 16, snow, true)
 	h.txt(-1, "", "KJK  0.26.1   /   x64", 28, 610, 188, 23, 14, soft, false)
 	h.launch = h.btn(-1, "", "Играть", 748, 581, 203, 52, "play", h.playGame)
 	h.cancelButton = h.btn(-1, "", "Отменить", 748, 581, 203, 52, "warn", func() {
@@ -295,6 +296,7 @@ func (h *hub) layout() {
 	h.btn(home, "", "Время в Steam", 748, 497, 203, 42, "accent", func() { h.show(playtime) })
 	h.videoPage()
 	h.effectsPage()
+	h.scalingPage()
 	h.combatPage()
 	h.modPages()
 	h.languagePage()
@@ -359,6 +361,7 @@ func (h *hub) refresh() {
 	h.refreshMods()
 	h.refreshMaterials()
 	h.refreshEffects()
+	h.refreshScaling()
 	h.refreshScene()
 	h.refreshDetail()
 	h.refreshPortrait()

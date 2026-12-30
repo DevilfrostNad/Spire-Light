@@ -31,7 +31,7 @@ func TestInstallerPreview(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	var skipped bool
-	for page, name := range []string{"main.png", "models.png", "launcher.png", "graphics.png", "combat.png", "addons.png", "ru.png", "lighting.png", "test.png", "updates.png", "packs.png", "catalog.png", "downloads.png", "nexus.png", "restoration.png", "portraits.png", "playtime.png", "detail.png", "effects.png"} {
+	for page, name := range []string{"main.png", "models.png", "launcher.png", "graphics.png", "combat.png", "addons.png", "ru.png", "lighting.png", "test.png", "updates.png", "packs.png", "catalog.png", "downloads.png", "nexus.png", "restoration.png", "portraits.png", "playtime.png", "detail.png", "effects.png", "scaling.png"} {
 		if err := previewInstallerPage(page, filepath.Join(dir, name)); err != nil {
 			t.Logf("skipping %s: %v", name, err)
 			skipped = true

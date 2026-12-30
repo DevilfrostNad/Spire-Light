@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strings"
 	"time"
@@ -349,20 +350,28 @@ func (h *hub) refreshScene() {
 	h.put("note", choose(ship, "Коридор с Траском и дымом. Сюжетные события отключены.", "Открытая равнина. Сравнивайте только замеры одной сцены."))
 }
 
-func (h *hub) measure() {
-	scene := h.benchScene
-	h.clearMeasurement()
-	h.work("Готовим сцену…", true, func(ctx context.Context, s session, progress func(int, string)) (func(), error) {
-		if err := s.prepare(ctx); err != nil {
-			return nil, err
-		}
+func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progress func(int, string)) (benchmark.Result, error) {
+	s.settings = maps.Clone(s.settings)
+	var result benchmark.Result
+	err := s.withCheckedProfile(ctx, func(profile, _ string) error {
 		i := s.effective()
-		result, err := benchmark.Run(ctx, benchmark.Config{
-			Scene: scene, Exe: filepath.Join(s.root, playerPath), Profile: filepath.Join(s.root, runPath),
+		var err error
+		result, err = benchmark.Run(ctx, benchmark.Config{
+			Scene: scene, Exe: filepath.Join(s.root, playerPath), Profile: profile,
 			K1: i.K1, K2: i.K2, Settings: s.settings,
 			Geometry: i.Geometry, Portraits: i.portraits, Detail: i.detail.flag(),
 			Grass: choose(i.Preset == "lite", "lite", "full"),
 		}, progress)
+		return err
+	})
+	return result, err
+}
+
+func (h *hub) measure() {
+	scene := h.benchScene
+	h.clearMeasurement()
+	h.work("Готовим сцену…", true, func(ctx context.Context, s session, progress func(int, string)) (func(), error) {
+		result, err := s.measureScene(ctx, scene, progress)
 		if err != nil {
 			return nil, err
 		}

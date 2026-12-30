@@ -50,6 +50,22 @@ func TestPackagedPlayer(t *testing.T) {
 	state.settings["game.combat_mode"] = classic
 	ctx := context.Background()
 
+	// Measurements must use the active layers without publishing a profile,
+	// even on failure. The temporary file must work with KJK and disappear.
+	before := readTest(t, filepath.Join(s.root, configPath))
+	name := ""
+	err = state.withCheckedProfile(ctx, func(path, body string) error {
+		name = path
+		if path == filepath.Join(s.root, runPath) || readTest(t, path) != body || strings.Contains(body, "spire-light-dantooine-haze") {
+			t.Fatal("incorrect temporary profile")
+		}
+		return context.Canceled
+	})
+	if err != context.Canceled || name == "" || readTest(t, filepath.Join(s.root, configPath)) != before {
+		t.Fatalf("profile persisted during cancelled test: %v", err)
+	}
+	missingTest(t, name)
+
 	// Verify a generated speech profile and the four KJK material maps
 	// with the production CLI, then restore the setup's character pack.
 	in := portraitInputs(t)

@@ -88,6 +88,25 @@ func fakePlayer(mode string) int {
 		return 16
 	}
 	first, last := before, after
+	if strings.HasPrefix(mode, "fsr-") {
+		if options["display.msaa"] != "fsr_quality" {
+			return 34
+		}
+		report := `"vram_ledger":{"total_tracked_vram_bytes":123257372},"fsr":{"state":"ready","holds_context":true,"failures":0,"fallback":null},`
+		switch mode {
+		case "fsr-fallback":
+			report = strings.Replace(report, "null", `"taa"`, 1)
+		case "fsr-errors":
+			report = strings.Replace(report, `"failures":0`, `"failures":1`, 1)
+		case "fsr-starting":
+			report = strings.Replace(report, "ready", "starting", 1)
+		case "fsr-inactive":
+			report = strings.Replace(report, "true", "false", 1)
+		case "fsr-legacy":
+			report = ""
+		}
+		last = strings.Replace(after, `"sim":`, report+`"sim":`, 1)
+	}
 	if mode == "corridor" || mode == "wrongScene" {
 		first = strings.Replace(before, "DANM14AA", "END_M01AA", 1)
 		if mode == "corridor" {
@@ -354,5 +373,24 @@ func TestLinkedOutput(t *testing.T) {
 	}
 	if _, err := Dantooine.readDump(link); err == nil {
 		t.Fatal("Followed linked dump")
+	}
+}
+func TestScaleReport(t *testing.T) {
+	for _, mode := range []string{"fsr-ready", "fsr-fallback", "fsr-errors", "fsr-starting", "fsr-inactive", "fsr-legacy"} {
+		t.Run(mode, func(t *testing.T) {
+			c := fixture(t, mode)
+			c.Settings["display.msaa"] = "fsr_quality"
+			r, err := Run(context.Background(), c, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ready := mode == "fsr-ready"
+			if !r.FSRRequested || r.FSRReady != ready || strings.Contains(r.String(), "не подтвердил") == ready {
+				t.Fatal(r.String())
+			}
+			if strings.Contains(r.String(), "117,5 МиБ") != (mode != "fsr-legacy") {
+				t.Fatal(r.String())
+			}
+		})
 	}
 }

@@ -315,6 +315,10 @@ func demoWindow(page int) uintptr {
 	return u.hwnd
 }
 
+// Set by -X only for launcher builds without the installer payload.
+// Opening such a binary must never start a second installation.
+var launcherOnly string
+
 func start() error {
 	base := os.Getenv("LOCALAPPDATA")
 	if !filepath.IsAbs(base) {
@@ -345,7 +349,7 @@ func start() error {
 	if resume && strings.EqualFold(self, filepath.Join(root, launcherPath)) {
 		finishUpdate(root, os.Args[2])
 	}
-	if (len(os.Args) > 1 && os.Args[1] == "--play") || strings.EqualFold(self, filepath.Join(root, launcherPath)) {
+	if launcherOnly == "dev" || (len(os.Args) > 1 && os.Args[1] == "--play") || strings.EqualFold(self, filepath.Join(root, launcherPath)) {
 		return launchWindow(root)
 	}
 	p, err := bundled()

@@ -190,6 +190,12 @@ func TestSetupEXE(t *testing.T) {
 		control("STATIC", "Сначала отключите детализацию персонажей")
 	}
 	click("Эффекты")
+	click("Масштаб и кадры")
+	button("FSR · Качество")
+	click("Профиль 60 FPS")
+	button("60")
+	control("STATIC", "Выбран режим «FSR · Качество». Генерация может увеличить задержку.")
+	click("К эффектам")
 	button("К графике")
 	click("К графике")
 	click("К сравнению")
@@ -236,6 +242,9 @@ func TestSetupEXE(t *testing.T) {
 	testOK(t, err)
 	if state.p.Preset != "lite" || state.settings["game.combat_mode"] != classic {
 		t.Fatal("launcher did not persist changes")
+	}
+	if state.settings["display.msaa"] != "fsr_quality" || state.settings["display.frame_gen"] != "off" || state.settings["display.frame_limit"] != "60" || state.settings["display.effects"] != "low" {
+		t.Fatal("portable settings did not persist")
 	}
 	if state.p.Detail != wantDetail || state.p.Geometry != i.Geometry {
 		t.Fatalf("unexpected model detail %+v or saved geometry %v", state.p.Detail, state.p.Geometry)

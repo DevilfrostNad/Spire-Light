@@ -22,8 +22,9 @@ func (h *hub) effectsPage() {
 	h.line(effects, "", "Попробуйте низкое качество эффектов. Оно снижает разрешение частиц.", 322)
 	h.line(effects, "", "Мягкие частицы можно оставить включёнными. Тени и отражения сохранятся.", 352)
 	h.line(effects, "particleStatus", "", 396)
-	h.btn(effects, "", "К графике", 264, 497, 328, 43, "", func() { h.show(video) })
-	h.btn(effects, "", "Тест в коридоре", 622, 497, 328, 43, "accent", func() {
+	h.btn(effects, "", "К графике", 264, 497, 190, 43, "", func() { h.show(video) })
+	h.btn(effects, "", "Масштаб и кадры", 466, 497, 246, 43, "accent", func() { h.show(scaling) })
+	h.btn(effects, "", "Тест в коридоре", 724, 497, 226, 43, "accent", func() {
 		h.selectScene(benchmark.EndarSpire)
 		h.show(speed)
 	})

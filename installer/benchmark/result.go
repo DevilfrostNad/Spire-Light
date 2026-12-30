@@ -19,6 +19,8 @@ type Result struct {
 	Frames, Samples                    int
 	Size                               string
 	BakedFallback                      bool
+	FSRRequested, FSRReady             bool
+	TrackedBytes                       uint64
 }
 
 func (r Result) String() string {
@@ -33,6 +35,16 @@ func (r Result) String() string {
 	}
 	if r.BakedFallback {
 		line += "\nВ тесте использовано улучшенное освещение без загруженных карт света."
+	}
+	if r.FSRRequested {
+		if r.FSRReady {
+			line += "\nFSR — контекст готов, ошибок нет."
+		} else {
+			line += "\nFSR запрошен, но KJK не подтвердил его работу без ошибок."
+		}
+	}
+	if r.TrackedBytes > 0 {
+		line += "\nРесурсы, учтённые KJK к концу теста — " + number(float64(r.TrackedBytes)/(1<<20), 1) + " МиБ. Это часть расхода видеопамяти."
 	}
 	return line
 }
@@ -82,7 +94,16 @@ type snapshot struct {
 			Tick   int64
 		}
 		Pipelines struct{ Failed int }
-		Vitals    struct {
+		FSR       struct {
+			State        string
+			HoldsContext bool `json:"holds_context"`
+			Failures     *int
+			Fallback     json.RawMessage
+		}
+		Ledger struct {
+			Bytes uint64 `json:"total_tracked_vram_bytes"`
+		} `json:"vram_ledger"`
+		Vitals struct {
 			Frames  int
 			FrameMS struct{ P50, P95 float64 } `json:"frame_ms"`
 			Views   struct{ Mean float64 }
@@ -139,8 +160,11 @@ func (scene Scene) readResult(folder string) (Result, error) {
 	if v.Frames != min(frames, 4000) || v.FrameMS.P50 <= 0 || v.FrameMS.P95 < v.FrameMS.P50 || v.FrameMS.P95 > float64(ms)+1 {
 		return Result{}, errors.New("KJK не подтвердил статистику времени кадров за измеренный интервал.")
 	}
+	fsr := end.Facts.FSR
 	return Result{
-		Scene: scene, Frames: frames, Seconds: float64(ms) / 1000, FPS: 1000 * float64(frames) / float64(ms), MeanMS: float64(ms) / float64(frames),
+		FSRReady:     fsr.State == "ready" && fsr.HoldsContext && fsr.Failures != nil && *fsr.Failures == 0 && string(fsr.Fallback) == "null",
+		TrackedBytes: end.Facts.Ledger.Bytes,
+		Scene:        scene, Frames: frames, Seconds: float64(ms) / 1000, FPS: 1000 * float64(frames) / float64(ms), MeanMS: float64(ms) / float64(frames),
 		Samples: v.Frames, P50MS: v.FrameMS.P50, P95MS: v.FrameMS.P95,
 	}, nil
 }
