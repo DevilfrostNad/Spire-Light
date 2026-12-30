@@ -43,6 +43,13 @@ func fakePlayer(mode string) int {
 	if !slices.Equal(os.Args[1:], want) {
 		return 11
 	}
+	blend := "0"
+	if mode == "corridor" || mode == "wrongScene" {
+		blend = "1"
+	}
+	if os.Getenv("KJK_LEGACY_BLEND_MERGE") != blend {
+		return 32
+	}
 	detail, geometry := "off", "on"
 	switch mode {
 	case "allDetail":
@@ -224,8 +231,10 @@ func TestRun(t *testing.T) {
 func TestCorridor(t *testing.T) {
 	c := fixture(t, "corridor")
 	c.Scene = EndarSpire
+	c.MergeTransparency = true
+	t.Setenv("KJK_LEGACY_BLEND_MERGE", "0")
 	r, err := Run(context.Background(), c, nil)
-	if err != nil || r.Scene != EndarSpire || r.FPS != 50 || !strings.HasPrefix(r.String(), "Эндар Спайр · ") {
+	if err != nil || r.Scene != EndarSpire || !r.MergeTransparency || !strings.Contains(r.String(), "слои — вместе") || r.FPS != 50 || !strings.HasPrefix(r.String(), "Эндар Спайр · ") {
 		t.Fatalf("corridor: %#v %v", r, err)
 	}
 	t.Setenv("SPIRE_BENCH_TEST", "wrongScene")

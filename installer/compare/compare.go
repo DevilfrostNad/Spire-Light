@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"spirelight/discover"
 )
 
 // All paths are absolute. The launcher verifies Exe before calling Run.
@@ -24,6 +26,7 @@ type Config struct {
 	Root, Exe, K1, K2, Pack     string
 	Settings                    map[string]string
 	Geometry, People, Portraits bool
+	MergeTransparency           bool
 }
 
 // The detailed pass replaces the original smoothing for this comparison.
@@ -215,7 +218,7 @@ func (cfg Config) environment(work string, after bool) []string {
 	if after && cfg.Portraits {
 		portraits = "on"
 	}
-	return append(env,
+	return append(env, discover.BlendEnv(cfg.MergeTransparency),
 		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
 		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
 		"KJK_KOTOR1="+cfg.K1, "KJK_KOTOR2="+cfg.K2, "KJK_SPIRE_MODELS="+models, "KJK_SPIRE_DETAIL="+people, "KJK_SPIRE_PORTRAITS="+portraits,

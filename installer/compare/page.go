@@ -105,6 +105,11 @@ func (cfg Config) page(before []byte, after shot, pack bool) []byte {
 		changes = append(changes, "Кожа, глаза и волосы")
 		info = append(info, after.materials.report())
 	}
+	if cfg.MergeTransparency {
+		info = append(info, "На обоих кадрах включено объединение прозрачных слоёв.")
+	} else {
+		info = append(info, "На обоих кадрах объединение прозрачных слоёв выключено.")
+	}
 	return []byte(strings.NewReplacer(
 		"{{before}}", base64.StdEncoding.EncodeToString(before),
 		"{{after}}", base64.StdEncoding.EncodeToString(after.png),

@@ -219,6 +219,25 @@ func withPack(t *testing.T, c *Config, names ...string) {
 	file(t, filepath.Join(c.Pack, "mod.toml"), []byte("must not be copied"))
 }
 
+func TestTransparencyMatchesInBothFrames(t *testing.T) {
+	t.Setenv("KJK_LEGACY_BLEND_MERGE", "stale")
+	for merge, flag := range map[bool]string{true: "1", false: "0"} {
+		cfg := Config{MergeTransparency: merge}
+		for _, after := range []bool{false, true} {
+			var seen []string
+			for _, pair := range cfg.environment("work", after) {
+				k, v, _ := strings.Cut(pair, "=")
+				if strings.EqualFold(k, "KJK_LEGACY_BLEND_MERGE") {
+					seen = append(seen, v)
+				}
+			}
+			if !slices.Equal(seen, []string{flag}) {
+				t.Fatal(merge, after, seen)
+			}
+		}
+	}
+}
+
 func TestRun(t *testing.T) {
 	for _, mode := range []string{"geometry", "pack", "both", "materials", "all", "people", "peopleMixed"} {
 		t.Run(mode, func(t *testing.T) {

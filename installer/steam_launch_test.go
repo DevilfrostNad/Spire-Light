@@ -73,6 +73,7 @@ func TestSteamAndDesktopShareThePlayerCommand(t *testing.T) {
 	testOK(t, err)
 	t.Setenv("SteamAppId", "32370")
 	t.Setenv("KJK_SPIRE_PORTRAITS", "off")
+	t.Setenv("KJK_LEGACY_BLEND_MERGE", "1")
 	s.setPortraits(true)
 	s.p.Detail = modelDetail{People: true, Weapons: true}
 	s.p.K1R = true
@@ -85,7 +86,7 @@ func TestSteamAndDesktopShareThePlayerCommand(t *testing.T) {
 		t.Fatal(cmd.Args)
 	}
 	want := map[string]string{
-		"SteamAppId": "32370", "KJK_KOTOR1": s.p.K1RPath,
+		"SteamAppId": "32370", "KJK_KOTOR1": s.p.K1RPath, "KJK_LEGACY_BLEND_MERGE": "0",
 		"KJK_SAVES": filepath.Join(s.root, k1rSaves), "KJK_SPIRE_PORTRAITS": "on",
 		"KJK_SPIRE_DETAIL": "people,weapons", "KJK_SPIRE_MODELS": "off",
 	}

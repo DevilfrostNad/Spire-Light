@@ -19,6 +19,7 @@ type Result struct {
 	Frames, Samples                    int
 	Size                               string
 	BakedFallback                      bool
+	MergeTransparency                  bool
 	FSRRequested, FSRReady             bool
 	TrackedBytes                       uint64
 }
@@ -32,6 +33,11 @@ func (r Result) String() string {
 		number(r.MeanMS, 2), number(r.P50MS, 2), number(r.P95MS, 2))
 	if r.Samples < r.Frames {
 		line += fmt.Sprintf("\nМедиана и порог 95%% рассчитаны по последним %d кадрам.", r.Samples)
+	}
+	if r.MergeTransparency {
+		line += "\nПрозрачные слои — вместе."
+	} else {
+		line += "\nПрозрачные слои — раздельно."
 	}
 	if r.BakedFallback {
 		line += "\nВ тесте использовано улучшенное освещение без загруженных карт света."

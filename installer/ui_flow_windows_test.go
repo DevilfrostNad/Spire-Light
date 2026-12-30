@@ -190,6 +190,8 @@ func TestSetupEXE(t *testing.T) {
 		control("STATIC", "Сначала отключите детализацию персонажей")
 	}
 	click("Эффекты")
+	click("Раздельно")
+	button("Вместе")
 	click("Масштаб и кадры")
 	button("FSR · Качество")
 	click("Профиль 60 FPS")
@@ -245,6 +247,9 @@ func TestSetupEXE(t *testing.T) {
 	}
 	if state.settings["display.msaa"] != "fsr_quality" || state.settings["display.frame_gen"] != "off" || state.settings["display.frame_limit"] != "60" || state.settings["display.effects"] != "low" {
 		t.Fatal("portable settings did not persist")
+	}
+	if !state.p.MergeTransparency {
+		t.Fatal("transparency choice did not persist")
 	}
 	if state.p.Detail != wantDetail || state.p.Geometry != i.Geometry {
 		t.Fatalf("unexpected model detail %+v or saved geometry %v", state.p.Detail, state.p.Geometry)

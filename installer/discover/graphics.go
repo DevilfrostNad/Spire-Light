@@ -5,6 +5,16 @@ import (
 	"strings"
 )
 
+// BlendEnv controls KJK's optional regrouping of transparent draw calls.
+// Keep the original order by default. This operates independently of
+// particle resolution and is read once per process, not from settings.json.
+func BlendEnv(merge bool) string {
+	if merge {
+		return "KJK_LEGACY_BLEND_MERGE=1"
+	}
+	return "KJK_LEGACY_BLEND_MERGE=0"
+}
+
 // GPU recommends a starting point by model name. This is intentionally a
 // conservative hint. It does not measure frame rate, VRAM or thermal limits.
 func GPU() (name string, preset string) {

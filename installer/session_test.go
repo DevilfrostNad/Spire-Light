@@ -3,11 +3,48 @@ package main
 import (
 	"encoding/binary"
 
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestTransparencyIsIndependentAndPersistent(t *testing.T) {
+	setup, o := testInstaller(t)
+	record := installTest(t, setup, o)
+	s, err := loadSession(setup.root, record)
+	testOK(t, err)
+	settings := maps.Clone(s.settings)
+	if s.p.MergeTransparency {
+		t.Fatal("old profiles should keep original draw order")
+	}
+	for _, merge := range []bool{true, false} {
+		t.Setenv("KJK_LEGACY_BLEND_MERGE", "stale")
+		s.p.MergeTransparency = merge
+		testOK(t, s.store(""))
+		restored, err := loadSession(setup.root, record)
+		testOK(t, err)
+		if !maps.Equal(restored.settings, settings) || restored.p.MergeTransparency != merge {
+			t.Fatal("changed KJK settings or lost launcher option")
+		}
+		var values []string
+		for _, entry := range restored.playerCommand().Environ() {
+			k, v, _ := strings.Cut(entry, "=")
+			if strings.EqualFold(k, "KJK_LEGACY_BLEND_MERGE") {
+				values = append(values, v)
+			}
+		}
+		want := "0"
+		if merge {
+			want = "1"
+		}
+		if !slices.Equal(values, []string{want}) {
+			t.Fatal(merge, values)
+		}
+	}
+}
 
 func TestLauncherPacks(t *testing.T) {
 	setup, o := testInstaller(t)

@@ -29,6 +29,7 @@ type preferences struct {
 	Preset                                       string
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
+	MergeTransparency                            bool `json:",omitempty"`
 	Portraits                                    bool `json:",omitempty"`
 	Russian, LocalModels, UseOverride, AutoCheck bool
 	RussianK1                                    string
@@ -87,6 +88,7 @@ func (s session) effective() installation {
 		i.K1 = s.p.RussianK1
 	}
 	i.Preset = s.p.Preset
+	i.mergeTransparency = s.p.MergeTransparency
 	if i.Enhanced {
 		i.detail = s.p.Detail
 	}

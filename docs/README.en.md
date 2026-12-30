@@ -16,7 +16,7 @@
 
 ## In-game testing
 
-[Windows field results (RU)](field-tests.md) cover the opening dialogue, equipment, droids and rifle fire. On a Radeon 890M, setting **Effects Quality** to **Low** cleared green blocks in the Endar Spire corridor samples. The bridge windows still need a separate check.
+[Windows field results (RU)](field-tests.md) cover the opening dialogue, equipment, droids and rifle fire. On a Radeon 890M the new launcher kept particles at full resolution with no green blocks in 24 Endar Spire corridor frames. It disables transparent layer merging by default. In Preview 1 try **Effects Quality → Low**. Bridge windows still need a check during story combat.
 
 Source builds from `main` now include separate effects controls and an Endar Spire FPS scene. The downloads above are the existing releases.
 
