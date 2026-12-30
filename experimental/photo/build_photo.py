@@ -6,7 +6,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 PATCH = Path(__file__).with_name("Spire-Light-Photo-K1.patch")
-PATCH_SHA = "3ef1395849fa083339a9fc9087d38c93563ce76521655c0a952c57c1a39b556f"
+PATCH_SHA = "ef894ad0ee0dec38ee1cb4c42a12104a1845d7e5c5f7d2da13a9ebe674077d23"
 
 
 def rules():

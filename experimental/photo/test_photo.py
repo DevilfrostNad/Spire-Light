@@ -11,7 +11,17 @@ class LensPatch(unittest.TestCase):
         self.assertEqual(hashlib.sha256(blob).hexdigest(), PATCH_SHA)
         files = [line[6:] for line in blob.decode().splitlines() if line.startswith("+++ b/")]
         self.assertEqual(files, ["crates/game/src/" + name + ".rs"
-                                 for name in ("photo_mode", "rolloff", "settings")])
+                                 for name in ("photo_mode", "rolloff", "settings")]
+                         + ["crates/game_render/src/spawn.rs"])
+
+    def test_gaussian_library(self):
+        # The standalone DepthOfFieldPlugin leaves dof.wesl without the
+        # Gaussian library. The parent registers it and owns bloom and MSAA.
+        diff = PATCH.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(diff.count("+        app.add_plugins(bevy_post_process::PostProcessPlugin);"), 1)
+        self.assertIn("-        app.add_plugins(bevy_post_process::msaa_writeback::MsaaWritebackPlugin);", diff)
+        self.assertIn("-                BloomPlugin,", diff)
+        self.assertFalse(any(s.startswith("+") and "DepthOfFieldPlugin" in s for s in diff))
 
     def test_private_version(self):
         build = rules()

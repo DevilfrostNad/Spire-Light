@@ -12,7 +12,7 @@ const edgePatch = "82e54030ba7935d5fdbb16c996642c01ee9bd8a457855ae24d03359c3965c
 // The experimental players have private version markers. Neither is
 // accepted by normal installation or download verification.
 const (
-	testLens   = edgeVersion + "-photo.3ef1395849fa"
+	testLens   = edgeVersion + "-photo.ef894ad0ee0d"
 	testSpeech = edgeVersion + "-speech.a86e2888e13e"
 )
 

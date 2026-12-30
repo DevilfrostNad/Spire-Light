@@ -160,14 +160,23 @@ index 02f0b4e..b27836c 100644
  
  impl Plugin for PhotoModePlugin {
 diff --git a/crates/game/src/rolloff.rs b/crates/game/src/rolloff.rs
-index 33e4607..f66e7ad 100644
+index 33e4607..5ade85c 100644
 --- a/crates/game/src/rolloff.rs
 +++ b/crates/game/src/rolloff.rs
-@@ -245,7 +245,12 @@ impl Plugin for RollOffPlugin {
+@@ -44,7 +44,7 @@ use bevy::render::texture::GpuImage;
+ use bevy::render::view::{ExtractedView, RetainedViewEntity, ViewTarget};
+ use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
+ use bevy::shader::ShaderDefVal;
+-use bevy_post_process::bloom::{Bloom, BloomCompositeMode, BloomPlugin, BloomPrefilter};
++use bevy_post_process::bloom::{Bloom, BloomCompositeMode, BloomPrefilter};
+ 
+ use crate::lifecycle_view::SceneCamera;
+ use crate::lights::AreaLights;
+@@ -244,8 +244,11 @@ impl Plugin for RollOffPlugin {
+                 ExtractComponentPlugin::<RollOff>::default(),
                  ExtractComponentPlugin::<DecodeBeforeBloom>::default(),
                  ExtractComponentPlugin::<ClassicDlssGuard>::default(),
-                 BloomPlugin,
-+                bevy_post_process::dof::DepthOfFieldPlugin,
+-                BloomPlugin,
              ))
 +            .add_systems(
 +                Last,
@@ -199,3 +208,18 @@ index d1d3132..fe6814b 100644
                  } else {
                      live(binding)
                  };
+diff --git a/crates/game_render/src/spawn.rs b/crates/game_render/src/spawn.rs
+index e896bac..5733fb3 100644
+--- a/crates/game_render/src/spawn.rs
++++ b/crates/game_render/src/spawn.rs
+@@ -95,7 +95,9 @@ impl Plugin for ScenePlugin {
+         // video grade) included: without the writeback its MSAA samples
+         // still hold the world as drawn, and resolving them over the frame
+         // undid every pass between whenever it drew anything.
+-        app.add_plugins(bevy_post_process::msaa_writeback::MsaaWritebackPlugin);
++        // One owner for writeback, bloom and depth of field. The parent
++        // plugin also registers the Gaussian WESL library imported by DOF.
++        app.add_plugins(bevy_post_process::PostProcessPlugin);
+         app.add_plugins(crate::sky_box::SkyBoxPlugin);
+         app.add_plugins((
+             ExtractComponentPlugin::<EncodedView>::default(),
