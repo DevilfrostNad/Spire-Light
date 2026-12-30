@@ -1,0 +1,82 @@
+diff --git a/crates/kjk/src/playthrough/hybrid.rs b/crates/kjk/src/playthrough/hybrid.rs
+index 48c349b..9a07f93 100644
+--- a/crates/kjk/src/playthrough/hybrid.rs
++++ b/crates/kjk/src/playthrough/hybrid.rs
+@@ -426,7 +426,14 @@ impl Hybrid {
+                 } else {
+                     GIVE_UP_MS
+                 };
+-                now >= was.since + wait
++                let expired = now >= was.since + wait;
++                if expired && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1") {
++                    let elapsed = now.saturating_sub(was.since);
++                    eprintln!(
++                        "spire-qa stuck ms={now} foe={foe:?} distance={distance:.2} hp={hp} elapsed={elapsed}"
++                    );
++                }
++                expired
+             }
+             _ => {
+                 self.progress = Some(Progress {
+diff --git a/crates/sim/src/script/mod.rs b/crates/sim/src/script/mod.rs
+index 8aa049c..8f7c25a 100644
+--- a/crates/sim/src/script/mod.rs
++++ b/crates/sim/src/script/mod.rs
+@@ -3596,6 +3596,7 @@ impl Report {
+     fn program<'a>(&mut self, library: &'a Library, script: &str) -> Option<&'a Program> {
+         let program = library.program(script);
+         if program.is_none() {
++            self.trace.spire_context(script, false);
+             self.line(format!("missing {script}: nothing runs"));
+             *self.missing.entry(key(script)).or_insert(0) += 1;
+         }
+@@ -6146,6 +6147,7 @@ fn finish(
+             finished.returned
+         }
+         Err(fault @ vm::Fault::Budget { .. }) => {
++            report.trace.spire_context(script, true);
+             report.runaways.push(format!("{script}: {fault}"));
+             None
+         }
+diff --git a/crates/sim/src/script/trace_log.rs b/crates/sim/src/script/trace_log.rs
+index 2693bab..b985920 100644
+--- a/crates/sim/src/script/trace_log.rs
++++ b/crates/sim/src/script/trace_log.rs
+@@ -87,6 +87,37 @@ impl TraceLog {
+             .collect()
+     }
+ 
++    // Campaign QA only. Inspect at most the two newest blocks rather than
++    // formatting a whole scene trace for each missing script or VM budget.
++    pub(super) fn spire_context(&self, script: &str, budget: bool) {
++        if std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() != Ok("1") {
++            return;
++        }
++        let mut lines: Vec<_> = std::iter::once(&self.first)
++            .chain(self.tail.iter().skip(self.tail.len().saturating_sub(2)))
++            .flat_map(Block::texts)
++            .collect();
++        let kind = if budget { "budget" } else { "missing" };
++        let time = lines.iter().rev()
++            .filter_map(|line| line.split_whitespace().next())
++            .find(|t| t.strip_suffix('s').is_some_and(|s| s.parse::<f64>().is_ok()))
++            .unwrap_or("unknown");
++        eprintln!("spire-qa {kind} {script} last_call={time}");
++        if !budget || !script.eq_ignore_ascii_case("k_ai_master") {
++            return;
++        }
++        // Only numeric calls relevant to the creature search. No dialogue,
++        // variable names, script source, or arbitrary trace fragments.
++        lines.retain(|line| {
++            let Some(call) = line.split_whitespace().nth(1) else { return false; };
++            ["GetNearestCreature(", "GetIsObjectValid(", "GetStandardFaction(",
++                "GetDistanceBetween("].iter().any(|name| call.starts_with(*name))
++        });
++        for line in lines.iter().skip(lines.len().saturating_sub(24)) {
++            eprintln!("spire-qa ai {}", line.trim());
++        }
++    }
++
+     /// How many lines between the first and the last are dropped.
+     pub fn dropped(&self) -> usize {
+         self.after_first.saturating_sub(TRACE_TAIL)

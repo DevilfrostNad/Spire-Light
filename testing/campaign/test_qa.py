@@ -1,15 +1,22 @@
 """An offline synthetic fixture, no executable or game is run."""
+import hashlib
 import importlib.util
 from pathlib import Path
 import struct
 import tempfile
 import unittest
 
-from build_qa import ROOT, rules
+from build_qa import ROOT, TRACE, TRACE_SHA, rules
 from run_chain import verify_binary
 
 
 class CampaignBuild(unittest.TestCase):
+    def test_trace_build(self):
+        self.assertEqual(hashlib.sha256(TRACE.read_bytes().replace(b"\r\n", b"\n")).hexdigest(), TRACE_SHA)
+        qa = rules(trace=True)
+        self.assertEqual(qa.SPIRE, rules().SPIRE + ".trace." + TRACE_SHA[:12])
+        self.assertEqual(qa.FEATURES, rules().FEATURES)
+
     def test_feature_and_version_isolation(self):
         spec = importlib.util.spec_from_file_location("prepare", ROOT / "installer/tools/prepare.py")
         prepare = importlib.util.module_from_spec(spec)
@@ -32,6 +39,15 @@ class CampaignBuild(unittest.TestCase):
             qa.pack(stage, archive)
             player = stage / "kjk.exe"
             verify_binary(player, qa.sha(player))
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                verify_binary(player, qa.sha(player), trace=True)
+            existing = stage / "check-player.bin"
+            existing.write_bytes(b"keep")
+            rules(trace=True).pack(stage, stage / "trace.zip")
+            verify_binary(player, qa.sha(player))
+            verify_binary(player, qa.sha(player), trace=True)
+            with self.assertRaisesRegex(ValueError, "Engine metadata"):
+                prepare.verify_player(stage / "trace.zip", standard=False)
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 verify_binary(player, "0" * 64)
             (stage / "SPIRE-ENGINE.json").write_text("{}")
@@ -39,6 +55,8 @@ class CampaignBuild(unittest.TestCase):
                 verify_binary(player, qa.sha(player))
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(archive, standard=False)
+            self.assertEqual(existing.read_bytes(), b"keep")
+            self.assertEqual(list(stage.glob(".verify-*")), [])
 
 
 if __name__ == "__main__":

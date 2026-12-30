@@ -78,14 +78,40 @@ class ChainTest(unittest.TestCase):
                          ("gaps", {"test": True}), ("missing", {"test": -1})):
             self.assertRaises(ValueError, c.counts, {**doc, key: bad})
 
+    def test_cross_check_combat(self):
+        row = dict.fromkeys(c.HYBRID_COUNTS, 0)
+        doc = dict(verb="playthrough", game="k1", goals=[dict(met=True)], blocked=0,
+                   faults=[], runaways=[], aborted=[], gaps={}, missing={})
+        for i in range(29):
+            dest = self.root / str(i)
+            dest.mkdir()
+            (dest / "facts.json").write_text(json.dumps({**doc, "hybrid": row}))
+        summary = self.root / "all" / "facts.json"
+        summary.parent.mkdir()
+        summary.write_text(json.dumps({**self.facts, "hybrid": row}))
+        c.read_reports(self.root)
+        one = self.root / "1" / "facts.json"
+        one.write_text(json.dumps({**doc, "hybrid": dict(row, classic_steps=1)}))
+        self.assertRaisesRegex(ValueError, "totals differ", c.read_reports, self.root)
+        one.write_text(json.dumps(doc))
+        self.assertRaisesRegex(ValueError, "every route", c.read_reports, self.root)
+        for key in c.HYBRID_COUNTS:
+            for bad in (-1, True, 0.5):
+                self.assertRaises(ValueError, c.combat_counts, {**row, key: bad})
+        for key in ("fights", "mid_fight_switches", "classic_clicks_given_up"):
+            self.assertRaises(ValueError, c.combat_counts, {**row, key: 1})
+
     def test_require_both_modes(self):
-        self.facts["hybrid"] = dict(fights_action=11, fights_classic=9)
+        counts = dict.fromkeys(c.HYBRID_COUNTS, 1)
+        counts.update(fights=20, fights_action=11, fights_classic=9)
+        self.facts["hybrid"] = counts
         self.assertEqual(c.validate(self.facts, self.names, None, True)["fights_classic"], 9)
-        for key in ("fights_classic", "fights_action"):
-            for value in (0, True, None, 1.5):
-                self.facts["hybrid"][key] = value
-                self.assertRaises(ValueError, c.validate, self.facts, self.names, None, True)
-            self.facts["hybrid"][key] = 9
+        for key in ("fights_classic", "fights_action", "mid_fight_switches", "mode_switches",
+                    "action_steps", "classic_steps"):
+            changed = {**counts, key: 0}
+            changed["fights"] = changed["fights_classic"] + changed["fights_action"]
+            self.facts["hybrid"] = changed
+            self.assertRaisesRegex(ValueError, "both combat", c.validate, self.facts, self.names, None, True)
 
     def test_all_routes_required(self):
         for field, value in (("cached", True), ("cached", 0), ("ended", "skipped"),

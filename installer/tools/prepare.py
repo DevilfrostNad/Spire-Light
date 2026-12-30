@@ -47,13 +47,15 @@ def verify_player(path: Path, standard: bool):
                     or stat.S_IFMT(item.external_attr >> 16) not in (0, stat.S_IFREG)
                     or item.compress_type not in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED)):
                 raise ValueError("Invalid engine member " + item.filename)
-        executable = path.with_name("check-player.bin")
-        with archive.open("kjk.exe") as src, executable.open("xb") as dst:
-            shutil.copyfileobj(src, dst, length=1 << 20)
-        engine.check_exe(executable)
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".verify-") as tmp:
+            executable = Path(tmp) / "check-player.bin"
+            with archive.open("kjk.exe") as src, executable.open("xb") as dst:
+                shutil.copyfileobj(src, dst, length=1 << 20)
+            engine.check_exe(executable)
+            checksum = engine.sha(executable)
         expected = dict(engine=engine.ENGINE, spire="1.2.0", commit=engine.COMMIT,
                         patch_sha256=engine.PATCH_SHA, portraits_sha256=engine.PORTRAIT_SHA,
-                        detail_sha256=engine.DETAIL_SHA, sha256=engine.sha(executable))
+                        detail_sha256=engine.DETAIL_SHA, sha256=checksum)
         # The published Preview 1 has three patches. The development engine
         # adds an independently pinned fourth patch. Never mix the schemas.
         dev = dict(expected, spire=engine.SPIRE, edges_sha256=engine.EDGES_SHA)

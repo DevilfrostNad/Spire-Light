@@ -22,13 +22,17 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def verify_binary(exe, expected):
+def verify_binary(exe, expected, *, trace=False):
     build = rules()
     require(exe.name.lower() == "kjk.exe" and not exe.is_symlink() and exe.is_file() and
             build.sha(exe) == expected.lower(), "Check the trusted QA player SHA-256.")
     build.check_exe(exe)
     manifest = json.loads(exe.with_name("SPIRE-ENGINE.json").read_bytes())
-    require(manifest == dict(engine=build.ENGINE, spire=build.SPIRE, commit=build.COMMIT,
+    # Keep the original QA build usable for baseline runs. An explicit
+    # diagnostic request must never silently run a player without tracing.
+    traced = rules(trace=True).SPIRE
+    spire = traced if trace or (isinstance(manifest, dict) and manifest.get("spire") == traced) else build.SPIRE
+    require(manifest == dict(engine=build.ENGINE, spire=spire, commit=build.COMMIT,
                              sha256=expected.lower(), patch_sha256=build.PATCH_SHA,
                              portraits_sha256=build.PORTRAIT_SHA, detail_sha256=build.DETAIL_SHA,
                              edges_sha256=build.EDGES_SHA), "Expected a matching campaign QA manifest.")
@@ -72,6 +76,24 @@ def prepare(out, game, ja, data):
     return out, env
 
 
+HYBRID_COUNTS = (
+    "fights", "fights_action", "fights_classic", "mode_switches", "mid_fight_switches",
+    "classic_clicks", "classic_clicks_given_up", "classic_resumes", "classic_steps", "action_steps",
+    "classic_presses_passed", "classic_presses_idle",
+)
+
+
+def combat_counts(row):
+    """Check one route or the chain total. A single route can have no fights."""
+    require(isinstance(row, dict) and all(type(row.get(k)) is int and row[k] >= 0
+                                         for k in HYBRID_COUNTS), "Incomplete hybrid counters.")
+    require(row["fights"] == row["fights_classic"] + row["fights_action"]
+            and row["mid_fight_switches"] <= row["fights"]
+            and row["classic_clicks_given_up"] <= row["classic_clicks"],
+            "Inconsistent combat counts.")
+    return {k: row[k] for k in HYBRID_COUNTS}
+
+
 def validate(facts, names, saves, hybrid):
     require(facts.get("verb") == "chain" and facts.get("game") == "k1", "Expected a K1 chain.")
     rows = facts.get("routes")
@@ -81,11 +103,11 @@ def validate(facts, names, saves, hybrid):
             {row["route"] for row in rows} == names, "Some routes were missing, blocked or cached.")
     summary = {"routes_met": len(rows), "hybrid": hybrid, "slots": 0}
     if hybrid:
-        totals = facts.get("hybrid")
-        for key in ("fights_classic", "fights_action"):
-            require(isinstance(totals, dict) and type(totals.get(key)) is int and totals[key] > 0,
-                    "Both combat modes must report fights.")
-            summary[key] = totals[key]
+        totals = combat_counts(facts.get("hybrid"))
+        require(all(totals[key] > 0 for key in ("fights_classic", "fights_action", "classic_steps",
+                                               "action_steps", "mid_fight_switches", "mode_switches")),
+                "Expected both combat modes and mid-fight switching.")
+        summary.update(totals)
     else:
         require("hybrid" not in facts, "Expected the base chain.")
         require({p.name for p in saves.iterdir() if p.name.startswith("k1-")} == SLOTS,
@@ -124,7 +146,7 @@ def counts(facts):
 def read_reports(runs):
     # Only examine facts in the fresh, isolated working directory. Do not
     # resolve arbitrary paths printed by the player or collect script text.
-    rows, reports = [], []
+    rows, reports, combats = [], [], []
     for path in runs.glob("*/facts.json"):
         require(path.resolve(strict=True).is_relative_to(runs)
                 and path.is_file() and path.stat().st_size <= 64 << 20, "Unsafe report path.")
@@ -133,8 +155,15 @@ def read_reports(runs):
             reports.append(doc)
             continue
         rows.append(counts(doc))
+        if "hybrid" in doc:
+            combats.append(combat_counts(doc["hybrid"]))
     require(len(rows) == 29, "Expected 29 per-route reports.")
     require(len(reports) == 1, "Expected one chain report.")
+    if combats or "hybrid" in reports[0]:
+        require(len(combats) == len(rows), "Expected hybrid counters on every route.")
+        require(combat_counts(reports[0].get("hybrid")) ==
+                {k: sum(row[k] for row in combats) for k in HYBRID_COUNTS},
+                "Hybrid totals differ from the per-route reports.")
     return reports[0], {k: sum(row[k] for row in rows) for k in rows[0]}
 
 
@@ -144,12 +173,15 @@ def main(args=None):
         cli.add_argument("--" + arg, type=Path, required=True)
     cli.add_argument("--sha256", required=True, help="trusted SHA-256 of the QA executable")
     cli.add_argument("--hybrid", action="store_true", help="alternate combat modes, no loadable saves")
+    cli.add_argument("--trace-events", action="store_true", help="log QA script and combat events locally")
     cli.add_argument("--plan-only", action="store_true", help="run the engine dry run only")
     a = cli.parse_args(args)
-    verify_binary(a.kjk, a.sha256)
+    verify_binary(a.kjk, a.sha256, trace=a.trace_events)
     data = routes(a.routes)
     names = {Path(key).stem for key in data if key.endswith(".route")}
     out, env = prepare(a.out, a.game, a.ja, data)
+    if a.trace_events:
+        env["KJK_SPIRE_ROUTE_TRACE"] = "1"
     cmd = [str(a.kjk.resolve()), "chain", "k1", "--no-cache", "--jobs", "2",
            "--hybrid" if a.hybrid else "--saves"]
     plan = subprocess.run([*cmd, "--dry-run"], cwd=out, env=env, stdin=subprocess.DEVNULL,
@@ -160,7 +192,7 @@ def main(args=None):
     print("Validated the plan for 29 K1 routes.", flush=True)
     if a.plan_only:
         return
-    verify_binary(a.kjk, a.sha256)
+    verify_binary(a.kjk, a.sha256, trace=a.trace_events)
     saves = out / "saves"
     require(not saves.is_symlink() and saves.resolve() == saves and not any(saves.iterdir()),
             "Test saves folder must still be empty.")
