@@ -448,7 +448,7 @@ func (s installer) install(o options) (string, error) {
 		return "", err
 	}
 	notice := ""
-	if o.Shortcut && i.ShortcutSHA == "" {
+	if o.Shortcut && i.ShortcutSHA == "" && !o.RetainSettings {
 		path, e := desktop.Link(filepath.Join(s.root, launcherPath), linkName)
 		if e == nil {
 			i.ShortcutSHA, e = fileDigest(path)
@@ -498,4 +498,24 @@ func (s installer) uninstall() error {
 	}
 	s.report(100, "Удалено. Сохранения и настройки оставлены.")
 	return nil
+}
+
+// Retain the active graphics customizations and the user's character pack.
+// The existing installer stages and validates the whole bundle before commit.
+func (s installer) upgrade(i installation) error {
+	state, err := loadSession(s.root, i)
+	if err != nil {
+		return err
+	}
+	if err = state.ready(); err != nil {
+		return err
+	}
+	o := i.options
+	o.Preset = state.p.Preset
+	o.Geometry = state.p.Geometry
+	o.KeepModels = i.Models
+	o.RetainSettings = true
+	o.Inputs = nil
+	_, err = s.install(o)
+	return err
 }

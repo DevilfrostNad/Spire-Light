@@ -22,7 +22,8 @@ type Entry struct {
 
 type installed struct {
 	Entry
-	Digest string
+	Digest  string
+	Managed bool `json:",omitempty"`
 }
 
 type catalog struct {
@@ -218,6 +219,7 @@ func verify(dir string, item installed) error {
 		return fmt.Errorf("Проверьте или отключите %s. %w", item.ID, err)
 	}
 	current.Enabled = item.Enabled
+	current.Managed = item.Managed
 	if current != item {
 		return fmt.Errorf("Файлы мода %s изменились. Отключите мод и проверьте его папку.", item.ID)
 	}
@@ -292,7 +294,8 @@ func Remove(root, id string) error {
 
 // Layers appends to a runtime profile under User/profiles. Use only a
 // validated ASCII identifier for both TOML strings. Titles are display-only.
-func Layers(root string) (string, error) {
+func Layers(root string) (string, error) { return LayersFor(root, true) }
+func LayersFor(root string, full bool) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	dir, err := library(root, false)
@@ -305,7 +308,7 @@ func Layers(root string) (string, error) {
 	}
 	var b strings.Builder
 	for _, item := range c.Items {
-		if !item.Enabled {
+		if !item.Enabled || (!full && item.Managed && item.ID == "sl-panels") {
 			continue
 		}
 		if err = verify(dir, item); err != nil {

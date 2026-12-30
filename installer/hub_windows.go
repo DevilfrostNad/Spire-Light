@@ -6,7 +6,6 @@ import (
 	"image/jpeg"
 	"maps"
 	"runtime"
-	"time"
 
 	"spirelight/discover"
 	"spirelight/mods"
@@ -37,6 +36,8 @@ const (
 	speed
 	updates
 	models
+	catalog
+	downloads
 )
 
 type hub struct {
@@ -53,7 +54,7 @@ type hub struct {
 	bw, bh               int
 	items                []mods.Entry
 	cursor               int
-	latest               updateNotice
+	versions             updateReport
 	checking             bool
 }
 
@@ -82,10 +83,11 @@ func launchWindow(root string) error {
 		return err
 	}
 	h := newHub(s, false)
+	h.versions = localVersions(s)
 	h.gpu, _ = discover.GPU()
 	h.window()
 	if s.p.AutoCheck {
-		h.lookup()
+		h.lookup(true)
 	}
 	h.loop()
 	if h.stop != nil {
@@ -164,7 +166,10 @@ func (h *hub) draw(item *drawItem) {
 		bg, fg = side, soft
 		flags = 0x8824
 		section := h.page
-		if section == models {
+		if section == downloads {
+			section = localize
+		}
+		if section == models || section == catalog {
 			section = addons
 		}
 		if section == h.nav[btn] {
@@ -279,6 +284,8 @@ func (h *hub) layout() {
 	h.lightPage()
 	h.speedPage()
 	h.updatesPage()
+	h.catalogPage()
+	h.downloadsPage()
 }
 func (h *hub) message(t string) { set(h.status, t) }
 func (h *hub) show(page int) {
@@ -322,6 +329,7 @@ func (h *hub) refresh() {
 		h.put(row.key, row.label(opts[row.key]))
 	}
 	h.refreshMods()
+	h.refreshUpdates()
 	for _, b := range h.all {
 		if _, ok := h.types[b]; ok {
 			invalidateWin.Call(b, 0, 1)
@@ -414,49 +422,4 @@ func (h *hub) playGame() {
 	h.work("Проверяем профиль KOTOR I…", false, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
 		return func() { postMsg.Call(h.hwnd, 0x10, 0, 0) }, s.play(ctx)
 	})
-}
-func (h *hub) lookup() {
-	if h.checking || h.demo {
-		return
-	}
-	h.checking = true
-	h.put("updateLine", "Проверка обновлений…")
-	ctx, stop := context.WithTimeout(context.Background(), 12*time.Second)
-	h.stop = stop
-	go func() {
-		defer stop()
-		n, err := checkUpdates(ctx)
-		h.async(func() {
-			h.checking = false
-			text := "Установлена последняя версия"
-			if err != nil {
-				text = err.Error()
-			} else {
-				h.latest = n
-				if n.Newer {
-					text = "Доступна " + n.Tag + "   /   Откройте «Обновления»"
-				}
-			}
-			h.put("updateLine", text)
-			h.put("latest", text)
-		})
-	}()
-}
-func (h *hub) updatesPage() {
-	h.head(updates, "Обновления", "Лаунчер проверяет стабильные выпуски Spire Light на GitHub.")
-	h.sub(updates, "Установлен Spire Light "+version+"   ·   KJK 0.26.1", 170)
-	h.line(updates, "latest", "Проверка ещё не выполнялась", 210)
-	h.btn(updates, "", "Проверить сейчас", 264, 260, 218, 46, "accent", h.lookup)
-	h.btn(updates, "", "Открыть выпуск   ↗", 498, 260, 216, 46, "", func() {
-		url := releases + "/latest"
-		if h.latest.Newer {
-			url = releases + "/tag/" + h.latest.Tag
-		}
-		browse(h.hwnd, url)
-	})
-	h.txt(updates, "", "Проверять наличие новой версии при запуске", 264, 336, 546, 27, 16, soft, false)
-	h.btn(updates, "auto", "", 840, 330, 110, 40, "", func() { h.change(func(s *session) { s.p.AutoCheck = !s.p.AutoCheck }) })
-	h.line(updates, "", "При проверке отправляется только запрос к GitHub. Загрузка вручную.", 413)
-	h.line(updates, "", "Скачайте EXE новой версии и закройте лаунчер. Запустите скачанный файл", 449)
-	h.line(updates, "", "и нажмите «Обновить установку». Прогресс и дополнения сохранятся.", 479)
 }

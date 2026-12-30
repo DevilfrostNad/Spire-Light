@@ -132,6 +132,15 @@ func unused(file string) error {
 // destination appears only after every selected file has been copied.
 // Its parent must already exist and the destination itself must be new.
 func Build(inputs map[string]string, out string, progress func(string)) error {
+	return assemble(inputs, out, progress, "")
+}
+
+// Republic imports only the supported uniform from the author’s signed-off source.
+func Republic(zip, out, version string) error {
+	return assemble(map[string]string{"jc": zip}, out, nil, version)
+}
+
+func assemble(inputs map[string]string, out string, progress func(string), jcVersion string) error {
 	if progress == nil {
 		progress = func(string) {}
 	}
@@ -140,6 +149,9 @@ func Build(inputs map[string]string, out string, progress func(string)) error {
 	}
 	catalog := map[string]Source{}
 	for _, src := range Sources {
+		if src.Key == "jc" && jcVersion != "" {
+			src.Version = jcVersion
+		}
 		catalog[src.Key] = src
 	}
 	for key := range inputs {

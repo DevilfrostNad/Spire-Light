@@ -28,6 +28,8 @@ type preferences struct {
 	Geometry, Ship, Haze, Characters             bool
 	Russian, LocalModels, UseOverride, AutoCheck bool
 	RussianK1                                    string
+	AutoInstall                                  bool
+	Archive, ArchiveSHA, Confirmed, ConfirmedTLK string
 	ModelFiles                                   map[string]string `json:",omitempty"`
 }
 type session struct {
@@ -236,7 +238,7 @@ func (s session) prepare(ctx context.Context) error {
 			return err
 		}
 	}
-	extra, err := mods.Layers(s.root)
+	extra, err := mods.LayersFor(s.root, s.p.Ship && s.p.Preset != "lite")
 	if err != nil {
 		return err
 	}

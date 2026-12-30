@@ -92,6 +92,20 @@ assets=true
 	if _, err = state.academy(ctx, o.K1); err == nil {
 		t.Fatal("KOTOR was accepted as JA")
 	}
+	state.p.AutoInstall = true
+	state.settings["display.lighting"] = "baked"
+	testOK(t, state.store(""))
+	changed.Version = "1.1.0"
+	testOK(t, writeRecord(s.root, changed))
+	testOK(t, s.upgrade(changed))
+	updated, err := readRecord(s.root)
+	testOK(t, err)
+	next, err := loadSession(s.root, updated)
+	testOK(t, err)
+	if updated.Version != version || !next.p.AutoInstall || !updated.Models || next.p.Haze || next.settings["display.lighting"] != "baked" {
+		t.Fatal("upgrade failed to retain state")
+	}
+	testOK(t, next.prepare(ctx))
 	testOK(t, s.uninstall())
 	if readTest(t, filepath.Join(s.root, "User/saves/slot/test.sav")) != "retained" {
 		t.Fatal("save changed")

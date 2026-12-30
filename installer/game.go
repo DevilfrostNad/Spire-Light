@@ -19,6 +19,7 @@ type options struct {
 	K1, K2, Preset     string
 	Geometry, Shortcut bool
 	Inputs             map[string]string `json:"-"`
+	RetainSettings     bool              `json:"-"`
 	KeepModels         bool              `json:"-"`
 }
 
@@ -84,7 +85,9 @@ func (i installation) settings(old []byte) ([]byte, error) {
 		}
 	}
 	for k, v := range discover.Settings(i.Preset) {
-		values[k] = v
+		if _, exists := values[k]; !i.RetainSettings || !exists {
+			values[k] = v
+		}
 	}
 	if values["game.combat_mode"] == "" {
 		values["game.combat_mode"] = classic

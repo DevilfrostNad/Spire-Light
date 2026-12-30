@@ -17,7 +17,7 @@ import (
 var resources embed.FS
 
 const (
-	version       = "1.1.0"
+	version       = "1.2.0"
 	engineVersion = "1.0.0"
 	upstream      = "5a13aa7ed31306242c46bd0d2c51ba545148d944"
 	patch         = "8c93e1a88d87ac7e63b5dba6a4c8b67fba409bc9e0c7c9eebcf22a1df4fbc959"

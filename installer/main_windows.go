@@ -315,10 +315,15 @@ func start() error {
 	if err != nil {
 		return err
 	}
-	unlock, ok := instanceLock()
+	apply := len(os.Args) == 4 && os.Args[1] == "--apply-release"
+	resume := len(os.Args) == 3 && os.Args[1] == "--after-update"
+	unlock, ok := acquire(apply || resume)
 	defer unlock()
 	if !ok {
 		return fmt.Errorf("Закройте предыдущее окно установки Spire Light.")
+	}
+	if resume && strings.EqualFold(self, filepath.Join(root, launcherPath)) {
+		finishUpdate(root, os.Args[2])
 	}
 	if (len(os.Args) > 1 && os.Args[1] == "--play") || strings.EqualFold(self, filepath.Join(root, launcherPath)) {
 		return launchWindow(root)
@@ -329,6 +334,10 @@ func start() error {
 	}
 	u := newUI()
 	u.installer = installer{root: root, self: self, data: p, inspect: validateProfile}
+	if apply {
+		u.installer.report = func(_ int, _ string) {}
+		return u.installer.applyRelease(os.Args[2], os.Args[3])
+	}
 	u.path1, u.path2 = discover.Detect()
 	u.gpu, u.preset = discover.GPU()
 	if u.gpu == "" {

@@ -2,77 +2,273 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"regexp"
-	"strconv"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
 	"time"
+
+	"spirelight/characters"
+	"spirelight/community"
+	"spirelight/feed"
+	"spirelight/mods"
+	"spirelight/steamcheck"
+	"spirelight/translation"
 )
 
 const releases = "https://github.com/DevilfrostNad/Spire-Light/releases"
-const apiLatest = "https://api.github.com/repos/DevilfrostNad/Spire-Light/releases/latest"
+const kjkVersion = "0.26.1"
+const archiveDir = "User/Downloads"
 
-var stableTag = regexp.MustCompile(`^v([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})$`)
+type catalogItem struct{ key, id, title, detail, author string }
 
-type updateNotice struct {
-	Tag   string
-	Newer bool
+var offerings = []catalogItem{
+	{"jc", "sl-jc-uniform", "Форма Республики", "JCarter426  ·  CC BY-NC 4.0  ·  Модели и текстура формы", "https://github.com/JCarter426/KOTOR1-Republic-Soldier/releases"},
+	{"panels", "sl-panels", "Эндар Спайр  /  Мягкая подсветка", "Spire Light  ·  Приглушённое свечение панелей в обоих отсеках", releases},
+	{"hills", "sl-hills", "Дантуин  /  Дальние холмы", "Spire Light  ·  Более прозрачная дымка вокруг Анклава", releases},
 }
 
-func releaseInfo(r io.Reader) (updateNotice, error) {
-	var answer struct {
-		Tag               string `json:"tag_name"`
-		Draft, Prerelease bool
-		Assets            []struct{ Name, State string }
-	}
-	err := json.NewDecoder(io.LimitReader(r, 2<<20)).Decode(&answer)
-	invalid := fmt.Errorf("Нет доступного стабильного выпуска для Windows x64.")
-	v := stableTag.FindStringSubmatch(answer.Tag)
-	if err != nil || answer.Draft || answer.Prerelease || v == nil {
-		return updateNotice{}, invalid
-	}
-	want := "Spire-Light-Setup-" + answer.Tag[1:] + "-x64.exe"
-	found := false
-	for _, a := range answer.Assets {
-		if a.Name == want && a.State == "uploaded" {
-			found = true
-		}
-	}
-	if !found {
-		return updateNotice{}, invalid
-	}
-	here := stableTag.FindStringSubmatch("v" + version)
-	result := updateNotice{Tag: answer.Tag}
-	for n := 1; n <= 3; n++ {
-		a, _ := strconv.Atoi(v[n])
-		b, _ := strconv.Atoi(here[n])
-		if a != b {
-			result.Newer = a > b
-			break
-		}
-	}
-	return result, nil
+type updateReport struct {
+	app, engine feed.Release
+	games       [2]steamcheck.Result
+	ru          translation.Release
+	packages    map[string]community.Release
+	local       map[string]mods.Entry
+	verified    bool
+	scanned     bool
 }
 
-// Only query public release metadata. No logging in, no binaries executed
-// or downloaded and no device, mod, or game paths sent to the server.
-func checkUpdates(ctx context.Context) (updateNotice, error) {
-	c := http.Client{Timeout: 9 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
-	req, err := http.NewRequestWithContext(ctx, "GET", apiLatest, nil)
+func localVersions(s session) updateReport {
+	c, _ := mods.Catalog(s.root)
+	return updateReport{local: c, games: [2]steamcheck.Result{steamcheck.Local(s.base.K1, steamcheck.K1), steamcheck.Local(s.base.K2, steamcheck.K2)}}
+}
+
+// Independent services fail independently. Neither game paths nor the locally
+// installed mod list are included in these fixed metadata queries.
+func checkAll(ctx context.Context, s session) updateReport {
+	ctx, cancel := context.WithTimeout(ctx, 24*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	start := func(f func()) { wg.Add(1); go func() { defer wg.Done(); f() }() }
+	var r updateReport
+	var uniform community.Release
+	start(func() { r.app, _ = feed.Check(ctx, version) })
+	start(func() { r.engine, _ = feed.Upstream(ctx, kjkVersion) })
+	start(func() { r.games[0] = steamcheck.Check(ctx, s.base.K1, steamcheck.K1) })
+	start(func() { r.games[1] = steamcheck.Check(ctx, s.base.K2, steamcheck.K2) })
+	start(func() { r.packages, _ = community.Supplements(ctx) })
+	start(func() { uniform, _ = community.Check(ctx, "jc") })
+	start(func() { r.ru, _ = translation.Check(ctx) })
+	start(func() { r.local, _ = mods.Catalog(s.root) })
+	start(func() {
+		if s.p.ConfirmedTLK != "" {
+			v, e := languageSignature(s)
+			r.verified = e == nil && v == s.p.ConfirmedTLK
+		}
+	})
+	wg.Wait()
+	if r.packages == nil {
+		r.packages = map[string]community.Release{}
+	}
+	if uniform.Version != "" {
+		r.packages["jc"] = uniform
+	}
+	r.scanned = true
+	return r
+}
+func (r updateReport) count(p preferences) int {
+	n := 0
+	if r.app.Newer {
+		n++
+	}
+	for _, a := range offerings {
+		if old, ok := r.local[a.id]; ok && feed.Newer(r.packages[a.key].Version, old.Version) {
+			n++
+		}
+	}
+	if nextArchive(p, r.ru) {
+		n++
+	}
+	return n
+}
+func (r updateReport) summary(p preferences) string {
+	if n := r.count(p); n > 0 {
+		return fmt.Sprintf("Доступно обновлений — %d   /   Откройте «Обновления»", n)
+	}
+	if !r.scanned {
+		return "Настройки сохраняются автоматически"
+	}
+	if r.app.Version == "" || len(r.packages) != len(offerings) || r.engine.Version == "" || r.ru.Version == "" {
+		return "Часть источников недоступна   /   Обновления"
+	}
+	if r.games[0].Pending || r.games[1].Pending || r.games[0].Different || r.games[1].Different {
+		return "Проверьте очередь загрузок Steam"
+	}
+	if r.engine.Newer {
+		return "Есть новый KJK. Ждём совместимую сборку Spire Light."
+	}
+	return "Для Spire Light и пакетов каталога обновлений нет"
+}
+func (r updateReport) integrated() string {
+	var rows []string
+	for _, part := range [][3]string{{"full", "Full", "0.2.0"}, {"lite", "Lite", "0.2.0"}, {"haze", "Дымка", "0.4.0"}, {"characters", "Модели", "0.8.0"}} {
+		v := part[2]
+		if next := r.app.Components[part[0]]; feed.Newer(next, v) {
+			v += " → " + next
+		}
+		rows = append(rows, part[1]+" "+v)
+	}
+	return strings.Join(rows, "    ·    ")
+}
+func installRemote(ctx context.Context, s session, pkg catalogItem, rel community.Release, update bool, prog func(int, string)) error {
+	if rel.Key != pkg.key {
+		return fmt.Errorf("Нет данных от автора. Повторите проверку.")
+	}
+	tmp, err := os.MkdirTemp(s.root, ".catalog-")
 	if err != nil {
-		return updateNotice{}, err
+		return err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "Spire-Light-Launcher")
-	resp, err := c.Do(req)
+	defer os.RemoveAll(tmp)
+	src, err := community.Download(ctx, rel, tmp, prog)
 	if err != nil {
-		return updateNotice{}, fmt.Errorf("GitHub недоступен. Можно играть без сети.")
+		return err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return updateNotice{}, fmt.Errorf("GitHub вернул код %d. Повторите позже.", resp.StatusCode)
+	if pkg.key == "jc" {
+		dst := filepath.Join(tmp, "uniform")
+		if err = characters.Republic(src, dst, rel.Version); err != nil {
+			return err
+		}
+		meta := fmt.Sprintf(`[mod]
+id = "sl-jc-uniform"
+name = "JC's Republic Soldier Fix"
+version = "%s"
+game = "k1"
+tier = 1
+engine_api = "0.4"
+authors = ["JCarter426"]
+license = "CC-BY-NC-4.0"
+repository = "https://github.com/JCarter426/KOTOR1-Republic-Soldier"
+description = "Local KJK packaging of the original uniform files. Credits in CREDITS.txt."
+redistributable = false
+[capabilities]
+assets = true
+`, rel.Version)
+		if err = os.WriteFile(filepath.Join(dst, "mod.toml"), []byte(meta), 0600); err != nil {
+			return err
+		}
+		src = dst
 	}
-	return releaseInfo(resp.Body)
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if err = s.ready(); err != nil {
+		return err
+	}
+	return mods.InstallCatalog(s.root, src, pkg.id, rel.Version, update)
+}
+func three(v string) string {
+	if strings.Count(v, ".") == 1 {
+		return v + ".0"
+	}
+	return v
+}
+func nextArchive(p preferences, r translation.Release) bool {
+	if p.ArchiveSHA == "" || r.SHA256 == "" || r.SHA256 == p.ArchiveSHA {
+		return false
+	}
+	return feed.Newer(three(r.Version), three(p.Archive))
+}
+func ruFile(root, hash string) string {
+	if len(hash) != 64 || strings.Trim(hash, "0123456789abcdef") != "" {
+		return ""
+	}
+	return filepath.Join(root, archiveDir, "KotOR-RU-"+hash+".zip")
+}
+
+// Keep prior archives intact. The launcher's only automated operation on
+// translations is a download. It never runs code from the archive.
+func receiveRU(ctx context.Context, s *session, r translation.Release, prog func(int, string)) error {
+	dst := ruFile(s.root, r.SHA256)
+	if dst == "" {
+		return fmt.Errorf("Автор не предоставил сведения об архиве.")
+	}
+	if err := plain(s.root, archiveDir); err != nil {
+		return err
+	}
+	dir := filepath.Dir(dst)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	if err := realDir(dir); err != nil {
+		return err
+	}
+	if fi, e := os.Lstat(dst); os.IsNotExist(e) {
+		tmp, err := os.MkdirTemp(dir, ".mvo-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		file, err := translation.Download(ctx, r, tmp, prog)
+		if err != nil {
+			return err
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if err = os.Link(file, dst); err != nil {
+			return fmt.Errorf("Не удалось сохранить ZIP в User/Downloads. %w", err)
+		}
+	} else {
+		if e != nil || reparse(fi) || !fi.Mode().IsRegular() || fi.Size() != r.Size {
+			return fmt.Errorf("Путь к архиву занят. Проверьте User/Downloads.")
+		}
+		digest, err := fileDigest(dst)
+		if err != nil || digest != r.SHA256 {
+			return fmt.Errorf("Имеющийся ZIP изменён. Переместите его из User/Downloads.")
+		}
+	}
+	next := *s
+	next.p.Archive = r.Version
+	next.p.ArchiveSHA = r.SHA256
+	if err := next.store(""); err != nil {
+		return err
+	}
+	*s = next
+	return nil
+}
+func languageSignature(s session) (string, error) {
+	dir := s.p.RussianK1
+	if dir == "" {
+		return "", fmt.Errorf("Выберите папку с установленным переводом.")
+	}
+	for _, sub := range []string{"", "GameData", "steamassets"} {
+		file := filepath.Join(dir, sub, "dialog.tlk")
+		if fi, e := os.Lstat(file); e == nil && fi.Mode().IsRegular() && !reparse(fi) {
+			return fileDigest(file)
+		}
+	}
+	return "", fmt.Errorf("В папке перевода нет dialog.tlk.")
+}
+
+// A user's confirmation is recorded separately from the downloaded archive.
+// A later change of TLK invalidates the association.
+func confirmLanguage(s *session) error {
+	path := ruFile(s.root, s.p.ArchiveSHA)
+	if path == "" {
+		return fmt.Errorf("Сначала скачайте перевод из лаунчера.")
+	}
+	if err := plain(s.root, archiveDir+"/"+filepath.Base(path)); err != nil {
+		return err
+	}
+	if _, err := localization(s.p.RussianK1, s.base.K2); err != nil {
+		return err
+	}
+	h, err := languageSignature(*s)
+	if err != nil {
+		return err
+	}
+	s.p.ConfirmedTLK = h
+	s.p.Confirmed = s.p.ArchiveSHA
+	return s.store("")
 }

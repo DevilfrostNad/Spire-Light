@@ -125,8 +125,8 @@ func (h *hub) setAcademy(dir, mode string) {
 }
 
 func (h *hub) languagePage() {
-	h.head(localize, "Русификаторы", "KotOR Russian Project   /   Mechanics VoiceOver    ·    Текст и звук    ·    25.12.2026")
-	h.btn(localize, "", "Сайт авторов   ↗", 264, 157, 205, 44, "accent", func() { browse(h.hwnd, russianProject) })
+	h.head(localize, "Русификаторы", "KotOR Russian Project   /   Mechanics VoiceOver    ·    Текст и звук")
+	h.btn(localize, "", "Скачать перевод", 264, 157, 205, 44, "accent", func() { h.show(downloads) })
 	h.btn(localize, "", "Папка с переводом…", 481, 157, 241, 44, "", func() {
 		if dir := desktop.Folder(h.hwnd, "Папка KOTOR I с установленным переводом"); dir != "" {
 			h.checkLanguage(dir, false)
@@ -157,6 +157,11 @@ func (h *hub) checkLanguage(path string, activate bool) {
 				}
 			}
 			h.change(func(next *session) {
+				if !strings.EqualFold(path, next.p.RussianK1) {
+					next.p.Confirmed = ""
+					next.p.ConfirmedTLK = ""
+					next.p.UseOverride = false
+				}
 				next.p.RussianK1 = path
 				if activate {
 					next.p.Russian = true

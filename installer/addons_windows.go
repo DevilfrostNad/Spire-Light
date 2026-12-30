@@ -23,7 +23,7 @@ func (h *hub) modPages() {
 		h.change(func(s *session) { s.p.Characters = !s.p.Characters })
 	})
 	h.btn(addons, "", "Выбрать модели…", 622, 207, 328, 40, "accent", func() { h.show(models) })
-	h.sub(addons, "Дополнительные пакеты", 279)
+	h.btn(addons, "", "Каталог модов", 264, 272, 328, 40, "accent", func() { h.show(catalog) })
 	h.btn(addons, "", "Из папки…", 622, 272, 153, 40, "", func() {
 		if dir := desktop.Folder(h.hwnd, "Папка мода KJK с mod.toml"); dir != "" {
 			h.importMod(dir)
@@ -40,7 +40,7 @@ func (h *hub) modPages() {
 	for j, key := range []string{"enable", "earlier", "later", "remove"} {
 		h.btn(addons, key, []string{"Включить", "Раньше", "Позже", "Удалить"}[j], 264+j*175, 409, 161, 42, choose(j == 3, "warn", ""), func() { h.editMod(key) })
 	}
-	h.line(addons, "", "Поддерживаются моды K1 с mod.toml без исполняемого кода.", 477)
+	h.line(addons, "", "Версии из каталога обновляются отдельно от ваших локальных файлов.", 477)
 	h.line(addons, "", "При замене одного и того же файла приоритет у загруженного позже.", 504)
 	h.head(models, "Модели сообщества", "Нажмите на имя автора, чтобы открыть страницу мода. Для 7z и RAR выберите папку.")
 	for j, src := range characters.Sources {

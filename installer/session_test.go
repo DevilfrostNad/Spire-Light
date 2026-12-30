@@ -2,7 +2,7 @@ package main
 
 import (
 	"encoding/binary"
-	"fmt"
+
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,25 +122,5 @@ func TestCyrillicSampleAndMedia(t *testing.T) {
 	testOK(t, err)
 	if !strings.Contains(profile, "name = \"override\"\nenabled = true") || !strings.Contains(profile, "name = \"workshop\"\nenabled = false") {
 		t.Fatal(profile)
-	}
-}
-func TestOnlyStableSetup(t *testing.T) {
-	for _, v := range []struct {
-		tag       string
-		ok, newer bool
-	}{{"v1.0.0", true, false}, {"v1.1.0", true, false}, {"v1.10.0", true, true}, {"v2.0.0", true, true}, {"v1.1.1-beta", false, false}, {"spire-engine-1.0.0", false, false}} {
-		src := fmt.Sprintf(`{"tag_name":%q,"assets":[{"state":"uploaded","name":"Spire-Light-Setup-%s-x64.exe"}]}`, v.tag, v.tag[1:])
-		result, err := releaseInfo(strings.NewReader(src))
-		if (err == nil) != v.ok || result.Newer != v.newer {
-			t.Fatal(v.tag, result, err)
-		}
-		for _, field := range []string{"draft", "prerelease"} {
-			if _, err := releaseInfo(strings.NewReader(`{"` + field + `":true,` + src[1:])); err == nil {
-				t.Fatal(field)
-			}
-		}
-	}
-	if _, err := releaseInfo(strings.NewReader(`{"tag_name":"v9.0.0"}`)); err == nil {
-		t.Fatal("missing installer accepted")
 	}
 }
