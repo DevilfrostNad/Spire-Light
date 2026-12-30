@@ -135,7 +135,7 @@ func Build(inputs map[string]string, out string, progress func(string)) error {
 	return assemble(inputs, out, progress, "")
 }
 
-// Republic imports only the supported uniform from the author’s signed-off source.
+// Republic imports only the supported uniform from the author’s release.
 func Republic(zip, out, version string) error {
 	return assemble(map[string]string{"jc": zip}, out, nil, version)
 }

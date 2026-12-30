@@ -95,7 +95,7 @@ func (h *hub) refreshUpdates() {
 	}
 	h.put("automatic", choose(p.AutoInstall, "Вкл.", "Выкл."))
 	h.active[h.fields["automatic"]] = p.AutoInstall
-	missing := choose(r.scanned, "источник недоступен", "нет проверки")
+	missing := choose(r.scanned, "источник недоступен", "ещё не проверено")
 	info := func(old, newv string) string {
 		if newv == "" {
 			return old + "    ·    " + missing
@@ -133,6 +133,9 @@ func (h *hub) refreshUpdates() {
 		}
 	}
 	short := missing
+	if r.ruErr != nil {
+		label = r.ruErr.Error()
+	}
 	btn := "Скачать ZIP"
 	if r.ru.Version != "" {
 		label = "Карточка автора " + r.ru.Version
@@ -142,7 +145,7 @@ func (h *hub) refreshUpdates() {
 			short += "   ·   история " + r.ru.Changelog
 		}
 		label += fmt.Sprintf("    ·    ZIP %.2f ГБ", float64(r.ru.Size)/1e9)
-		if p.ArchiveSHA == r.ru.SHA256 {
+		if p.ArchiveSHA == r.ru.SHA256 && availableArchive(h.root, p.ArchiveSHA, r.ru.Size) {
 			btn = "Проверить ZIP"
 			short += "   ·   ZIP скачан"
 		} else if nextArchive(p, r.ru) {
@@ -271,6 +274,7 @@ func (h *hub) getRU() {
 		return func() {
 			h.s = s
 			h.versions.ru = r
+			h.versions.ruErr = nil
 			h.refresh()
 			h.message("ZIP проверен. Распакуйте его и установите перевод.")
 			h.openTranslations()

@@ -33,6 +33,7 @@ type updateReport struct {
 	app, engine feed.Release
 	games       [2]steamcheck.Result
 	ru          translation.Release
+	ruErr       error
 	packages    map[string]community.Release
 	local       map[string]mods.Entry
 	verified    bool
@@ -59,7 +60,7 @@ func checkAll(ctx context.Context, s session) updateReport {
 	start(func() { r.games[1] = steamcheck.Check(ctx, s.base.K2, steamcheck.K2) })
 	start(func() { r.packages, _ = community.Supplements(ctx) })
 	start(func() { uniform, _ = community.Check(ctx, "jc") })
-	start(func() { r.ru, _ = translation.Check(ctx) })
+	start(func() { r.ru, r.ruErr = translation.Check(ctx) })
 	start(func() { r.local, _ = mods.Catalog(s.root) })
 	start(func() {
 		if s.p.ConfirmedTLK != "" {
@@ -216,7 +217,7 @@ func receiveRU(ctx context.Context, s *session, r translation.Release, prog func
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		if err = os.Link(file, dst); err != nil {
+		if err = publishArchive(file, dst); err != nil {
 			return fmt.Errorf("Не удалось сохранить ZIP в User/Downloads. %w", err)
 		}
 	} else {
@@ -227,6 +228,9 @@ func receiveRU(ctx context.Context, s *session, r translation.Release, prog func
 		if err != nil || digest != r.SHA256 {
 			return fmt.Errorf("Имеющийся ZIP изменён. Переместите его из User/Downloads.")
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	next := *s
 	next.p.Archive = r.Version
@@ -271,4 +275,43 @@ func confirmLanguage(s *session) error {
 	s.p.ConfirmedTLK = h
 	s.p.Confirmed = s.p.ArchiveSHA
 	return s.store("")
+}
+
+func availableArchive(root, sha string, length int64) bool {
+	path := ruFile(root, sha)
+	if path == "" || plain(root, archiveDir+"/"+filepath.Base(path)) != nil {
+		return false
+	}
+	st, err := os.Lstat(path)
+	return err == nil && st.Mode().IsRegular() && !reparse(st) && st.Size() == length
+}
+
+// The download and destination are on the same volume. Never replace a ZIP
+// that appeared after we checked the destination.
+func publishArchive(from, to string) error {
+	if err := os.Link(from, to); err == nil {
+		return nil
+	}
+	// Some volumes do not allow hard links. Reserve the destination, then
+	// atomically replace only the empty placeholder we just created.
+	f, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	before, err := f.Stat()
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	after, err := os.Lstat(to)
+	if err != nil || !os.SameFile(before, after) || after.Size() != 0 {
+		return fmt.Errorf("Папка загрузок изменилась.")
+	}
+	if err = movePath(from, to); err != nil {
+		os.Remove(to)
+	}
+	return err
 }

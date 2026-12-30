@@ -7,7 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"spirelight/community"
 	"spirelight/discover"
+	"spirelight/feed"
+	"spirelight/steamcheck"
+	"spirelight/translation"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -56,6 +60,11 @@ func makePreviewWindow(page int) (hwnd uintptr, err error) {
 	s := session{root: `C:\Users\Player\AppData\Local\SpireLight`, base: installation{options: options{K1: `D:\SteamLibrary\steamapps\common\swkotor`}, Enhanced: true}, p: preferences{Ship: true, Haze: true, Geometry: true, AutoCheck: true, Preset: "balanced"}, settings: discover.Settings("balanced")}
 	s.settings["game.combat_mode"] = classic
 	h := newHub(s, true)
+	// Render deterministic examples. This test never uses Steam or HTTP.
+	h.versions = updateReport{scanned: true, app: feed.Release{Version: version}, engine: feed.Release{Version: kjkVersion},
+		games:    [2]steamcheck.Result{{Steam: true, Build: "4143502", Latest: "4143502", Branch: "public"}, {Steam: true, Build: "817494", Latest: "817494", Branch: "public"}},
+		packages: map[string]community.Release{"jc": {Version: "1.4.0"}, "hills": {Version: "1.0.0"}, "panels": {Version: "1.0.0"}},
+		ru:       translation.Release{Version: "1.0", Changelog: "1.1", Size: 3017559956, SHA256: "example"}}
 	h.gpu = "AMD Radeon Graphics"
 	h.page = page - 2
 	h.window()

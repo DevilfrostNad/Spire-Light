@@ -171,6 +171,9 @@ func TestSetupEXE(t *testing.T) {
 	button("Лёгкая")
 	postMsg.Call(host, 0x10, 0, 0)
 	testOK(t, cmd.Wait())
+	if i.Enhanced {
+		smokeHandoff(t, ctx, exe, local, s.root, i)
+	}
 	testOK(t, s.uninstall())
 	missingTest(t, filepath.Join(s.root, "App"))
 }
