@@ -12,7 +12,7 @@
   <a href="installer/README.md">Инструкция</a> · <a href="https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0">Выпуск и SHA-256</a> · <a href="docs/README.en.md">English</a>
 </p>
 
-[**Попробовать 1.4 Preview 3**](docs/preview-1.4-3.md) · Запуск из Steam, материалы персонажей и сравнение на Траске.
+[**Попробовать 1.5 Preview 1**](docs/preview-1.5.md) · Детализация персонажей, одежды, брони, оружия и дроидов.
 
 ## Быстрый старт
 

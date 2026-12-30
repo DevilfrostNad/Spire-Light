@@ -4,6 +4,10 @@
 
 The Windows installer includes the core packages and rendering changes. Manual instructions below are for testing, development and individual components.
 
+**Viewing interactive samples.** In 1.5, open **Графика → Детализация моделей → 3D-пример** or [download the standalone viewer](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.5.0-preview.1/Spire-Light-Detail.html). If GitHub shows the source of an older sample, click **Download raw file** and open the saved `.html` file from Downloads in a browser.
+
+- [1.5 Preview 1 · Model detail (RU)](preview-1.5.md) adds four independent mesh controls, local gear and droid imports and a report from the last play session.
+- [1.4 Preview 3 · Steam (RU)](preview-1.4-3.md) adds Steam launch options alongside character materials, a mask editor and a local comparison.
 - [1.3 · Nexus and K1R](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0) adds local import for seven visual packs, separate K1R saves and Jedi Academy diagnostics.
 - [1.2 · Catalog and upgrades](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.2.0) adds downloadable mods, Russian translation archives, version checks and optional automatic upgrades.
 - [1.1 · Launcher](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.1.0) adds graphics and combat settings, mod management, lightmaps and a performance test.

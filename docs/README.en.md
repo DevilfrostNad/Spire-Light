@@ -12,7 +12,7 @@
   <a href="../installer/README.md">Illustrated guide (RU)</a> · <a href="https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0">Release and SHA-256</a> · <a href="../README.md">Русский</a>
 </p>
 
-[**Try 1.4 Preview 3**](preview-1.4-3.md) · Launch your Spire Light profile from the KOTOR I Steam library entry or compare character shading on Trask. Manual installation only. Guide in Russian.
+[**Try 1.5 Preview 1**](preview-1.5.md) · Optional detail for characters, clothing, armour, weapons and droids. Manual installation. Guide in Russian.
 
 ## Quick start
 
