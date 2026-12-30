@@ -38,6 +38,6 @@
 
 </details>
 
-[Сравнение графики](installer/README.md#сравнение-с-оригиналом-и-kjk) · [История версий](docs/graphics.md) · [Лор](LORE.md) · [Сборка](source/README.md) · [Сообщить об ошибке](https://github.com/DevilfrostNad/Spire-Light/issues)
+[Сравнение графики](installer/README.md#сравнение-с-оригиналом-и-kjk) · [История версий](docs/graphics.md) · [План до 2.0](ROADMAP.md) · [Лор](LORE.md) · [Сборка](source/README.md) · [Сообщить об ошибке](https://github.com/DevilfrostNad/Spire-Light/issues)
 
 <sub>Неофициальный проект. EXE без цифровой подписи. Игры, сторонние модели и перевод в комплект не входят.</sub>

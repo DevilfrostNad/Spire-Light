@@ -38,6 +38,6 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 
 </details>
 
-[Graphics and history](graphics.en.md) · [Art direction (RU)](../LORE.md) · [Build guide (RU)](../source/README.md) · [Report a bug](https://github.com/DevilfrostNad/Spire-Light/issues)
+[Graphics and history](graphics.en.md) · [Roadmap (RU)](../ROADMAP.md) · [Art direction (RU)](../LORE.md) · [Build guide (RU)](../source/README.md) · [Report a bug](https://github.com/DevilfrostNad/Spire-Light/issues)
 
 <sub>Unofficial fan project. The installer is unsigned. Games, third-party models and translations are separate.</sub>
