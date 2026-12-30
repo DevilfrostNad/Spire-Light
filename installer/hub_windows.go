@@ -49,6 +49,7 @@ const (
 	colour
 	rays
 	movement
+	photos
 )
 
 type hub struct {
@@ -182,7 +183,7 @@ func (h *hub) draw(item *drawItem) {
 		if section == playtime {
 			section = home
 		}
-		if section == detail || section == effects || section == scaling || section == colour || section == rays || section == movement {
+		if section == detail || section == effects || section == scaling || section == colour || section == rays || section == movement || section == photos {
 			section = video
 		}
 		if section == downloads {
@@ -266,7 +267,9 @@ func (h *hub) sub(p int, t string, y int)       { h.txt(p, "", t, 264, y, 690, 2
 func (h *hub) head(p int, title, desc string) {
 	h.txt(p, "", "KOTOR I     /     SPIRE LIGHT", 264, 27, 650, 23, 13, gold, true)
 	h.txt(p, "", title, 262, 56, 690, 48, 33, snow, true)
-	h.line(p, "", desc, 111)
+	if desc != "" {
+		h.line(p, "", desc, 111)
+	}
 }
 func (h *hub) layout() {
 	h.loadArt()
@@ -303,6 +306,7 @@ func (h *hub) layout() {
 	h.colourPage()
 	h.rayPage()
 	h.motionPage()
+	h.photoPage()
 	h.combatPage()
 	h.modPages()
 	h.languagePage()
@@ -370,6 +374,7 @@ func (h *hub) refresh() {
 	h.refreshScaling()
 	h.refreshColour()
 	h.refreshMotion()
+	h.put("photoKey", photoHint(opts["key.photo_mode"]))
 	h.refreshScene()
 	h.refreshDetail()
 	h.refreshPortrait()

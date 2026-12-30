@@ -89,10 +89,11 @@ func (h *hub) videoPage() {
 	h.pair(video, "skin", "Кожа, глаза и волосы", 622, 381, 328, h.togglePortraits)
 	h.txt(video, "portraitHint", "", 264, 435, 686, 25, 15, ice, false)
 	h.txt(video, "detailHint", "", 264, 460, 686, 25, 15, soft, false)
-	h.btn(video, "", "Детализация моделей", 264, 497, 224, 43, "accent", func() { h.show(detail) })
-	h.btn(video, "", "Эффекты", 500, 497, 130, 43, "accent", func() { h.show(effects) })
-	h.btn(video, "", "Движение", 642, 497, 136, 43, "accent", func() { h.show(movement) })
-	h.btn(video, "", "К сравнению", 790, 497, 160, 43, "accent", func() { h.show(portraits) })
+	h.btn(video, "", "Детализация моделей", 264, 497, 191, 43, "accent", func() { h.show(detail) })
+	h.btn(video, "", "Эффекты", 464, 497, 98, 43, "accent", func() { h.show(effects) })
+	h.btn(video, "", "Движение", 571, 497, 103, 43, "accent", func() { h.show(movement) })
+	h.btn(video, "", "Фоторежим", 683, 497, 119, 43, "accent", func() { h.show(photos) })
+	h.btn(video, "", "К сравнению", 811, 497, 139, 43, "accent", func() { h.show(portraits) })
 }
 
 func (h *hub) togglePortraits() {

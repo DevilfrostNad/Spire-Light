@@ -81,6 +81,10 @@ func write(path string, data []byte) error {
 }
 
 func (cfg Config) validate() (string, error) {
+	return cfg.sceneFolder(module, "Comparisons")
+}
+
+func (cfg Config) sceneFolder(scene, output string) (string, error) {
 	for _, path := range []string{cfg.Root, cfg.K1, cfg.K2} {
 		if _, err := check(path, true); err != nil {
 			return "", err
@@ -89,15 +93,15 @@ func (cfg Config) validate() (string, error) {
 	if _, err := check(cfg.Exe, false); err != nil {
 		return "", err
 	}
-	for _, name := range []string{"chitin.key", "dialog.tlk", "modules/" + module + ".rim"} {
+	for _, name := range []string{"chitin.key", "dialog.tlk", "modules/" + scene + ".rim"} {
 		if _, err := check(filepath.Join(cfg.K1, name), false); err != nil {
 			return "", fmt.Errorf("Проверьте файлы KOTOR I. %w", err)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(cfg.K1, "modules", module+".mod")); !os.IsNotExist(err) {
-		return "", errors.New("Для сравнения нужна копия KOTOR I без замены модуля end_m01aa.mod.")
+	if _, err := os.Lstat(filepath.Join(cfg.K1, "modules", scene+".mod")); !os.IsNotExist(err) {
+		return "", fmt.Errorf("Для съёмки нужна копия KOTOR I без замены модуля %s.mod.", scene)
 	}
-	out := filepath.Join(cfg.Root, "User", "Comparisons")
+	out := filepath.Join(cfg.Root, "User", output)
 	for _, base := range []string{cfg.K1, cfg.K2, cfg.Pack} {
 		if base == "" {
 			continue
@@ -106,7 +110,7 @@ func (cfg Config) validate() (string, error) {
 			return "", err
 		}
 		if rel, err := filepath.Rel(base, out); err == nil && filepath.IsLocal(rel) {
-			return "", errors.New("Сравнения нельзя сохранять в папках игры или моделей.")
+			return "", errors.New("Кадры нельзя сохранять в папках игры или моделей.")
 		}
 	}
 	if _, err := check(filepath.Dir(out), true); err != nil {

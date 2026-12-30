@@ -1,4 +1,4 @@
-// Package compare photographs Trask's KOTOR I appearance using the local
+// Package compare captures KOTOR I portraits and landscapes using the local
 // player build of KJK. It never uses the active mod profile or a saved game.
 package compare
 
@@ -239,14 +239,14 @@ func (l *startupLog) Write(p []byte) (int, error) {
 
 var vertices = regexp.MustCompile(`(?i)Spire Light n_repsold/n_traskh added vertices: face=(\d+) hair=(\d+) cloth=(\d+)\b`)
 
-func (cfg Config) capture(ctx context.Context, work string, settings []byte, pack, after bool, script string) (shot, error) {
-	var result shot
+// runScene always launches a fresh world and keeps all writable locations under work.
+func (cfg Config) runScene(ctx context.Context, work string, settings []byte, pack, after bool, args ...string) (string, [][]byte, error) {
 	if err := ctx.Err(); err != nil {
-		return result, err
+		return "", nil, err
 	}
 	for _, name := range []string{"home", "saves", "store"} {
 		if err := os.Mkdir(filepath.Join(work, name), 0700); err != nil {
-			return result, err
+			return "", nil, err
 		}
 	}
 	profilePath := filepath.Join(work, "profile.toml")
@@ -255,21 +255,18 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 		contents += layer
 	}
 	if err := write(profilePath, []byte(contents)); err != nil {
-		return result, err
+		return "", nil, err
 	}
 	if err := write(filepath.Join(work, "settings.json"), settings); err != nil {
-		return result, err
+		return "", nil, err
 	}
-	// --walk prevents the opening conversation from replacing the camera.
-	// --moves fixes the controlled model's heading even without a keyboard.
-	cmd := exec.CommandContext(ctx, cfg.Exe, "--profile", profilePath, "--lighting", "enhanced", "play", "--stage", module,
-		"--body", "n_repsold", "--head", "n_traskh", "--walk", "--moves", "12s yaw 0",
-		"--headless", "--size", size, "--cmds", script)
+	base := []string{"--profile", profilePath, "--lighting", "enhanced", "play"}
+	cmd := exec.CommandContext(ctx, cfg.Exe, append(base, args...)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work, after)
 	if cfg.LightmapGuard {
 		if err := shading.Attach(cmd, work, linked); err != nil {
-			return result, err
+			return "", nil, err
 		}
 	}
 	cmd.WaitDelay = 2 * time.Second
@@ -277,20 +274,33 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 	cmd.Stderr, cmd.Stdout = &log, &log
 	hideConsole(cmd)
 	if err := cmd.Run(); err != nil {
-		return result, fmt.Errorf("KJK не смог сделать снимок на «Эндар Спайр». %w", err)
+		return "", nil, fmt.Errorf("KJK не смог сделать снимок. %w", err)
 	}
 	if err := ctx.Err(); err != nil {
-		return result, err
+		return "", nil, err
 	}
 	folder, err := runFolder(work)
 	if err != nil {
-		return result, err
+		return "", nil, err
 	}
 	journal, err := read(filepath.Join(folder, "kjk.log"), 32<<20)
 	if err != nil && !os.IsNotExist(err) {
+		return "", nil, err
+	}
+	return folder, [][]byte{journal, log.data.Bytes()}, nil
+}
+
+func (cfg Config) capture(ctx context.Context, work string, settings []byte, pack, after bool, script string) (shot, error) {
+	var result shot
+	// --walk prevents the opening conversation from replacing the camera.
+	// --moves fixes the controlled model's heading even without a keyboard.
+	folder, logs, err := cfg.runScene(ctx, work, settings, pack, after, "--stage", module,
+		"--body", "n_repsold", "--head", "n_traskh", "--walk", "--moves", "12s yaw 0",
+		"--headless", "--size", size, "--cmds", script)
+	if err != nil {
 		return result, err
 	}
-	for _, data := range [][]byte{journal, log.data.Bytes()} {
+	for _, data := range logs {
 		if bytes.Contains(data, []byte("The game starts without it.")) || bytes.Contains(data, []byte("its mods are left out")) {
 			return result, errors.New("KJK пропустил профиль или слой моделей. Сравнение остановлено.")
 		}

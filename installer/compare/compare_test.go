@@ -35,6 +35,9 @@ func fake(mode string) int {
 	}
 	after := filepath.Base(work) == "after"
 	calibration := filepath.Base(work) == "calibration"
+	if strings.HasPrefix(filepath.Base(work), ".landscape-") {
+		return fakeLandscape(mode, work)
+	}
 	if !after && !calibration && filepath.Base(work) != "before" {
 		return 2
 	}
