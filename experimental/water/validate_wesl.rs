@@ -112,6 +112,7 @@ fn main() {
             }
         }
     };
+    let edges = std::env::args_os().nth(4).as_deref() == Some(std::ffi::OsStr::new("edges"));
     for combination in 0..32 {
         let keys = [
             "SSR_HALF_TRACE",
@@ -127,11 +128,25 @@ fn main() {
             .collect::<Vec<_>>()
             .join(" ");
         check("ssr", &set, "spire_ocean_normal");
+        if edges {
+            check("ssr", &format!("{set} SPIRE_SSR_EDGES"), "spire_hit_colour");
+        }
     }
     for variant in ["SSR_HALF_COMPOSITE", "SSR_HALF_COMPOSITE SS_OPT"] {
         check("ssr", variant, "composite_half");
     }
     let room = "DEPTH_PREPASS ENHANCED_LIGHTING FITTED_LIGHTS MATERIAL_BIND_GROUP=3 MESH_PIPELINE SS_OPT TILED_LIGHTS VERTEX_COLORS VERTEX_OUTPUT_INSTANCE_INDEX VERTEX_UVS_A VERTEX_UVS_B HAS_DIR_LIGHTMAP_TEX HAS_LIGHTMAP_TEX HAS_PBR_RM_TEX ROOM_SURFACE SHADOWED_SURFACE SLOT_TINT";
+    if edges {
+        for defs in [room.to_string(), room.replace(" SS_OPT", "")] {
+            for extra in ["", "RAY_QUERIES"] {
+                check(
+                    "odyssey",
+                    &format!("{defs} {extra} SPIRE_CONTACT_EDGES"),
+                    "spire_contact_weight",
+                );
+            }
+        }
+    }
     for variant in [
         "PLAIN_UNLIT_SURFACE",
         "DETAIL_NORMAL",

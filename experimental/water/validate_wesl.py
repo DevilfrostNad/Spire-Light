@@ -14,6 +14,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("kjk", type=Path, help="Patched KJK 0.26.1 source tree")
     cli.add_argument("--mode", choices=("water", "all"), default="water")
+    cli.add_argument("--edges", action="store_true", help="Also test the optional Spire edge filters")
     args = cli.parse_args()
     root = args.kjk.expanduser().resolve(strict=True)
     rustc = subprocess.check_output(["rustc", "-vV"], text=True, cwd=root).splitlines()
@@ -47,7 +48,8 @@ naga = {{ version = "=30.0.1", features = ["wgsl-in"] }}
         env.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
         env.setdefault("CARGO_TARGET_DIR", str(root / "target/spire_validation"))
         subprocess.run(["cargo", "run", "--manifest-path", str(project / "Cargo.toml"),
-                        "--offline", "--", str(root), str(core), args.mode],
+                        "--offline", "--", str(root), str(core), args.mode,
+                        *(["edges"] if args.edges else [])],
                        check=True, cwd=root, env=env)
 
 

@@ -51,6 +51,17 @@ class WindowsPlayer(unittest.TestCase):
             detail = build.DETAIL.read_bytes().replace(b"\r\n", b"\n")
             self.assertEqual(doc["detail_sha256"], hashlib.sha256(detail).hexdigest())
 
+            edges = build.EDGES.read_bytes().replace(b"\r\n", b"\n")
+            self.assertEqual(doc["edges_sha256"], hashlib.sha256(edges).hexdigest())
+
+    def test_modified_edges_rejected_before_application(self):
+        path = self.home / "edited.patch"
+        path.write_bytes(build.EDGES.read_bytes() + b"\n")
+        with patch.object(build.subprocess, "run") as git:
+            with self.assertRaisesRegex(ValueError, "Unexpected edges patch"):
+                build.apply_checked(self.home, path, build.EDGES_SHA, "edges")
+            git.assert_not_called()
+
     def test_modified_detail_rejected_before_application(self):
         path = self.home / "edited.patch"
         path.write_bytes(build.DETAIL.read_bytes() + b"\n")
