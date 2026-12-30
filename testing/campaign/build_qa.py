@@ -1,0 +1,54 @@
+"""Compile an isolated, non-distribution player with KJK's campaign commands."""
+from __future__ import annotations
+
+import importlib.util
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def rules():
+    # Keep the extra feature and incompatible version marker private to this
+    # module instance. Normal player packaging must never accept a QA build.
+    spec = importlib.util.spec_from_file_location("campaign_build", ROOT / "installer/engine/build.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.SPIRE += "-campaign-qa"
+    flags, features = module.FEATURES[:-1], module.FEATURES[-1]
+    module.require(flags == ["--no-default-features", "--features"] and "checks" not in features.split(","),
+                   "Review the player feature list before building the campaign tool")
+    module.FEATURES = [*flags, features + ",checks"]
+    return module
+
+
+def main():
+    build = rules()
+    build.require(sys.platform == "win32", "Build the QA tool on Windows x64")
+    out = ROOT / "artifacts" / "Spire-Light-Campaign-QA.zip"
+    out.parent.mkdir(exist_ok=True)
+    build.require(not out.exists(), "Use a clean output folder for a new build")
+    with tempfile.TemporaryDirectory(prefix="sl-qa-") as directory:
+        work = Path(directory).resolve()
+        source, stage = work / "src", work / "payload"
+        stage.mkdir()
+        build.checkout(source)
+        build.compile_player(source, stage)
+        build.smoke(stage, work)
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("KJK_")}
+        env.update(KJK_HOME=str(work / "profile"), KJK_STORE=str(work / "cache"),
+                   KJK_SETTINGS=str(work / "profile/settings.json"), KJK_SAVES=str(work / "profile/saves"))
+        for verb in ("chain", "playthrough"):
+            subprocess.run([stage / "kjk.exe", verb, "--help"], cwd=stage, env=env, timeout=60,
+                           check=True, stdout=subprocess.DEVNULL)
+        build.pack(stage, out)
+    checksum = f"{build.sha(out)}  {out.name}\n"
+    out.with_suffix(".zip.sha256").write_bytes(checksum.encode("ascii"))
+    print(checksum, end="")
+
+
+if __name__ == "__main__":
+    main()
