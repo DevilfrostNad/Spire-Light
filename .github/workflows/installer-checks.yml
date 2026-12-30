@@ -7,6 +7,8 @@ on:
       - '.github/workflows/installer-checks.yml'
       - 'installer/**/*.go'
       - 'installer/go.mod'
+      - 'installer/resources/*.manifest'
+      - 'installer/tools/*.ps1'
       - 'installer/tools/*.py'
 permissions:
   contents: read
@@ -33,6 +35,8 @@ jobs:
         env:
           SPIRE_PREVIEW_DIR: ${{ runner.temp }}\preview
         run: |
+          go run -buildvcs=false ./resources
+          if ($LASTEXITCODE) { exit 1 }
           go vet ./...
           if ($LASTEXITCODE) { exit 1 }
           go test -count=1 -v ./...
@@ -52,3 +56,5 @@ jobs:
           python -B tools/prepare.py --standard $zip
           if ($LASTEXITCODE) { exit 1 }
           go test -run '^TestPackagedPlayer$' -count=1 -v .
+      - name: Test the single-file application through its native Windows controls
+        run: ./installer/tools/build.ps1 -Standard
