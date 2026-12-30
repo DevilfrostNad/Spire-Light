@@ -51,12 +51,23 @@ jobs:
           go test -count=1 -v ./...
       - name: Exercise the distribution EXE through the Windows interface
         run: ./installer/tools/build.ps1
+      - name: Package the two optional K1 catalog mods
+        working-directory: installer
+        run: |
+          python -B supplements/package.py --out out
+          if ($LASTEXITCODE) { exit 1 }
+          foreach ($name in 'sl-hills-1.0.0.zip','sl-panels-1.0.0.zip') {
+            $hash = (Get-FileHash -LiteralPath "out/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            [IO.File]::AppendAllText((Join-Path $PWD 'out/SHA256SUMS'), "$hash  $name" + [char]10, [Text.Encoding]::ASCII)
+          }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: spire-light-setup
           path: |
-            installer/out/Spire-Light-Setup-1.1.0-x64.exe
+            installer/out/Spire-Light-Setup-1.2.0-x64.exe
             installer/out/SHA256SUMS
+            installer/out/sl-hills-1.0.0.zip
+            installer/out/sl-panels-1.0.0.zip
           compression-level: 0
           if-no-files-found: error
 
@@ -75,36 +86,35 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          file=Spire-Light-Setup-1.1.0-x64.exe
+          file=Spire-Light-Setup-1.2.0-x64.exe
           test -f "$file"
+          test "$(wc -l < SHA256SUMS)" -eq 3
           sha256sum --check SHA256SUMS
-          if gh release view v1.1.0 >/dev/null 2>&1; then
-            echo "v1.1.0 already exists, leaving it untouched."
+          if gh release view v1.2.0 >/dev/null 2>&1; then
+            echo "v1.2.0 already exists, leaving it untouched."
             exit 0
           fi
           cat > "$RUNNER_TEMP/release.md" <<'NOTES'
-          **[Скачать Spire-Light-Setup-1.1.0-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.1.0/Spire-Light-Setup-1.1.0-x64.exe)** · Windows x64 · Интерфейс на русском языке
+          **[Скачать Spire-Light-Setup-1.2.0-x64.exe](https://github.com/DevilfrostNad/Spire-Light/releases/download/v1.2.0/Spire-Light-Setup-1.2.0-x64.exe)** · Windows x64 · Интерфейс на русском языке
 
-          1. Установи KOTOR I и KOTOR II. Для классического боя этих двух игр достаточно.
-          2. Проверь папки Steam и нажми **Установить**. Если уже есть Spire Light 1.0.0, закрой игру и нажми **Обновить установку**. Удалять прежнюю версию не нужно.
-          3. Выбери **Открыть лаунчер → Играть**. Дождись первого импорта KJK. Если появится **Import and play**, нажми эту кнопку. Ярлык **Spire Light** теперь открывает лаунчер.
+          Для установки нужен только EXE. Игры KOTOR I и KOTOR II должны быть установлены. Пользователям 1.0 и 1.1 достаточно закрыть игру и лаунчер, запустить новый EXE и выбрать **Обновить установку**. Ярлык и сохранения остаются на месте.
 
-          ![Главная страница лаунчера](https://raw.githubusercontent.com/DevilfrostNad/Spire-Light/v1.1.0/docs/assets/launcher-v11.png)
+          ### Как включить обновления
 
-          ### В лаунчере
+          Открой **Обновления → Автообновление** и подтверди выбор один раз. При следующих запусках лаунчер сможет автоматически скачивать и устанавливать совместимые выпуски Spire Light вместе с KJK и встроенными модами. Он также обновит установленные через каталог дополнения. Проверка при запуске включена по умолчанию. Автоматический запуск нового EXE требует согласия.
 
-          - Три набора графики и отдельные настройки теней, отражений, объёмного света, ткани, PBR, травы и сглаживания моделей.
-          - Классический бой с паузой или режим Jedi Academy при наличии этой игры.
-          - Управление встроенными пакетами, сборка моделей и импорт модов KJK для K1 без исполняемого кода.
-          - Выбор основной или переведённой копии KOTOR I. [Русский текст и озвучка](https://rgmvo.ru/game/star-wars-knights-of-the-old-republic/) скачиваются у авторов. В разделе **Русификаторы** укажи папку игры с уже установленным переводом.
-          - Загрузка дополнительных карт освещения KJK для первой части (1,36 ГБ), тест FPS на Дантуине и проверка обновлений на GitHub.
+          ![Проверка версий в лаунчере](https://raw.githubusercontent.com/DevilfrostNad/Spire-Light/v1.2.0/docs/assets/updates-v12.png)
 
-          В комплект входят KJK 0.26.1 с пятью правками рендеринга, «Эндар Спайр» Lite и Full, дымка Дантуина и сборщик персонажей. Игры, сторонние модели и русификатор в EXE не входят.
+          - **Моды → Каталог модов**. Форма Республики загружается из [релизов JCarter426](https://github.com/JCarter426/KOTOR1-Republic-Soldier/releases) на условиях [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Также доступны «Мягкая подсветка» для Full и «Дальние холмы» для обоих вариантов. Личные ZIP и папки остаются под твоим управлением.
+          - **Русификаторы → Скачать перевод → Скачать ZIP**. Лаунчер обращается к [KotOR Russian Project и Mechanics VoiceOver](https://rgmvo.ru/game/star-wars-knights-of-the-old-republic/) и проверяет архив с Яндекс Диска авторов. После первой загрузки автообновление получает новые ZIP. Установщик перевода запускаешь самостоятельно в отдельной копии KOTOR I.
+          - **KOTOR I и II**. Лаунчер сравнивает локальные номера сборок Steam с публичными. В свойствах обеих игр включи «Всегда обновлять». Загрузками управляет Steam.
 
-          EXE без цифровой подписи. Контрольная сумма находится в SHA256SUMS. Интерфейс и профили проверены на Windows с тестовыми папками. Графику, FPS и русскую озвучку на реальных данных ещё предстоит проверить.
+          EXE без цифровой подписи. Для проверки доступны SHA256SUMS. Сторонние моды, игры и русификатор в наш выпуск не включены. Тесты Windows используют временные каталоги и синтетические игровые данные. Совместимость озвучки и внешний вид в игре требуют проверки.
 
-          [Инструкция со снимками экрана](https://github.com/DevilfrostNad/Spire-Light/blob/v1.1.0/installer/README.md) · [Сообщить о проблеме](https://github.com/DevilfrostNad/Spire-Light/issues)
+          [Инструкция со снимками экрана](https://github.com/DevilfrostNad/Spire-Light/blob/v1.2.0/installer/README.md) · [Сообщить о проблеме](https://github.com/DevilfrostNad/Spire-Light/issues)
+
+          <!-- spire-light-components: {"launcher":"1.2.0","kjk":"0.26.1","full":"0.2.0","lite":"0.2.0","haze":"0.4.0","characters":"0.8.0","hills":"1.0.0","panels":"1.0.0"} -->
           NOTES
-          gh release create v1.1.0 "$file" SHA256SUMS --target "$GITHUB_SHA" --latest \
-            --title "Spire Light 1.1.0 · Лаунчер для Windows x64" \
+          gh release create v1.2.0 "$file" SHA256SUMS sl-hills-1.0.0.zip sl-panels-1.0.0.zip --target "$GITHUB_SHA" --latest \
+            --title "Spire Light 1.2.0 · Каталог модов и автообновление" \
             --notes-file "$RUNNER_TEMP/release.md"

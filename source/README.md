@@ -1,6 +1,6 @@
 # Сборка Spire Light
 
-## Лаунчер и единый установщик 1.1.0
+## Лаунчер и единый установщик 1.2.0
 
 [Сборка EXE и проверка интерфейса](../installer/README.md#сборка-для-разработчиков) · [Сборка KJK для Windows x64](../installer/engine/README.md) · [Сценарий выпуска](../.github/workflows/installer-release.yml)
 
