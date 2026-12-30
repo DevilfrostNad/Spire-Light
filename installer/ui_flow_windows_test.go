@@ -192,6 +192,8 @@ func TestSetupEXE(t *testing.T) {
 	click("Эффекты")
 	click("Раздельно")
 	button("Вместе")
+	click("0 %")
+	button("35 %")
 	click("Масштаб и кадры")
 	button("FSR · Качество")
 	click("Профиль 60 FPS")
@@ -247,6 +249,9 @@ func TestSetupEXE(t *testing.T) {
 	}
 	if state.settings["display.msaa"] != "fsr_quality" || state.settings["display.frame_gen"] != "off" || state.settings["display.frame_limit"] != "60" || state.settings["display.effects"] != "low" {
 		t.Fatal("portable settings did not persist")
+	}
+	if state.settings["display.dark_room_light"] != "0.35" {
+		t.Fatal("room light did not persist")
 	}
 	if !state.p.MergeTransparency {
 		t.Fatal("transparency choice did not persist")

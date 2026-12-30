@@ -11,6 +11,24 @@ var effectRows = []graphicOption{
 	{"display.ambient_occlusion", "Затенение в углах", []string{"off", "low", "medium", "high"}, []string{"Выкл.", "Низкое", "Среднее", "Высокое"}},
 }
 
+// KJK raises the lower bound on indirect light in dark areas. Keep
+// lightmap choices, exposure and the user's current value until a click.
+var roomFill = graphicOption{"display.dark_room_light", "Свет в тёмных зонах",
+	[]string{"0.00", "0.35", "0.70"}, []string{"0 %", "35 %", "70 %"}}
+
+func (s session) roomValue() string {
+	v := s.settings[roomFill.key]
+	if v == "" || v == "0" || v == "0.0" {
+		return "0.00"
+	}
+	return v
+}
+
+func (s *session) cycleRoomLight() {
+	s.settings[roomFill.key] = roomFill.next(s.roomValue())
+	s.settings["display.preset"] = "custom"
+}
+
 func (h *hub) effectsPage() {
 	h.head(effects, "Эффекты", "Настройки применяются при следующем запуске игры.")
 	for j, row := range effectRows {
@@ -22,10 +40,14 @@ func (h *hub) effectsPage() {
 		h.change(func(s *session) { s.p.MergeTransparency = !s.p.MergeTransparency })
 		h.clearMeasurement()
 	})
-	h.sub(effects, "Дым и стекло", 324)
+	h.pair(effects, roomFill.key, roomFill.name, 622, 264, 328, func() {
+		h.change(func(s *session) { s.cycleRoomLight() })
+		h.clearMeasurement()
+	})
+	h.sub(effects, "Свет и прозрачность", 324)
 	h.line(effects, "particleStatus", "", 366)
 	h.line(effects, "", "Если остались зелёные блоки, попробуйте низкое качество эффектов.", 396)
-	h.line(effects, "", "Выбор пресета сохраняет режим прозрачности.", 426)
+	h.line(effects, "", "Свет в тёмных зонах помогает разглядеть лица. Для исходного света выберите 0 %.", 426)
 	h.btn(effects, "", "К графике", 264, 497, 190, 43, "", func() { h.show(video) })
 	h.btn(effects, "", "Масштаб и кадры", 466, 497, 246, 43, "accent", func() { h.show(scaling) })
 	h.btn(effects, "", "Тест в коридоре", 724, 497, 226, 43, "accent", func() {
@@ -43,6 +65,7 @@ func (h *hub) refreshEffects() {
 	for _, row := range effectRows {
 		h.put(row.key, row.label(h.s.settings[row.key]))
 	}
+	h.put(roomFill.key, roomFill.label(h.s.roomValue()))
 	h.put("blendMode", choose(h.s.p.MergeTransparency, "Вместе", "Раздельно"))
 	h.put("particleStatus", choose(h.s.p.MergeTransparency,
 		"Включено объединение слоёв KJK. При зелёных блоках выберите «Раздельно».",
