@@ -38,7 +38,7 @@ func TestWindowsResources(t *testing.T) {
 				t.Fatal("invalid icon group")
 			}
 		case 11:
-			if int(u16(payload)) != len(payload) || u32(payload[40:]) != 0xfeef04bd || !bytes.Contains(payload, wide("1.4.0-preview.3")) {
+			if int(u16(payload)) != len(payload) || u32(payload[40:]) != 0xfeef04bd || !bytes.Contains(payload, wide("1.5.0-preview.1")) {
 				t.Fatal("invalid VS_VERSION_INFO")
 			}
 		case 12:

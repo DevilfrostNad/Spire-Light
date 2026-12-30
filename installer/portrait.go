@@ -10,9 +10,9 @@ import (
 )
 
 type portraitPlan struct {
-	pack                                     string
-	head, uniform, geometry, materials, mask bool
-	maps                                     int
+	pack                                             string
+	head, uniform, geometry, people, materials, mask bool
+	maps                                             int
 }
 
 func (s session) enhancedLight() bool {
@@ -46,14 +46,14 @@ func (s *session) setPBR(enable bool) {
 }
 
 func (p portraitPlan) available() bool {
-	return p.pack != "" || p.geometry || p.materials
+	return p.pack != "" || p.geometry || p.people || p.materials
 }
 
 // Use the inventory already recorded by the launcher. No user files are
 // scanned on the UI thread. Run checks the selected resources before use.
 func (s session) portraitPlan() portraitPlan {
 	i := s.effective()
-	p := portraitPlan{geometry: i.Geometry, materials: i.portraits}
+	p := portraitPlan{geometry: i.Geometry, people: i.detail.People, materials: i.portraits}
 	if !s.p.Characters || !(s.base.Models || s.p.LocalModels) {
 		return p
 	}
@@ -98,13 +98,17 @@ func (s session) portraitPlan() portraitPlan {
 
 func (p portraitPlan) description() string {
 	var parts []string
-	if p.head {
+	switch {
+	case p.head && p.uniform:
+		parts = append(parts, "голова и форма Траска")
+	case p.head:
 		parts = append(parts, "голова Траска")
-	}
-	if p.uniform {
+	case p.uniform:
 		parts = append(parts, "форма Республики")
 	}
-	if p.geometry {
+	if p.people {
+		parts = append(parts, "«Персонажи и одежда»")
+	} else if p.geometry {
 		parts = append(parts, "сглаживание")
 	}
 	if p.materials {
@@ -122,7 +126,7 @@ func (s session) comparePortrait(ctx context.Context, progress func(int, string)
 	}
 	p := s.portraitPlan()
 	if !p.available() {
-		return "", fmt.Errorf("Выберите голову Траска или форму Республики. Также можно включить сглаживание или «Кожа, глаза и волосы» в разделе «Графика».")
+		return "", fmt.Errorf("Выберите голову Траска или форму Республики. В разделе «Графика» можно включить «Персонажи и одежда», сглаживание или «Кожа, глаза и волосы».")
 	}
 	if err := trusted(s.root, s.base); err != nil {
 		return "", err
@@ -132,7 +136,7 @@ func (s session) comparePortrait(ctx context.Context, progress func(int, string)
 	return compare.Run(ctx, compare.Config{
 		Root: s.root, Exe: filepath.Join(s.root, playerPath),
 		K1: s.base.K1, K2: s.base.K2, Pack: p.pack, Geometry: p.geometry,
-		Settings: s.settings, Portraits: p.materials,
+		Settings: s.settings, Portraits: p.materials, People: p.people,
 	}, progress)
 }
 
@@ -153,7 +157,7 @@ func modelResult(reset, motion bool, files map[string]string) string {
 	}
 	summary := fmt.Sprintf("Набор подключён. Масок — %d.", masks)
 	if !motion {
-		return summary + " Сглаживание выкл."
+		return summary
 	}
 	return fmt.Sprintf("%s Профилей мимики — %d.", summary, profiles)
 }

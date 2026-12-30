@@ -72,6 +72,117 @@ class Pack(unittest.TestCase):
         self.assertTrue((self.override / "n_traskh.txi").is_file())
         self.assertTrue((self.override / "p_carthh01.tpc").is_file())
 
+    def test_gear_cli_and_source_isolation(self):
+        source = self.home / "Комплект K1.zip"
+        weapon = "w_blstrpstl_003"
+        files = {
+            "pmbc01.tpc": fixture.tpc(), "pmbc01_rm.tga": fixture.tga(),
+            "pmbc01_rm.txi": b"mipmap 1", "n_sithsoldier03.tga": fixture.tga(),
+            "p_hk47_01.tga": fixture.tga(), "c_drdassassin01_n.tpc": fixture.tpc(),
+            "c_drdassassin01.tga": fixture.tga(), weapon + ".tpc": fixture.tpc(),
+        }
+        for stem, texture in (("pmbcm", "pmbc01"), (weapon, weapon), ("p_t3m3", "p_t3m3_01")):
+            files[stem + ".mdl"], files[stem + ".mdx"] = fixture.triangle(stem, texture)
+        with zipfile.ZipFile(source, "x") as archive:
+            for name, blob in files.items():
+                archive.writestr("Броня K1/Override/" + name.upper(), blob)
+            for folder in ("KOTOR II", "KotOR_2", "swkotor2", "TSLRCM", "TSLPatcher", "tslpatchdata",
+                           "The Sith Lords", "old republic II", "Mod Backup", "Uninstall", "variant."):
+                archive.writestr(folder + "/PMBC01.tpc", b"ignored")
+            for name in ("p_hK47_01.tga", "p_t3m4_01.tga", "pmbc01_slp.tga", "pmbc01b.tga",
+                         "pmha01.tga", "n_traskh.mdl", "w_lghtsbr_001.mdl", "appearance.2da", "pmbcm.ncs"):
+                archive.writestr("Override/" + name, b"ignored")
+        with redirect_stdout(io.StringIO()):
+            args = ["--gear", str(source), "--out", str(self.dest)]
+            app.main(args + ["--dry-run"])
+            self.assertFalse(self.dest.exists())
+            app.main(args)
+            app.main(["--out", str(self.dest), "--verify"])
+        self.assertEqual({f.name: f.read_bytes() for f in self.override.iterdir()}, files)
+        doc = json.loads((self.dest / app.REPORT).read_text(encoding="utf-8"))
+        self.assertEqual(doc["version"], "0.8.0")
+        self.assertEqual(doc["sources"], {"gear": dict(label="Броня, оружие, дроиды", author="Свой набор",
+                                                        name="Броня, оружие, дроиды", version="local", url="")})
+        self.assertEqual({r["family"] for r in doc["files"]}, {"armor", "weapons", "droids"})
+        self.assertIsNone(app.classify("redrob", "pmbc01.tpc"))
+
+    def test_gear_exact_ranges(self):
+        for family, variants in {
+            "armor": {"pfbc": 7, "pmbd": 8, "pfbe": 8, "pmbf": 7, "pmbg": 6, "pfbh": 7, "n_sithsoldier": 3},
+            "weapons": {"w_" + name + "_0": limit for name, limit in (
+                ("blstrpstl", 5), ("blstrrfl", 5), ("blstrcrbn", 5), ("hvyblstr", 5), ("lngswrd", 5),
+                ("rptnblstr", 3), ("shortswrd", 3), ("hvrptbltr", 2), ("vbroswrd", 6), ("vbroshort", 4))},
+            "droids": {"p_hk47_": 1, "p_t3m3_": 1, "c_drdprot": 4, "c_drdwar": 5, "c_drdastro": 3,
+                       "c_drdprobe": 1, "c_drdsentry": 1, "c_drdassassin": 1},
+        }.items():
+            for stem, limit in variants.items():
+                for n in range(limit + 2):
+                    base = f"{stem}{n:02}"
+                    with self.subTest(base=base):
+                        expected = family if 1 <= n <= limit else None
+                        for suffix in (".tga", ".tpc", ".txi", "_rm.tga", "_n.tpc", "_h.tga", "_e.txi"):
+                            self.assertEqual(app.classify("gear", base + suffix), expected)
+                        self.assertEqual(app.classify("gear", base + ".mdl"), expected if family == "weapons" else None)
+        for bad in ("pmbi01.tga", "pmbcl01.tga", "pmbc.mdx", "n_sithsoldr.mdl", "p_hk47.tga",
+                    "p_t3m4.mdl", "c_drdwar01_n_h.tga", "w_blstrpstl_01.mdl", "w_shortswrd_001b.tga"):
+            self.assertIsNone(app.classify("gear", bad), bad)
+
+    def test_gear_bundle_with_faces_and_separate_variants(self):
+        src = self.home / "K1"
+        self.files["gear"] = src
+        one, two = src / "one", src / "two"
+        one.mkdir(parents=True)
+        two.mkdir()
+        mdl, mdx = fixture.triangle("pfbds", "pfbd08")
+        (one / "pfbds.mdl").write_bytes(mdl)
+        with self.assertRaisesRegex(ValueError, "MDL/MDX"):
+            self.build("gear")
+        (one / "pfbds.mdx").write_bytes(mdx)
+        (two / "pfbd08.tga").write_bytes(fixture.tga())
+        with self.assertRaisesRegex(ValueError, "одной папке"):
+            self.build("gear")
+        (two / "pfbd08.tga").rename(one / "pfbd08.tga")
+        (two / "c_drdwar05_e.tpc").write_bytes(fixture.tpc())
+        with self.assertRaisesRegex(ValueError, "базовая"):
+            self.build("gear")
+        (two / "c_drdwar05.tpc").write_bytes(fixture.tpc())
+        self.build("gear", "trask")
+        profiles = self.add_profiles()
+        self.assertEqual([p.name for p in profiles.iterdir()], ["n_traskh.toml"])
+        app.verify(self.dest)
+
+    def test_gear_skip_selected_root(self):
+        for name in ("TSL", "KOTOR-II armor", "Kotor 2.zip", "Armor Backups.zip", ".hidden"):
+            with self.subTest(name=name):
+                source = self.home / name
+                self.files["gear"] = source
+                if name.endswith(".zip"):
+                    with zipfile.ZipFile(source, "x") as archive:
+                        archive.writestr("c_drdwar01.tga", fixture.tga())
+                else:
+                    source.mkdir()
+                    (source / "c_drdwar01.tga").write_bytes(fixture.tga())
+                with self.assertRaisesRegex(ValueError, "KOTOR I"):
+                    self.build("gear")
+                self.assertFalse(self.dest.exists())
+
+    def test_gear_verify_rejects_relabelled_files(self):
+        src = self.home / "Local gear"
+        src.mkdir()
+        self.files["gear"] = src
+        (src / "pfbg03.tga").write_bytes(fixture.tga())
+        self.build("gear")
+        manifest = self.dest / app.REPORT
+        doc = json.loads(manifest.read_text(encoding="utf-8"))
+        current = self.override / "pfbg03.tga"
+        for name in ("pfbg03.ncs", "pfbg03_slp.tga", "pfbg07.tga", "n_traskh.tga", "p_t3m4_01.tga"):
+            with self.subTest(name=name):
+                current = current.rename(self.override / name)
+                doc["files"][0]["name"] = name
+                manifest.write_text(json.dumps(doc), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Недопустимый ресурс"):
+                    app.verify(self.dest)
+
     def test_duplicate_or_incomplete_winner_never_falls_back(self):
         src = self.files["carth"] / "Override"
         (src / "p_carthh01.tpc").write_bytes(fixture.tpc())

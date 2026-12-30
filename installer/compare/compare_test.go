@@ -47,19 +47,21 @@ func fake(mode string) int {
 		return 3
 	}
 	base := os.Getenv("SPIRE_FAKE_DIR")
-	geometry := "off"
-	if after && mode != "pack" && !strings.HasPrefix(mode, "materials") {
+	geometry, detail := "off", "off"
+	if after && strings.HasPrefix(mode, "people") {
+		detail = "people"
+	} else if after && mode != "pack" && !strings.HasPrefix(mode, "materials") {
 		geometry = "on"
 	}
 	materials := "off"
-	if after && (strings.HasPrefix(mode, "materials") || mode == "all") {
+	if after && (strings.HasPrefix(mode, "materials") || mode == "all" || mode == "peopleMixed") {
 		materials = "on"
 	}
 	for key, val := range map[string]string{
 		"HOME": filepath.Join(work, "home"), "STORE": filepath.Join(work, "store"), "SAVES": filepath.Join(work, "saves"),
 		"SETTINGS": filepath.Join(work, "settings.json"), "NO_JA": "1", "JA": "", "MUTE": "1", "MOVIES": "0", "NO_SPLASH": "1",
 		"KOTOR1": filepath.Join(base, "KOTOR I"), "KOTOR2": filepath.Join(base, "KOTOR II"), "SIDE_CAM": "",
-		"SPIRE_MODELS": geometry, "SPIRE_PORTRAITS": materials, "PERF": "", "SIDE_CAM_FOE": "", "ANIM_HOLD": "",
+		"SPIRE_MODELS": geometry, "SPIRE_DETAIL": detail, "SPIRE_PORTRAITS": materials, "PERF": "", "SIDE_CAM_FOE": "", "ANIM_HOLD": "",
 	} {
 		if !strings.EqualFold(os.Getenv("KJK_"+key), val) {
 			return 4
@@ -76,7 +78,7 @@ func fake(mode string) int {
 		}
 	}
 	contents := profile
-	if after && (mode == "pack" || mode == "both" || mode == "all") {
+	if after && (mode == "pack" || mode == "both" || mode == "all" || mode == "peopleMixed") {
 		contents += layer
 		list, err := os.ReadDir(filepath.Join("assets", "Override"))
 		if err != nil || len(list) != len(portraitNames) {
@@ -108,8 +110,16 @@ func fake(mode string) int {
 		return 12
 	}
 	var log string
-	if geometry == "on" && mode != "none" {
+	if (geometry == "on" && mode != "none") || (after && mode == "peopleLegacy") {
 		log += "Spire Light N_RepSold/N_TraskH added vertices: face=35 hair=0 cloth=0\n"
+	}
+	if (after && (mode == "people" || mode == "peopleLegacy" || mode == "unexpectedDetail")) ||
+		(!after && !calibration && mode == "peopleBefore") {
+		log += "INFO kjk_game::viewer: Spire Light detail N_TraskH kind=Head added=45\r\n"
+		fmt.Fprintln(os.Stderr, "Spire Light detail n_repsold kind=Body added=202")
+	}
+	if after && (mode == "peopleMissing" || mode == "peopleMixed") {
+		log += "Spire Light detail p_carthh kind=Head added=71\nSpire Light detail n_repsold kind=Body added=0\n"
 	}
 	if materials == "on" && mode != "materialsMissing" || mode == "materialsEarly" {
 		log += "Spire Light portrait n_traskh/mesh-f material=skin\nSpire Light portrait n_traskh/mesh-f material=skin\nSpire Light portrait N_TraskH/mesh-eyes material=eyes\n"
@@ -177,8 +187,9 @@ func fixture(t *testing.T, mode string) Config {
 		Root: filepath.Join(base, "Новая игра"), Exe: exe, K1: filepath.Join(base, "KOTOR I"), K2: filepath.Join(base, "KOTOR II"),
 		Geometry: mode != "pack", Settings: map[string]string{"display.shadows": "high", "display.lighting": "baked", "display.pbr": "false", "mods.profile.k1": "user", "install.ja": "unwanted"},
 	}
-	cfg.Portraits = strings.HasPrefix(mode, "materials") || mode == "all"
-	if strings.HasPrefix(mode, "materials") {
+	cfg.People = strings.HasPrefix(mode, "people")
+	cfg.Portraits = strings.HasPrefix(mode, "materials") || mode == "all" || mode == "peopleMixed"
+	if strings.HasPrefix(mode, "materials") || (cfg.People && mode != "peopleLegacy" && mode != "peopleMixed") {
 		cfg.Geometry = false
 	}
 	for _, name := range []string{"dialog.tlk", "chitin.key", "modules/end_m01aa.rim"} {
@@ -188,7 +199,7 @@ func fixture(t *testing.T, mode string) Config {
 	file(t, filepath.Join(cfg.Root, "User", "settings.json"), []byte("kept"))
 	t.Setenv("SPIRE_FAKE_PORTRAIT", mode)
 	t.Setenv("SPIRE_FAKE_DIR", base)
-	for _, key := range []string{"KJK_PERF", "KJK_SIDE_CAM_FOE", "KJK_ANIM_HOLD", "KJK_JA", "KJK_HOME", "KJK_SAVES", "KJK_KOTOR1", "KJK_STORE", "KJK_SPIRE_PORTRAITS"} {
+	for _, key := range []string{"KJK_PERF", "KJK_SIDE_CAM_FOE", "KJK_ANIM_HOLD", "KJK_JA", "KJK_HOME", "KJK_SAVES", "KJK_KOTOR1", "KJK_STORE", "KJK_SPIRE_PORTRAITS", "KJK_SPIRE_MODELS", "KJK_SPIRE_DETAIL"} {
 		t.Setenv(key, "old")
 	}
 	return cfg
@@ -209,10 +220,10 @@ func withPack(t *testing.T, c *Config, names ...string) {
 }
 
 func TestRun(t *testing.T) {
-	for _, mode := range []string{"geometry", "pack", "both", "materials", "all"} {
+	for _, mode := range []string{"geometry", "pack", "both", "materials", "all", "people", "peopleMixed"} {
 		t.Run(mode, func(t *testing.T) {
 			c := fixture(t, mode)
-			if mode != "geometry" && mode != "materials" {
+			if mode != "geometry" && mode != "materials" && mode != "people" {
 				withPack(t, &c, append(slices.Clone(portraitNames), "p_carthh.tpc", "n_repsold_f01.tga")...)
 			}
 			pct := -1
@@ -239,6 +250,12 @@ func TestRun(t *testing.T) {
 				bytes.Contains(page, []byte("Форма Республики (N_RepSold) — ткань")) != c.Portraits {
 				t.Fatal("material report missing, duplicated or unsafe")
 			}
+			if bytes.Contains(page, []byte("Персонажи и одежда")) != (mode == "people") ||
+				bytes.Contains(page, []byte("KJK подтвердил детализацию головы Траска (N_TraskH) и формы Республики (N_RepSold).")) != (mode == "people") ||
+				bytes.Contains(page, []byte("нет подтверждения детализации")) != (mode == "peopleMixed") ||
+				c.People && bytes.Contains(page, []byte("Сглаживание")) {
+				t.Fatal("incorrect detail report")
+			}
 			if data, err := os.ReadFile(filepath.Join(c.Root, "User", "settings.json")); err != nil || string(data) != "kept" || c.Settings["display.pbr"] != "false" {
 				t.Fatal("session changed")
 			}
@@ -247,7 +264,8 @@ func TestRun(t *testing.T) {
 }
 
 func TestRefusals(t *testing.T) {
-	for _, mode := range []string{"same", "none", "desync", "move", "truncated", "skip", "hang", "missing", "hash", "nohead", "orphan", "modified", "materialsMissing", "materialsEarly", "maskOrphan", "maskConflict"} {
+	for _, mode := range []string{"same", "none", "desync", "move", "truncated", "skip", "hang", "missing", "hash", "nohead", "orphan", "modified", "materialsMissing", "materialsEarly", "maskOrphan", "maskConflict",
+		"peopleMissing", "peopleBefore", "unexpectedDetail", "peopleLegacy"} {
 		t.Run(mode, func(t *testing.T) {
 			c := fixture(t, mode)
 			ctx := context.Background()
@@ -284,6 +302,18 @@ func TestRefusals(t *testing.T) {
 				}
 			case "materialsEarly", "materialsMissing":
 				if !strings.Contains(err.Error(), "материал") {
+					t.Fatal(err)
+				}
+			case "peopleBefore", "unexpectedDetail":
+				if !strings.Contains(err.Error(), "детализации при выключенном режиме") {
+					t.Fatal(err)
+				}
+			case "peopleMissing":
+				if !strings.Contains(err.Error(), "не подтвердил детализацию") {
+					t.Fatal(err)
+				}
+			case "peopleLegacy":
+				if !strings.Contains(err.Error(), "сглаживание") {
 					t.Fatal(err)
 				}
 			case "maskConflict":
@@ -343,5 +373,38 @@ func TestIgnoreUnrelatedMaterials(t *testing.T) {
 	m.observe([]byte("Spire Light portrait p_carthh/mesh material=skin\nSpire Light portrait n_repsold/mesh material=eyes\nSpire Light portrait n_traskh/mesh material=cloth\nSpire Light portrait n_traskh/mesh material=skin2\nSpire Light portrait n_repsold_f/mesh material=cloth"))
 	if m != (materials{}) || !strings.Contains(m.report(), "нет подтверждения") {
 		t.Fatal(m)
+	}
+}
+
+func TestDetailEvidence(t *testing.T) {
+	var d detail
+	for _, line := range []string{
+		"n_traskh kind=Body added=1", "n_repsold kind=Head added=2",
+		"n_traskh kind=Weapon added=3", "n_repsold kind=Droid added=4",
+		"n_repsold_f kind=Body added=5", "p_carthh kind=Head added=6",
+		"n_traskh kind=Head added=0", "n_repsold kind=Body added=000",
+		"n_traskh kind=Head added=-1", "n_traskh kind=Head added=1.5",
+		"n_traskh kind=Head added=2x", "n_traskh kind=Head added=2<script>",
+	} {
+		d.observe([]byte("Spire Light detail " + line + "\n"))
+		if d != (detail{}) {
+			t.Fatalf("accepted unrelated detail record %q", line)
+		}
+	}
+	for _, tc := range []struct {
+		line string
+		want detail
+	}{
+		{"N_TraskH kind=Head added=15", detail{head: true}},
+		{"N_RepSold kind=Body added=1", detail{body: true}},
+	} {
+		var got detail
+		for range 2 {
+			got.observe([]byte("INFO kjk_game::viewer: Spire Light detail " + tc.line + "\r\n"))
+		}
+		if got != tc.want || strings.Contains(got.report(), "N_TraskH") != tc.want.head ||
+			strings.Contains(got.report(), "N_RepSold") != tc.want.body {
+			t.Fatal(tc.line, got.report())
+		}
 	}
 }

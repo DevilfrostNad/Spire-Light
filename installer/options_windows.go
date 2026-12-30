@@ -48,7 +48,7 @@ func (h *hub) pair(p int, key, title string, x, y, w int, fn func()) {
 func (h *hub) videoPage() {
 	h.head(video, "Графика", "Выберите набор настроек. Нажатие на отдельный параметр меняет его значение.")
 	for j, key := range []string{"lite", "balanced", "high"} {
-		h.btn(video, key, []string{"Лёгкая", "Сбалансированная", "Высокая"}[j], 264+j*234, 164, 218, 49, "", func() {
+		h.btn(video, key, []string{"Лёгкая", "Сбалансированная", "Высокая"}[j], 264+j*234, 156, 218, 49, "", func() {
 			h.change(func(s *session) {
 				s.p.Preset = key
 				for k, v := range discover.Settings(key) {
@@ -61,33 +61,38 @@ func (h *hub) videoPage() {
 		})
 	}
 	for j, r := range graphicRows {
-		h.pair(video, r.key, r.name, 264+j%2*358, 249+j/2*60, 328, func() {
+		h.pair(video, r.key, r.name, 264+j%2*358, 222+j/2*53, 328, func() {
 			h.change(func(s *session) {
 				s.settings[r.key] = r.next(s.settings[r.key])
 				s.settings["display.preset"] = "custom"
 			})
 		})
 	}
-	h.pair(video, "pbr", "Материалы PBR", 264, 369, 328, func() {
+	h.pair(video, "pbr", "Материалы PBR", 264, 328, 328, func() {
 		h.change(func(s *session) { s.setPBR(s.settings["display.pbr"] != "true") })
 	})
-	h.pair(video, "grass", "Трава", 622, 369, 328, func() {
+	h.pair(video, "grass", "Трава", 622, 328, 328, func() {
 		h.change(func(s *session) {
 			s.settings["display.grass"] = choose(s.settings["display.grass"] == "true", "false", "true")
 			s.settings["display.preset"] = "custom"
 		})
 	})
-	h.pair(video, "mesh", "Сглаживание моделей", 264, 429, 328, func() {
+	h.pair(video, "mesh", "Сглаживание моделей", 264, 381, 328, func() {
 		if !h.s.base.Enhanced {
 			h.message("Нужна сборка движка Spire Light")
 			return
 		}
+		if h.s.p.Detail.People {
+			h.message("Сначала отключите детализацию персонажей")
+			return
+		}
 		h.change(func(s *session) { s.p.Geometry = !s.p.Geometry })
 	})
-	h.pair(video, "skin", "Кожа, глаза и волосы", 622, 429, 328, h.togglePortraits)
-	h.txt(video, "portraitHint", "", 264, 484, 494, 25, 15, ice, false)
-	h.txt(video, "", "Лёгкая использует материалы Lite. Остальные используют Full.", 264, 510, 494, 25, 15, soft, false)
-	h.btn(video, "", "К сравнению", 768, 490, 182, 43, "accent", func() { h.show(portraits) })
+	h.pair(video, "skin", "Кожа, глаза и волосы", 622, 381, 328, h.togglePortraits)
+	h.txt(video, "portraitHint", "", 264, 435, 686, 25, 15, ice, false)
+	h.txt(video, "detailHint", "", 264, 460, 686, 25, 15, soft, false)
+	h.btn(video, "", "Детализация моделей", 264, 497, 328, 43, "accent", func() { h.show(detail) })
+	h.btn(video, "", "К сравнению", 622, 497, 328, 43, "accent", func() { h.show(portraits) })
 }
 
 func (h *hub) togglePortraits() {
@@ -328,7 +333,12 @@ func (h *hub) measure() {
 			return nil, err
 		}
 		i := s.effective()
-		result, err := benchmark.Run(ctx, benchmark.Config{Exe: filepath.Join(s.root, playerPath), Profile: filepath.Join(s.root, runPath), K1: i.K1, K2: i.K2, Settings: s.settings, Geometry: i.Geometry, Portraits: i.portraits, Grass: choose(i.Preset == "lite", "lite", "full")}, progress)
+		result, err := benchmark.Run(ctx, benchmark.Config{
+			Exe: filepath.Join(s.root, playerPath), Profile: filepath.Join(s.root, runPath),
+			K1: i.K1, K2: i.K2, Settings: s.settings,
+			Geometry: i.Geometry, Portraits: i.portraits, Detail: i.detail.flag(),
+			Grass: choose(i.Preset == "lite", "lite", "full"),
+		}, progress)
 		if err != nil {
 			return nil, err
 		}

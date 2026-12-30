@@ -38,11 +38,21 @@ func fakePlayer(mode string) int {
 	if !slices.Equal(os.Args[1:], want) {
 		return 11
 	}
+	detail, geometry := "off", "on"
+	switch mode {
+	case "allDetail":
+		detail, geometry = "people,armor,weapons,droids", "off"
+	case "equipment":
+		detail = "armor,weapons"
+	}
+	if os.Getenv("KJK_SPIRE_DETAIL") != detail || os.Getenv("KJK_SPIRE_MODELS") != geometry {
+		return 21
+	}
 	for key, value := range map[string]string{
 		"HOME": filepath.Join(work, "home"), "STORE": filepath.Join(work, "store"),
 		"SAVES": filepath.Join(work, "saves"), "SETTINGS": filepath.Join(work, "settings.json"),
 		"KOTOR1": filepath.Join(root, "KOTOR I"), "KOTOR2": filepath.Join(root, "KOTOR II"),
-		"SPIRE_MODELS": "on", "SPIRE_PORTRAITS": "on", "SPIRE_GRASS": "lite", "UNCAPPED": "1", "MUTE": "1",
+		"SPIRE_PORTRAITS": "on", "SPIRE_GRASS": "lite", "UNCAPPED": "1", "MUTE": "1",
 		"MOVIES": "0", "NO_SPLASH": "1", "ANIM_HOLD": "", "PERF": "",
 	} {
 		if !strings.EqualFold(os.Getenv("KJK_"+key), value) {
@@ -104,6 +114,8 @@ func fixture(t *testing.T, mode string) Config {
 	t.Setenv("KJK_ANIM_HOLD", "55")
 	t.Setenv("KJK_PERF", "1")
 	t.Setenv("KJK_KOTOR1", "old")
+	t.Setenv("KJK_SPIRE_DETAIL", "inherited")
+	t.Setenv("KJK_SPIRE_MODELS", "inherited")
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -148,9 +160,13 @@ func fixture(t *testing.T, mode string) Config {
 }
 
 func TestRun(t *testing.T) {
-	for _, mode := range []string{"player", "checks"} {
-		t.Run(mode, func(t *testing.T) {
-			c := fixture(t, mode)
+	for _, sample := range []struct{ mode, detail string }{
+		{"player", ""}, {"checks", "off"},
+		{"allDetail", "people,armor,weapons,droids"}, {"equipment", "armor,weapons"},
+	} {
+		t.Run(sample.mode, func(t *testing.T) {
+			c := fixture(t, sample.mode)
+			c.Detail = sample.detail
 			last := -1
 			r, err := Run(context.Background(), c, func(n int, label string) {
 				if n <= last || n > 100 || label == "" {
@@ -229,6 +245,13 @@ func TestSettings(t *testing.T) {
 		}
 	}
 	c.Settings = nil
+	for _, value := range []string{"on", "people,", "armor,armor", "off,droids", "weapons,invalid"} {
+		other := c
+		other.Detail = value
+		if _, err := other.settings(); err == nil {
+			t.Fatalf("Accepted invalid detail groups %q", value)
+		}
+	}
 	for _, change := range []func(*Config){
 		func(c *Config) { c.Exe = "kjk.exe" }, func(c *Config) { c.Profile = c.K1 },
 		func(c *Config) { c.K2 = c.Profile }, func(c *Config) { c.Grass = "bad" },

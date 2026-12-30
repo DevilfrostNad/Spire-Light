@@ -74,6 +74,7 @@ func TestSteamAndDesktopShareThePlayerCommand(t *testing.T) {
 	t.Setenv("SteamAppId", "32370")
 	t.Setenv("KJK_SPIRE_PORTRAITS", "off")
 	s.setPortraits(true)
+	s.p.Detail = modelDetail{People: true, Weapons: true}
 	s.p.K1R = true
 	s.p.K1RPath = filepath.Join(t.TempDir(), "Отдельная копия K1R")
 	if err := checkSteamK1(s.base.K1, []string{filepath.Join(o.K1, "swkotor.exe")}, os.Getenv("SteamAppId"), ""); err != nil {
@@ -86,6 +87,7 @@ func TestSteamAndDesktopShareThePlayerCommand(t *testing.T) {
 	want := map[string]string{
 		"SteamAppId": "32370", "KJK_KOTOR1": s.p.K1RPath,
 		"KJK_SAVES": filepath.Join(s.root, k1rSaves), "KJK_SPIRE_PORTRAITS": "on",
+		"KJK_SPIRE_DETAIL": "people,weapons", "KJK_SPIRE_MODELS": "off",
 	}
 	for _, pair := range cmd.Environ() {
 		k, v, _ := strings.Cut(pair, "=")

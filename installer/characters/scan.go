@@ -53,12 +53,22 @@ func openChecked(file string, original os.FileInfo) (*os.File, error) {
 func (inv inventory) add(key, raw string, size uint64, encrypted bool, open func() (io.ReadCloser, error)) error {
 	// Never use a source path for writing. Only the canonical basename
 	// accepted by one of the K1 resource rules will be used in Override.
-	raw = strings.ToLower(strings.ReplaceAll(raw, "\\", "/"))
+	raw = strings.ReplaceAll(raw, "\\", "/")
 	i := strings.LastIndexByte(raw, '/')
 	parent, name := "", raw
 	if i >= 0 {
 		parent, name = raw[:i], raw[i+1:]
 	}
+	if key == "gear" {
+		// Unicode case conversion must not turn a different basename into
+		// an ASCII K1 resource, e.g. a Kelvin sign into the K in HK47.
+		for i := 0; i < len(name); i++ {
+			if name[i] >= 128 {
+				return nil
+			}
+		}
+	}
+	parent, name = strings.ToLower(parent), strings.ToLower(name)
 	group := classify(key, parent, name)
 	if group == "" {
 		return nil
@@ -152,6 +162,15 @@ func (inv inventory) scan(src Source, file, out string, hold *[]*os.File) error 
 	}
 	if info.Mode()&os.ModeSymlink != 0 || reparse(info) {
 		return errors.New("Выберите источник без ссылок.")
+	}
+	if src.Key == "gear" {
+		root := strings.ToLower(filepath.Base(abs))
+		if !info.IsDir() {
+			root = strings.TrimSuffix(root, ".zip")
+		}
+		if !allowedParent(src.Key, root) {
+			return errors.New("Выберите папку или ZIP с одним вариантом для KOTOR I.")
+		}
 	}
 	if info.IsDir() {
 		root, err := filepath.EvalSymlinks(abs)

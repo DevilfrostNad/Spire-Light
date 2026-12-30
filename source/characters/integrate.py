@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Spire Light 0.8.2. Собрать мод персонажей для KOTOR I из локальных файлов."""
+"""Spire Light 0.8.3. Собрать мод персонажей и снаряжения для KOTOR I из локальных файлов."""
 from __future__ import annotations
 
 import argparse
@@ -20,7 +20,7 @@ import zipfile
 # Keep the KJK pack version shared with the launcher. The standalone
 # Python kit ships independently of that local pack format.
 VERSION = "0.8.0"
-KIT_VERSION = "0.8.2"
+KIT_VERSION = "0.8.3"
 MOD_ID = "spire-light-characters"
 DS = "https://deadlystream.com/files/file/"
 SOURCES = {
@@ -37,6 +37,13 @@ SOURCES = {
                   version="1.0.0", url=DS + "1273-party-model-fixes-and-hd-bastila/"),
     "dorak": dict(label="Мастер Дорак", author="Elayerfawkes45", name="(Kotor 1) Master Dorak remesh and retextured",
                   version="1.0.0", url=DS + "2844-kotor-1-master-dorak-remesh-and-retextured/"),
+}
+# Keep the six author links in the standalone Tk window unchanged. The local
+# input is available in the CLI and the native launcher's model selector.
+INPUTS = {
+    **SOURCES,
+    "gear": dict(label="Броня, оружие, дроиды", author="Свой набор", name="Броня, оружие, дроиды",
+                 version="local", url=""),
 }
 MOD_TOML = f'''[mod]
 id = "{MOD_ID}"
@@ -79,6 +86,45 @@ HEADS = ("n_traskh", "p_bastilah", "p_carthh")
 FACIAL_SETTINGS = b"# Spire Light\n[speech]\ncoarticulation = true\n\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n"
 
 
+def gear_pattern(root, model="", texture=""):
+    """Capture the shared root of one K1 model and its texture variants."""
+    return re.compile(rf"({root})(?:{model}\.(?:mdl|mdx)|{texture}(?:_n|_rm|_e|_h)?\.(?:tga|tpc|txi))")
+
+
+# Mirror installer/characters. Restrict model numbers and texture numbers
+# separately. A texture with the same prefix as a model is not a new model.
+GEAR = {
+    "armor": (
+        gear_pattern(r"p[fm]b[cfh]", "[sml]", "0[1-7]"),
+        gear_pattern(r"p[fm]b[de]", "[sml]", "0[1-8]"),
+        gear_pattern(r"p[fm]bg", "[sml]", "0[1-6]"),
+        gear_pattern("n_sithsoldier", texture="0[1-3]"),
+    ),
+    "weapons": (
+        gear_pattern(r"w_(?:(?:blstrpstl|blstrrfl|blstrcrbn|hvyblstr|lngswrd)_00[1-5]"
+                     r"|(?:rptnblstr|shortswrd)_00[1-3]|hvrptbltr_00[12]|vbroswrd_00[1-6]|vbroshort_00[1-4])"),
+    ),
+    "droids": (
+        gear_pattern(r"p_(?:hk47|t3m3)", texture="_01"),
+        gear_pattern("c_drdprot", texture="0[1-4]"),
+        gear_pattern("c_drdwar", texture="0[1-5]"),
+        gear_pattern("c_drdastro", texture="0[1-3]"),
+        gear_pattern(r"c_drd(?:probe|sentry|assassin)", texture="01"),
+    ),
+}
+GEAR_SKIP = re.compile(r"(?:^|[^a-z0-9])(?:(?:sw)?k(?:otor)?[ ._-]*(?:2|ii)|tsl(?:rcm|patcher)?|"
+                       r"sith[ ._-]*lords|old[ ._-]*republic[ ._-]*(?:2|ii)|backups?|uninstall)(?:$|[^a-z0-9])")
+
+
+def gear_resource(name):
+    for family, patterns in GEAR.items():
+        for pattern in patterns:
+            match = pattern.fullmatch(name)
+            if match:
+                return family, match[1]
+    return None, None
+
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -86,6 +132,8 @@ def require(ok, message):
 
 def classify(source, name):
     """Match complete K1 resource names. Ignore scripts, portraits and tables."""
+    if source == "gear":
+        return gear_resource(name)[0]
     stem, _, ext = name.rpartition(".")
     companion = ext in ("tga", "tpc", "txi") and stem.endswith(MAP_SUFFIXES)
     if companion:
@@ -153,8 +201,18 @@ def zip_entries(archive):
             yield name, item.file_size, item
 
 
+def skip_folder(key, name):
+    return (name.startswith(".") or name == "__macosx" or "reference normal" in name
+            or "player clothing" in name or name in ("backup", "backups", "uninstall", "tsl", "k2", "kotor2")
+            or (key != "trask" and name == "tslpatchdata")
+            or (key == "gear" and (name.endswith((" ", ".")) or GEAR_SKIP.search(name))))
+
+
 def scan(key, path, stack):
     archive = None
+    if key == "gear":
+        root = path.name if path.is_dir() else path.stem
+        require(not skip_folder(key, root.lower()), "Выбери папку или ZIP с моделями для KOTOR I.")
     if path.is_dir():
         items = walk(path)
     else:
@@ -165,12 +223,10 @@ def scan(key, path, stack):
     seen = {}
     for count, (raw, size, item) in enumerate(items, 1):
         require(count <= MAX_ENTRIES, "Слишком много файлов. Выбери папку одного мода.")
-        *dirs, name = raw.lower().split("/")
-        if any(s.startswith(".") or s == "__macosx" or "reference normal" in s
-               or "player clothing" in s or s in ("backup", "backups", "uninstall", "tsl", "k2", "kotor2")
-               for s in dirs):
+        if key == "gear" and not raw.rsplit("/", 1)[-1].isascii():
             continue
-        if key != "trask" and "tslpatchdata" in dirs:
+        *dirs, name = raw.lower().split("/")
+        if any(skip_folder(key, s) for s in dirs):
             continue
         family = classify(key, name)
         if not family:
@@ -180,12 +236,18 @@ def scan(key, path, stack):
         if archive:
             require(not (item.flag_bits & 1), f"Зашифрованный файл. {name}")
         seen[name] = Entry(name, key, family, "/".join(dirs), size, item, archive)
-    require(seen, f"{SOURCES[key]['label']} — в источнике нет поддерживаемых файлов K1.")
+    require(seen, f"{INPUTS[key]['label']} — в источнике нет поддерживаемых файлов K1.")
     return seen
 
 
 def validate_group(files, key, family):
     names = set(files)
+    if key == "gear":
+        parents = {}
+        for name, entry in files.items():
+            _, root = gear_resource(name)
+            require(parents.setdefault(root, entry.parent) == entry.parent,
+                    f"Все варианты модели и текстуры {root} должны лежать в одной папке.")
     models = {n[:-4] for n in names if n.endswith(".mdl")}
     data = {n[:-4] for n in names if n.endswith(".mdx")}
     require(models == data, f"Неполная пара MDL/MDX у {key}. {', '.join(sorted(models ^ data))}")
@@ -208,9 +270,10 @@ def validate_group(files, key, family):
                     f"Для {base} выбери одну карту. Маска _slp.tga несовместима с _rm.")
             require(base in images and images[base].parent == image.parent,
                     f"Для карты {stem} нужна базовая текстура {base} в той же папке.")
-            model = re.match(RULES[family][0], base).group()
-            require(model not in models or files[model + ".mdl"].parent == image.parent,
-                    f"Карта {stem} и модель {model} должны лежать рядом.")
+            if key != "gear":
+                model = re.match(RULES[family][0], base).group()
+                require(model not in models or files[model + ".mdl"].parent == image.parent,
+                        f"Карта {stem} и модель {model} должны лежать рядом.")
     if key == "jc":
         require({"n_repsold", "n_repsold_f"} <= models and "n_repsold_f01" in tga | tpc,
                 "Для формы JC выбери весь Override с обеими моделями и текстурой N_RepSold_F01.")
@@ -228,7 +291,9 @@ def validate_group(files, key, family):
 
 def choose(available, progress):
     chosen, decisions = {}, []
-    for family, (_, providers) in RULES.items():
+    families = {family: providers for family, (_, providers) in RULES.items()}
+    families.update(dict.fromkeys(GEAR, ("gear",)))
+    for family, providers in families.items():
         sources = []
         for key in providers:
             files = {n: f for n, f in available.get(key, {}).items() if f.family == family}
@@ -242,8 +307,8 @@ def choose(available, progress):
         discarded = {k: sorted(fs) for k, fs in sources[1:]}
         decisions.append(dict(family=family, winner=key, excluded=discarded))
         if discarded:
-            other = ", ".join(SOURCES[k]["label"] for k in discarded)
-            progress(f"{SOURCES[key]['label']} · выбран {SOURCES[key]['author']}. Исключены совпадения с {other}.")
+            other = ", ".join(INPUTS[k]["label"] for k in discarded)
+            progress(f"{INPUTS[key]['label']} · выбран {INPUTS[key]['author']}. Исключены совпадения с {other}.")
     require(chosen and sum(f.size for f in chosen.values()) <= MAX_TOTAL, "Проверь объём выбранных файлов.")
     return chosen, decisions
 
@@ -334,7 +399,7 @@ def credits(providers):
              "Local use only. Keep the original readmes. Do not upload this assembled folder.",
              "Sources selected by the user. Versions below identify the target editions, not a file signature.", ""]
     for k in providers:
-        info = SOURCES[k]
+        info = INPUTS[k]
         lines.extend([f"{info['name']} · {info['version']} · {info['author']}", info["url"]])
         if k == "jc":
             lines.append("CC BY-NC 4.0  https://creativecommons.org/licenses/by-nc/4.0/")
@@ -343,21 +408,21 @@ def credits(providers):
 
 
 def build(sources, out, dry_run=False, progress=print):
-    require(sources and set(sources) <= set(SOURCES), "Выбери хотя бы один источник.")
+    require(sources and set(sources) <= set(INPUTS), "Выбери хотя бы один источник.")
     raw = Path(out).expanduser()
     require(not raw.is_symlink() and not raw.exists(), "Укажи новую папку результата. Существующие файлы сохранены.")
     dest = raw.resolve()
     require(dest.parent.is_dir(), "Сначала выбери существующую родительскую папку.")
     with ExitStack() as stack:
         available = {}
-        for key in SOURCES:
+        for key in INPUTS:
             if key not in sources:
                 continue
             path = Path(sources[key]).expanduser()
             require(path.exists() and not link(path), f"Не найден обычный источник. {key}")
             path = path.resolve(strict=True)
             require(not dest.is_relative_to(path), "Папка результата должна быть вне источника.")
-            progress(SOURCES[key]["label"] + " · проверка")
+            progress(INPUTS[key]["label"] + " · проверка")
             available[key] = scan(key, path, stack)
         selected, decisions = choose(available, progress)
         sizes = {name: f.size for name, f in selected.items()}
@@ -375,7 +440,7 @@ def build(sources, out, dry_run=False, progress=print):
         validate_maps(shapes)
         if dry_run:
             return "Проверка пройдена. " + summary
-        manifest = dict(schema=1, version=VERSION, game="k1", sources={k: SOURCES[k] for k in used},
+        manifest = dict(schema=1, version=VERSION, game="k1", sources={k: INPUTS[k] for k in used},
                         decisions=decisions, files=rows)
         (root / REPORT).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (root / "mod.toml").write_text(MOD_TOML, encoding="utf-8")
@@ -432,7 +497,7 @@ def verify(out, progress=print):
         if row.get("generated") is True:
             continue
         key, name = row.get("source"), row.get("name")
-        require(isinstance(key, str) and key in SOURCES and isinstance(name, str) and name in actual,
+        require(isinstance(key, str) and key in INPUTS and isinstance(name, str) and name in actual,
                 "Неизвестный источник или файл.")
         p = actual.pop(name)
         family = classify(key, name)
@@ -440,7 +505,7 @@ def verify(out, progress=print):
                 f"Недопустимый ресурс. {name}")
         available.setdefault(key, {})[name] = Entry(name, key, family, "", p.stat().st_size, p)
     used = sorted(available)
-    require(manifest.get("sources") == {k: SOURCES[k] for k in used}
+    require(manifest.get("sources") == {k: INPUTS[k] for k in used}
             and (out / CREDITS).read_text(encoding="utf-8") == credits(used),
             "Список источников изменился. Собери комплект заново.")
     selected, _ = choose(available, progress)
@@ -536,7 +601,7 @@ def install(kjk, out, progress=print):
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    for key, info in SOURCES.items():
+    for key, info in INPUTS.items():
         cli.add_argument("--" + key, type=Path, help=info["label"] + " · папка или ZIP")
     cli.add_argument("--out", type=Path, required=True, help="папка комплекта")
     modes = cli.add_mutually_exclusive_group()
@@ -546,7 +611,7 @@ def main(argv=None):
     cli.add_argument("--against", type=Path, help="сравнить с другой папкой Override при --verify")
     a = cli.parse_args(argv)
     require(not a.against or a.verify, "Для сравнения папок укажи --verify и --against.")
-    sources = {k: getattr(a, k) for k in SOURCES if getattr(a, k) is not None}
+    sources = {k: getattr(a, k) for k in INPUTS if getattr(a, k) is not None}
     if a.install or a.verify:
         require(not sources, "Не указывай исходники при проверке или установке готовой папки.")
         if a.against:

@@ -64,3 +64,4 @@ jobs:
             gh release create spire-engine-1.2.0 "$file" "$file.sha256" \
               --target "$GITHUB_SHA" --prerelease --latest=false --title "Spire Light Engine 1.2.0 · KJK 0.26.1 for Windows x64" \
               --notes "Технический выпуск движка с выборочной детализацией персонажей, одежды, брони, оружия и дроидов KOTOR I. Параметр KJK_SPIRE_DETAIL=people,armor,weapons,droids включает все четыре группы. По умолчанию они выключены. Требуются установленные KOTOR I и KOTOR II. Игровые ресурсы в архив не входят."
+          fi

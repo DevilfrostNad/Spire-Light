@@ -29,6 +29,7 @@ type installation struct {
 	Enhanced, Models                         bool
 	Files                                    map[string]string
 	portraits                                bool // resolved for this run, never part of install.json
+	detail                                   modelDetail
 }
 
 const profilePath = "User/profiles/spire-light.toml"
@@ -113,7 +114,11 @@ func (i installation) environment(root string) []string {
 	if i.Enhanced && i.portraits {
 		materials = "on"
 	}
-	if i.Geometry && i.Enhanced {
+	detail := "off"
+	if i.Enhanced {
+		detail = i.detail.flag()
+	}
+	if i.Geometry && i.Enhanced && !i.detail.People {
 		geometry = "on"
 	}
 	if i.Preset == "lite" {
@@ -124,7 +129,8 @@ func (i installation) environment(root string) []string {
 		"KJK_SETTINGS="+filepath.Join(root, configPath),
 		"KJK_SAVES="+filepath.Join(root, "User", "saves"),
 		"KJK_KOTOR1="+i.K1, "KJK_KOTOR2="+i.K2,
-		"KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_GRASS="+grass, "KJK_SPIRE_PORTRAITS="+materials)
+		"KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_GRASS="+grass, "KJK_SPIRE_PORTRAITS="+materials,
+		"KJK_SPIRE_DETAIL="+detail)
 }
 
 func (i installation) command(ctx context.Context, root string, args ...string) *exec.Cmd {

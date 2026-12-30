@@ -31,7 +31,7 @@ func TestInstallerPreview(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	var skipped bool
-	for page, name := range []string{"main.png", "models.png", "launcher.png", "graphics.png", "combat.png", "addons.png", "ru.png", "lighting.png", "test.png", "updates.png", "packs.png", "catalog.png", "downloads.png", "nexus.png", "restoration.png", "portraits.png", "playtime.png"} {
+	for page, name := range []string{"main.png", "models.png", "launcher.png", "graphics.png", "combat.png", "addons.png", "ru.png", "lighting.png", "test.png", "updates.png", "packs.png", "catalog.png", "downloads.png", "nexus.png", "restoration.png", "portraits.png", "playtime.png", "detail.png"} {
 		if err := previewInstallerPage(page, filepath.Join(dir, name)); err != nil {
 			t.Logf("skipping %s: %v", name, err)
 			skipped = true
@@ -60,6 +60,9 @@ func makePreviewWindow(page int) (hwnd uintptr, err error) {
 	s := session{root: `C:\Users\Player\AppData\Local\SpireLight`, base: installation{options: options{K1: `D:\SteamLibrary\steamapps\common\swkotor`}, Enhanced: true}, p: preferences{Ship: true, Haze: true, Geometry: true, AutoCheck: true, Preset: "balanced"}, settings: discover.Settings("balanced")}
 	s.settings["game.combat_mode"] = classic
 	s.setPortraits(true)
+	if page-2 == detail {
+		s.p.Detail = modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
+	}
 	h := newHub(s, true)
 	// Render deterministic examples. This test never uses Steam or HTTP.
 	h.versions = updateReport{scanned: true, app: feed.Release{Version: version}, engine: feed.Release{Version: kjkVersion},

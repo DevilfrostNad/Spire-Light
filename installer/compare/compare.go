@@ -21,10 +21,14 @@ import (
 // Root is Spire Light's install folder. Pack names the enabled character
 // pack or is empty for geometry or material tests. Settings is never modified.
 type Config struct {
-	Root, Exe, K1, K2, Pack string
-	Settings                map[string]string
-	Geometry, Portraits     bool
+	Root, Exe, K1, K2, Pack     string
+	Settings                    map[string]string
+	Geometry, People, Portraits bool
 }
+
+// The detailed pass replaces the original smoothing for this comparison.
+// The launcher's saved choice stays untouched.
+func (cfg Config) smoothing() bool { return cfg.Geometry && !cfg.People }
 
 const (
 	module  = "end_m01aa"
@@ -109,8 +113,8 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if err != nil {
 		return "", err
 	}
-	if !pack && !cfg.Geometry && !cfg.Portraits {
-		return "", errors.New("Включите «Кожа, глаза и волосы» или сглаживание моделей. Также можно выбрать лицо Траска или мужскую форму Республики.")
+	if !pack && !cfg.Geometry && !cfg.People && !cfg.Portraits {
+		return "", errors.New("Включите «Персонажи и одежда», «Кожа, глаза и волосы» или сглаживание моделей. Также можно выбрать лицо Траска или мужскую форму Республики.")
 	}
 	settings, err := cfg.settings()
 	if err != nil {
@@ -136,14 +140,17 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if anchor.state != left.state || left.state != right.state {
 		return "", errors.New("Положение персонажа или состояние игры различается. Повторите сравнение.")
 	}
-	if !pack && !right.smoothed && right.materials == (materials{}) {
+	if !pack && !right.smoothed && right.detail == (detail{}) && right.materials == (materials{}) {
+		if cfg.People {
+			return "", errors.New("KJK не подтвердил детализацию головы Траска или формы Республики. Проверьте версию движка и выбранные модели.")
+		}
 		if cfg.Portraits {
 			return "", errors.New("KJK не подтвердил материалы Траска. Проверьте версию движка и выбранные текстуры.")
 		}
 		return "", errors.New("KJK не подтвердил сглаживание модели Траска. Добавьте лицо Траска или форму Республики.")
 	}
 	if left.pixels == right.pixels {
-		return "", errors.New("Кадры в области портрета совпадают. Проверьте комплект персонажей, материалы и сглаживание.")
+		return "", errors.New("Кадры в области портрета совпадают. Проверьте комплект персонажей, материалы и настройки моделей.")
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -198,9 +205,12 @@ func (cfg Config) environment(work string, after bool) []string {
 		}
 		env = append(env, pair)
 	}
-	models, portraits := "off", "off"
-	if after && cfg.Geometry {
+	models, people, portraits := "off", "off", "off"
+	if after && cfg.smoothing() {
 		models = "on"
+	}
+	if after && cfg.People {
+		people = "people"
 	}
 	if after && cfg.Portraits {
 		portraits = "on"
@@ -208,7 +218,7 @@ func (cfg Config) environment(work string, after bool) []string {
 	return append(env,
 		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
 		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
-		"KJK_KOTOR1="+cfg.K1, "KJK_KOTOR2="+cfg.K2, "KJK_SPIRE_MODELS="+models, "KJK_SPIRE_PORTRAITS="+portraits,
+		"KJK_KOTOR1="+cfg.K1, "KJK_KOTOR2="+cfg.K2, "KJK_SPIRE_MODELS="+models, "KJK_SPIRE_DETAIL="+people, "KJK_SPIRE_PORTRAITS="+portraits,
 		"KJK_NO_JA=1", "KJK_MUTE=1", "KJK_MOVIES=0", "KJK_UNCAPPED=1", "KJK_NO_SPLASH=1", "RUST_LOG=info")
 }
 
@@ -276,9 +286,13 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 		if (!after || !cfg.Portraits) && result.materials != (materials{}) {
 			return result, errors.New("KJK сообщил о новых материалах при выключенном режиме. Сравнение остановлено.")
 		}
+		result.detail.observe(data)
+		if (!after || !cfg.People) && result.detail != (detail{}) {
+			return result, errors.New("KJK сообщил о детализации при выключенном режиме. Сравнение остановлено.")
+		}
 		for _, match := range vertices.FindAllSubmatch(data, -1) {
-			if !after || !cfg.Geometry {
-				return result, errors.New("KJK применил сглаживание к исходной модели.")
+			if !after || !cfg.smoothing() {
+				return result, errors.New("KJK применил сглаживание при выключенном режиме. Сравнение остановлено.")
 			}
 			for _, n := range match[1:] {
 				if string(n) != "0" {

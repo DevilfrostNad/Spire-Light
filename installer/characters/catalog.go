@@ -32,6 +32,7 @@ var Sources = []Source{
 		deadlyStream + "1273-party-model-fixes-and-hd-bastila/", "1.0.0"},
 	{"dorak", "Мастер Дорак", "Elayerfawkes45", "(Kotor 1) Master Dorak remesh and retextured",
 		deadlyStream + "2844-kotor-1-master-dorak-remesh-and-retextured/", "1.0.0"},
+	{"gear", "Броня, оружие, дроиды", "Свой набор", "Броня, оружие, дроиды", "", "local"},
 }
 
 // All meshes, textures and material sidecars in a family come from the
@@ -77,6 +78,30 @@ var rules = []rule{
 	family("player_head", "p[fm]h[abc]0[1-5]", "redrob"),
 	family("player_cloth", "p[fm]bb[sml]", "redrob"),
 	family("soldier_head", "n_repsold(_f)?h", "redrob"),
+	gearFamily("armor", armorModels, armorTextures),
+	gearFamily("weapons", weaponNames, weaponNames),
+	gearFamily("droids", droidModels, droidTextures),
+}
+
+func allowedParent(key, parent string) bool {
+	for _, folder := range strings.Split(parent, "/") {
+		switch folder {
+		case "backup", "backups", "uninstall", "tsl", "k2", "kotor2", "__macosx":
+			return false
+		case "tslpatchdata":
+			if key != "trask" {
+				return false
+			}
+		}
+		if strings.HasPrefix(folder, ".") || strings.Contains(folder, "reference normal") ||
+			strings.Contains(folder, "player clothing") {
+			return false
+		}
+		if key == "gear" && (otherGearFolder.MatchString(folder) || strings.HasSuffix(folder, ".") || strings.HasSuffix(folder, " ")) {
+			return false
+		}
+	}
+	return true
 }
 
 func classify(key, parent, name string) string {
@@ -88,19 +113,8 @@ func classify(key, parent, name string) string {
 			return ""
 		}
 	}
-	for _, folder := range strings.Split(parent, "/") {
-		switch folder {
-		case "backup", "backups", "uninstall", "tsl", "k2", "kotor2", "__macosx":
-			return ""
-		case "tslpatchdata":
-			if key != "trask" {
-				return ""
-			}
-		}
-		if strings.HasPrefix(folder, ".") || strings.Contains(folder, "reference normal") ||
-			strings.Contains(folder, "player clothing") {
-			return ""
-		}
+	if !allowedParent(key, parent) {
+		return ""
 	}
 	for _, r := range rules {
 		if slices.Contains(r.providers, key) && r.match.MatchString(name) {
@@ -133,6 +147,7 @@ func (files entries) texture(stem string) bool {
 }
 
 func (files entries) validate(key string, family rule) error {
+	parents := map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		ext := path.Ext(name)
 		stem := strings.TrimSuffix(name, ext)
@@ -151,6 +166,13 @@ func (files entries) validate(key string, family rule) error {
 				return fmt.Errorf("У файла TXI %s нет соответствующей текстуры в той же папке.", name)
 			}
 		}
+		if key == "gear" {
+			root := gearRoot(family.name, stem)
+			if parent, ok := parents[root]; ok && parent != files[name].parent {
+				return fmt.Errorf("Файлы для %s лежат в разных папках. Выберите один вариант модели и её текстур.", root)
+			}
+			parents[root] = files[name].parent
+		}
 		if base, ok := companionBase(stem); ok {
 			if stem == base+"_slp" && files.texture(base+"_rm") {
 				return fmt.Errorf("Для %s выберите что-то одно — маску _slp.tga или карту _rm. Уберите второй файл из папки импорта.", base)
@@ -161,9 +183,11 @@ func (files entries) validate(key string, family rule) error {
 			if image := files.image(base); image == nil || image.parent != parent {
 				return fmt.Errorf("Для карты %s нужна базовая текстура %s.tga или %s.tpc в той же папке.", name, base, base)
 			}
-			model := family.match.FindStringSubmatch(name)[1]
-			if mdl := files[model+".mdl"]; mdl != nil && mdl.parent != parent {
-				return fmt.Errorf("Карта %s и модель %s лежат в разных папках. Выберите один вариант.", name, model)
+			if key != "gear" {
+				model := family.match.FindStringSubmatch(name)[1]
+				if mdl := files[model+".mdl"]; mdl != nil && mdl.parent != parent {
+					return fmt.Errorf("Карта %s и модель %s лежат в разных папках. Выберите один вариант.", name, model)
+				}
 			}
 		}
 	}

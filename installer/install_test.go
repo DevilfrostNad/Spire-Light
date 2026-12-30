@@ -110,7 +110,7 @@ func putZip(t *testing.T, p payload, name string, files map[string]string) {
 func testPlayer(t *testing.T) map[string]string {
 	exe := "synthetic player"
 	doc, err := json.Marshal(map[string]string{"engine": "0.26.1", "spire": engineVersion,
-		"commit": upstream, "sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(exe))), "patch_sha256": patch, "portraits_sha256": portraitPatch})
+		"commit": upstream, "sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(exe))), "patch_sha256": patch, "portraits_sha256": portraitPatch, "detail_sha256": detailPatch})
 	testOK(t, err)
 	return map[string]string{"kjk.exe": exe, "SPIRE-ENGINE.json": string(doc),
 		"LICENSE.txt": "notice", "NOTICE.txt": "notice", "THIRD-PARTY-LICENSES.html": "notice"}
@@ -317,6 +317,11 @@ func TestDamagedPackages(t *testing.T) {
 			bad := []byte("not a zip")
 			p.fs.(fstest.MapFS)["engine.zip"] = &fstest.MapFile{Data: bad}
 			p.sums["engine.zip"] = fmt.Sprintf("%x", sha256.Sum256(bad))
+		},
+		"wrong geometry patch": func(p payload) {
+			body := testPlayer(t)
+			body["SPIRE-ENGINE.json"] = strings.Replace(body["SPIRE-ENGINE.json"], detailPatch, portraitPatch, 1)
+			putZip(t, p, "engine.zip", body)
 		},
 		"metadata": func(p payload) {
 			body := testPlayer(t)

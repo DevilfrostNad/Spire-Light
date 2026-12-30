@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +24,7 @@ type Config struct {
 	Exe, Profile, K1, K2 string
 	Settings             map[string]string
 	Geometry, Portraits  bool
-	Grass                string
+	Grass, Detail        string
 }
 
 const (
@@ -139,6 +140,20 @@ func (c Config) settings() (map[string]string, error) {
 	default:
 		return nil, errors.New("Неизвестный режим травы.")
 	}
+	if c.Detail != "" && c.Detail != "off" {
+		seen := map[string]bool{}
+		for _, group := range strings.Split(c.Detail, ",") {
+			switch group {
+			case "people", "armor", "weapons", "droids":
+				if seen[group] {
+					return nil, errors.New("Группа детализации моделей указана дважды.")
+				}
+				seen[group] = true
+			default:
+				return nil, errors.New("Неизвестная группа детализации моделей.")
+			}
+		}
+	}
 	// Leave saves, profile selection, other games and recent files out.
 	opts := map[string]string{"display.revision": "1", "display.lighting": "enhanced"}
 	for k, v := range c.Settings {
@@ -177,8 +192,12 @@ func (c Config) environment(work string) []string {
 			env = append(env, v)
 		}
 	}
-	geometry, grass := "off", c.Grass
-	if c.Geometry {
+	geometry, grass, detail := "off", c.Grass, c.Detail
+	if detail == "" {
+		detail = "off"
+	}
+	// Match normal play: people replaces the basic smoothing pass.
+	if c.Geometry && !slices.Contains(strings.Split(detail, ","), "people") {
 		geometry = "on"
 	}
 	materials := "off"
@@ -194,7 +213,8 @@ func (c Config) environment(work string) []string {
 	return append(env,
 		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
 		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
-		"KJK_KOTOR1="+c.K1, "KJK_KOTOR2="+c.K2, "KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_GRASS="+grass, "KJK_SPIRE_PORTRAITS="+materials,
+		"KJK_KOTOR1="+c.K1, "KJK_KOTOR2="+c.K2, "KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_DETAIL="+detail,
+		"KJK_SPIRE_GRASS="+grass, "KJK_SPIRE_PORTRAITS="+materials,
 		"KJK_MUTE=1", "KJK_MOVIES=0", "KJK_UNCAPPED=1", "KJK_NO_SPLASH=1", "RUST_LOG=info")
 }
 

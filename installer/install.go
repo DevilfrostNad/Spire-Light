@@ -434,6 +434,9 @@ func (s installer) install(o options) (string, error) {
 		p.Geometry = i.Geometry
 		if !p.LocalModels && (!o.KeepModels || !i.Models) {
 			p.Characters = i.Models
+			if len(o.Inputs) > 0 {
+				p.Detail.pauseReplacements(i.Files, strings.TrimPrefix(modelDir, "App/")+"/")
+			}
 		}
 		data, e := json.MarshalIndent(p, "", "  ")
 		if e != nil {

@@ -47,9 +47,13 @@ func (h *hub) modPages() {
 	h.txt(addons, "", "Отдельная копия KOTOR I и свои сохранения", 445, 506, 505, 24, 15, soft, false)
 	h.head(models, "Модели сообщества", "Нажмите на имя автора, чтобы открыть страницу мода. Для 7z и RAR выберите папку.")
 	for j, src := range characters.Sources {
-		y := 151 + 48*j
+		y := 148 + 42*j
 		h.txt(models, "", src.Label, 264, y, 199, 38, 15, snow, true)
-		h.btn(models, "", src.Author+" ↗", 465, y, 144, 38, "small", func() { browse(h.hwnd, src.URL) })
+		if src.URL == "" {
+			h.txt(models, "", src.Author, 478, y, 131, 38, 15, soft, false)
+		} else {
+			h.btn(models, "", src.Author+" ↗", 465, y, 144, 38, "small", func() { browse(h.hwnd, src.URL) })
+		}
 		h.txt(models, "file"+src.Key, "—", 623, y, 120, 38, 14, soft, false)
 		h.btn(models, "", "Папка", 750, y, 82, 38, "small", func() {
 			if p := desktop.Folder(h.hwnd, src.Label); p != "" {
@@ -97,6 +101,7 @@ func (h *hub) assemble(reset bool) {
 	}
 	opts := characters.Options{FacialAnimation: h.faceMotion}
 	h.work("Проверяем модели…", false, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
+		before := s.p.Detail
 		err := s.buildModels(inputs, opts, func(t string) { report(50, t) })
 		return func() {
 			h.s.p = s.p
@@ -106,6 +111,9 @@ func (h *hub) assemble(reset bool) {
 			h.faceMotion = false
 			h.show(addons)
 			h.message(modelResult(reset, opts.FacialAnimation, s.p.ModelFiles))
+			if before != s.p.Detail {
+				alert(h.hwnd, "Для групп с новыми моделями детализация выключена, чтобы сглаживание не применялось повторно. Вернуть её можно в разделе «Графика → Детализация моделей».", 0x40)
+			}
 		}, err
 	})
 }

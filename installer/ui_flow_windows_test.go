@@ -71,7 +71,7 @@ func TestSetupEXE(t *testing.T) {
 	// Enumerate controls in our window. Control IDs grow with each new page,
 	// including controls that are currently hidden.
 	nextControl := user32.NewProc("FindWindowExW")
-	control := func(kind, caption string) uintptr {
+	findControl := func(kind, caption string, enabled bool) uintptr {
 		class := utf(kind)
 		return waitFor(kind+" "+caption, 65*time.Second, func() uintptr {
 			var b [160]uint16
@@ -88,7 +88,7 @@ func TestSetupEXE(t *testing.T) {
 				if on, _, _ := user32.NewProc("IsWindowVisible").Call(h); on == 0 {
 					continue
 				}
-				if on, _, _ := user32.NewProc("IsWindowEnabled").Call(h); on == 0 {
+				if on, _, _ := user32.NewProc("IsWindowEnabled").Call(h); (on != 0) != enabled {
 					continue
 				}
 				n, _, _ := sendMsg.Call(h, 0x0d, uintptr(len(b)), uintptr(unsafe.Pointer(&b[0])))
@@ -100,6 +100,7 @@ func TestSetupEXE(t *testing.T) {
 			return 0
 		})
 	}
+	control := func(kind, caption string) uintptr { return findControl(kind, caption, true) }
 	button := func(caption string) uintptr { return control("BUTTON", caption) }
 	click := func(caption string) {
 		t.Helper()
@@ -114,6 +115,7 @@ func TestSetupEXE(t *testing.T) {
 		t.Fatal("shortcut still enabled")
 	}
 	click("Добавить модели…")
+	control("STATIC", "Броня, оружие, дроиды")
 	click("Готово")
 	click("Высокая")
 	click("Установить")
@@ -131,6 +133,9 @@ func TestSetupEXE(t *testing.T) {
 	testOK(t, checkProfile(s.root, i))
 	state, err := loadSession(s.root, i)
 	testOK(t, err)
+	if state.p.Detail != (modelDetail{}) {
+		t.Fatal("model detail must be opt-in")
+	}
 	state.p.AutoCheck = false
 	testOK(t, state.store(""))
 	click("Открыть лаунчер")
@@ -150,6 +155,40 @@ func TestSetupEXE(t *testing.T) {
 	button("Время в Steam")
 	click("Графика")
 	click("Лёгкая")
+	control("STATIC", "Сглаживание моделей")
+	control("STATIC", "Кожа, глаза и волосы")
+	click("Детализация моделей")
+	findControl("BUTTON", "Отчёт за последний запуск", i.Enhanced)
+	groups := []string{"Персонажи и одежда", "Броня", "Оружие", "Дроиды"}
+	for _, name := range groups {
+		findControl("BUTTON", name+"   ·   Выкл.", i.Enhanced)
+	}
+	var wantDetail modelDetail
+	if i.Enhanced {
+		click("Включить все")
+		for _, name := range groups {
+			button(name + "   ·   Вкл.")
+		}
+		click("Выключить все")
+		for _, name := range groups {
+			click(name + "   ·   Выкл.")
+			button(name + "   ·   Вкл.")
+		}
+		click("Броня   ·   Вкл.")
+		button("Броня   ·   Выкл.")
+		click("Дроиды   ·   Вкл.")
+		button("Дроиды   ·   Выкл.")
+		wantDetail = modelDetail{People: true, Weapons: true}
+	} else {
+		findControl("BUTTON", "Включить все", false)
+		findControl("BUTTON", "Выключить все", false)
+		control("STATIC", "Для детализации нужна сборка движка Spire Light.")
+	}
+	click("К графике")
+	if i.Enhanced {
+		click("Замещено")
+		control("STATIC", "Сначала отключите детализацию персонажей")
+	}
 	click("К сравнению")
 	click("К графике")
 	click("Боевая система")
@@ -168,6 +207,7 @@ func TestSetupEXE(t *testing.T) {
 	click("До и после")
 	button("Папка сравнений")
 	click("К выбору моделей")
+	control("STATIC", "Броня, оружие, дроиды")
 	button("Редактор масок")
 	click("Мимика при сборке")
 	click("Назад")
@@ -190,6 +230,9 @@ func TestSetupEXE(t *testing.T) {
 	testOK(t, err)
 	if state.p.Preset != "lite" || state.settings["game.combat_mode"] != classic {
 		t.Fatal("launcher did not persist changes")
+	}
+	if state.p.Detail != wantDetail || state.p.Geometry != i.Geometry {
+		t.Fatalf("unexpected model detail %+v or saved geometry %v", state.p.Detail, state.p.Geometry)
 	}
 	// Existing 1.0 desktop shortcuts pass --play to the installed copy.
 	cmd = exec.CommandContext(ctx, filepath.Join(s.root, launcherPath), "--play")

@@ -118,6 +118,7 @@ func TestCombined(t *testing.T) {
 	add("redrob", "tslpatchdata/n_traskh.mdl", []byte("skip"))
 	add("trask", "changes.ini", []byte("skip"))
 	add("trask", "setup.exe", []byte("skip"))
+	add("gear", "p_hk47_01.tga", tga())
 	out := filepath.Join(t.TempDir(), "pack")
 	var events []string
 	must(t, Build(src, out, func(msg string) { events = append(events, msg) }))
@@ -130,7 +131,7 @@ func TestCombined(t *testing.T) {
 	}
 	var m manifest
 	must(t, json.Unmarshal(report, &m))
-	if m.Schema != 1 || m.Version != "0.8.0" || m.Game != "k1" || len(m.Sources) != 6 {
+	if m.Schema != 1 || m.Version != "0.8.0" || m.Game != "k1" || len(m.Sources) != 7 {
 		t.Fatalf("unexpected metadata %s", report)
 	}
 	credits := string(read(t, filepath.Join(out, "CREDITS.txt")))
@@ -151,7 +152,7 @@ func TestCombined(t *testing.T) {
 		}
 		chosen[f.Name] = f.Source
 	}
-	if len(chosen) != 27 || chosen["n_repsold_f01.tpc"] != "jc" || chosen["p_carthh01.tga"] != "carth" ||
+	if len(chosen) != 28 || chosen["p_hk47_01.tga"] != "gear" || chosen["n_repsold_f01.tpc"] != "jc" || chosen["p_carthh01.tga"] != "carth" ||
 		chosen["n_traskh.mdl"] != "trask" || chosen["pmha01d1.tga"] != "redrob" ||
 		chosen["p_carthbb.mdx"] != "party" || chosen["n_dorakh.mdl"] != "dorak" {
 		t.Fatal(chosen)

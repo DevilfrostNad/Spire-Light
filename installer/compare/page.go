@@ -10,6 +10,34 @@ import (
 //go:embed portrait.html
 var template string
 
+// KJK can refine other actors in this scene. The positive vertex count
+// must belong to the exact model and pass, in the same log record.
+var (
+	headDetail = regexp.MustCompile(`(?im)\bSpire Light detail n_traskh kind=Head added=[1-9]\d*[ \t]*\r?$`)
+	bodyDetail = regexp.MustCompile(`(?im)\bSpire Light detail n_repsold kind=Body added=[1-9]\d*[ \t]*\r?$`)
+)
+
+type detail struct{ head, body bool }
+
+func (d *detail) observe(data []byte) {
+	d.head = d.head || headDetail.Match(data)
+	d.body = d.body || bodyDetail.Match(data)
+}
+
+func (d detail) report() string {
+	var parts []string
+	if d.head {
+		parts = append(parts, "головы Траска (N_TraskH)")
+	}
+	if d.body {
+		parts = append(parts, "формы Республики (N_RepSold)")
+	}
+	if len(parts) == 0 {
+		return "В журнале KJK нет подтверждения детализации головы Траска или формы Республики."
+	}
+	return "KJK подтвердил детализацию " + strings.Join(parts, " и ") + "."
+}
+
 // Restrict both the model and material. Never copy a mesh name or a log
 // line into the HTML, since these can contain text from local mods.
 var materialLine = regexp.MustCompile(`(?i)Spire Light portrait (n_traskh|n_repsold)/[^\r\n]{1,128}? material=(skin|eyes|hair|mask|cloth)\b`)
@@ -59,23 +87,27 @@ func (m materials) report() string {
 
 // Only static labels and newly encoded, base64 PNGs reach the page.
 func (cfg Config) page(before []byte, after shot, pack bool) []byte {
-	var changes []string
+	var changes, info []string
 	if pack {
 		changes = append(changes, "Комплект персонажей")
 	}
-	if after.smoothed {
+	if cfg.People {
+		if after.detail != (detail{}) {
+			changes = append(changes, "Персонажи и одежда")
+		}
+		info = append(info, after.detail.report())
+	} else if after.smoothed {
 		changes = append(changes, "Сглаживание модели")
 	} else if cfg.Geometry {
 		changes = append(changes, "Сглаживание не подтверждено")
 	}
-	info := ""
 	if cfg.Portraits {
 		changes = append(changes, "Кожа, глаза и волосы")
-		info = after.materials.report()
+		info = append(info, after.materials.report())
 	}
 	return []byte(strings.NewReplacer(
 		"{{before}}", base64.StdEncoding.EncodeToString(before),
 		"{{after}}", base64.StdEncoding.EncodeToString(after.png),
-		"{{materials}}", info,
+		"{{materials}}", strings.Join(info, " "),
 		"{{changes}}", strings.Join(changes, " · ")).Replace(template))
 }

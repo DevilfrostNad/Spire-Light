@@ -98,9 +98,13 @@ func (u *ui) layout() {
 	u.label(1, "Модели сообщества", 32, 102, 416, 32, 22, ink, true)
 	u.label(1, "Нажмите на имя автора, чтобы открыть страницу мода. Для 7z или RAR выберите распакованную папку.", 32, 137, 721, 24, 14, dim, false)
 	for j, src := range characters.Sources {
-		y := 168 + j*46
+		y := 167 + j*40
 		u.label(1, src.Label, 32, y, 189, 34, 15, ink, true)
-		u.button(1, src.Author+"  ↗", 223, y, 139, 34, "link", func() { browse(u.hwnd, src.URL) })
+		if src.URL == "" {
+			u.label(1, src.Author, 235, y, 127, 34, 15, dim, false)
+		} else {
+			u.button(1, src.Author+"  ↗", 223, y, 139, 34, "link", func() { browse(u.hwnd, src.URL) })
+		}
 		u.paths[src.Key] = u.label(1, "—", 375, y, 164, 34, 14, dim, false)
 		u.button(1, "Папка", 545, y, 76, 34, "normal", func() {
 			if p := desktop.Folder(u.hwnd, src.Label); p != "" {

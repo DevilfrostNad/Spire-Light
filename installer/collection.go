@@ -68,7 +68,10 @@ func (s *session) buildModels(inputs map[string]string, options characters.Optio
 		if err != nil {
 			return err
 		}
-		p.Geometry = false
+		if _, gear := inputs["gear"]; !gear || len(inputs) > 1 {
+			p.Geometry = false
+		}
+		p.Detail.pauseReplacements(p.ModelFiles, "")
 		p.LocalModels = true
 		p.Characters = true
 		parts = append(parts, localPack)

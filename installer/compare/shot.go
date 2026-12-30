@@ -53,6 +53,7 @@ type shot struct {
 	png       []byte
 	pixels    [sha256.Size]byte
 	smoothed  bool
+	detail    detail
 	materials materials
 }
 

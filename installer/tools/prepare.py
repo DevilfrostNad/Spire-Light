@@ -53,7 +53,7 @@ def verify_player(path: Path, standard: bool):
         engine.check_exe(executable)
         expected = dict(engine=engine.ENGINE, spire=engine.SPIRE, commit=engine.COMMIT,
                         patch_sha256=engine.PATCH_SHA, portraits_sha256=engine.PORTRAIT_SHA,
-                        sha256=engine.sha(executable))
+                        detail_sha256=engine.DETAIL_SHA, sha256=engine.sha(executable))
         if json.loads(archive.read("SPIRE-ENGINE.json")) != expected:
             raise ValueError("Engine metadata, patch or executable checksum mismatch")
         # Reading all the notices also checks their CRCs.

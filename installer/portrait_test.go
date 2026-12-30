@@ -93,6 +93,36 @@ func TestPortraitSourceSelection(t *testing.T) {
 	}
 }
 
+func TestPortraitPeopleSelection(t *testing.T) {
+	s := session{base: installation{Enhanced: true}}
+	s.p.Detail = modelDetail{Armor: true, Weapons: true, Droids: true}
+	if p := s.portraitPlan(); p.available() {
+		t.Fatal("unrelated groups enabled a Trask comparison", p)
+	}
+	s.p.Detail.People = true
+	for _, geometry := range []bool{false, true} {
+		s.p.Geometry = geometry
+		before := s.p.Detail
+		p := s.portraitPlan()
+		if p != (portraitPlan{people: true}) || !p.available() ||
+			!strings.Contains(p.description(), "Персонажи и одежда") || strings.Contains(p.description(), "сглаживание") {
+			t.Fatalf("unexpected people-only comparison %+v", p)
+		}
+		if s.p.Detail != before || s.p.Geometry != geometry {
+			t.Fatal("comparison changed the in-game detail selection")
+		}
+	}
+	s.base.Enhanced = false
+	if p := s.portraitPlan(); p.available() {
+		t.Fatal("stock KJK cannot refine models", p)
+	}
+	s.base.Enhanced = true
+	s.p.Detail.People = false
+	if p := s.portraitPlan(); p != (portraitPlan{geometry: true}) {
+		t.Fatal("original smoothing setting was lost", p)
+	}
+}
+
 func TestPortraitMaterials(t *testing.T) {
 	setup, o := testInstaller(t)
 	record := installTest(t, setup, o)
