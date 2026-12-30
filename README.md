@@ -12,6 +12,8 @@
   <a href="installer/README.md">Инструкция</a> · <a href="https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0">Выпуск и SHA-256</a> · <a href="docs/README.en.md">English</a>
 </p>
 
+[**Попробовать 1.4 Preview 1**](docs/preview-1.4.md) · Сравнение Траска, карты материалов и настройки мимики.
+
 ## Быстрый старт
 
 1. Установи **KOTOR I и KOTOR II**. Вторая игра нужна для меню KJK.

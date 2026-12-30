@@ -12,6 +12,8 @@
   <a href="../installer/README.md">Illustrated guide (RU)</a> · <a href="https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0">Release and SHA-256</a> · <a href="../README.md">Русский</a>
 </p>
 
+[**Try 1.4 Preview 1**](preview-1.4.md) · Compare Trask’s appearance, import material maps and try facial animation settings. Manual installation only. Guide in Russian.
+
 ## Quick start
 
 1. Install **KOTOR I and KOTOR II**. KJK uses the second game for its menus.
