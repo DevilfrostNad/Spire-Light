@@ -1,0 +1,126 @@
+"""Standalone offline tests. All output and mock archives live in a temporary tree."""
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+import prepare
+
+
+class Embed(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.assets = self.home / "installer" / "assets"
+        self.assets.mkdir(parents=True)
+        self.note = self.assets / "info.txt"
+        self.note.write_bytes(b"keep")
+        self.enterContext(patch.object(prepare, "INSTALLER", self.assets.parent))
+        self.enterContext(patch.object(prepare, "ROOT", self.home))
+        packs = {}
+        for name, (relative, _) in prepare.PACKS.items():
+            src = self.home / relative
+            src.parent.mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(src, "x") as archive:
+                archive.writestr("mod.toml", name)
+            packs[name] = (relative, prepare.engine.sha(src))
+        self.enterContext(patch.object(prepare, "PACKS", packs))
+        # A non-executable DOS/PE header sufficient for the architecture check.
+        exe = bytearray(128)
+        exe[:2] = b"MZ"
+        struct.pack_into("<I", exe, 60, 80)
+        exe[80:86] = b"PE\0\0\x64\x86"
+        exe[104:106] = b"\x0b\x02"
+        self.stage = self.home / "stage"
+        self.stage.mkdir()
+        (self.stage / "kjk.exe").write_bytes(exe)
+        for name in prepare.engine.FILES[1:-1]:
+            (self.stage / name).write_bytes(b"notice")
+        self.zip = self.home / "patched.zip"
+        prepare.engine.pack(self.stage, self.zip)
+
+    def cli(self, *args):
+        with redirect_stdout(io.StringIO()) as output, redirect_stderr(io.StringIO()):
+            prepare.main(list(map(str, args)))
+        return json.loads(output.getvalue())
+
+    def rewritten(self, name, data):
+        out = self.home / "altered.zip"
+        with zipfile.ZipFile(self.zip) as src, zipfile.ZipFile(out, "w") as dst:
+            for member in src.namelist():
+                if member != name:
+                    dst.writestr(member, src.read(member))
+            if data is not None:
+                dst.writestr(name, data)
+        return out
+
+    def test_exact_inputs_and_reproducibility(self):
+        first = self.cli("--engine", self.zip, "--sha256", prepare.engine.sha(self.zip))
+        meta = (self.assets / "hashes.json").read_bytes()
+        self.assertEqual(first, json.loads(meta))
+        self.assertEqual(set(first), {"engine.zip", "full.zip", "lite.zip", "haze.zip"})
+        self.assertEqual(set(f.name for f in self.assets.iterdir()),
+                         set(first) | {"hashes.json", "info.txt"})
+        for name, digest in first.items():
+            self.assertEqual(prepare.engine.sha(self.assets / name), digest)
+        self.cli("--engine", self.zip, "--sha256", prepare.engine.sha(self.zip))
+        self.assertEqual((self.assets / "hashes.json").read_bytes(), meta)
+        self.assertEqual(self.note.read_bytes(), b"keep")
+
+    def test_standard_pinned_release(self):
+        player = self.home / "standard.zip"
+        with zipfile.ZipFile(player, "x") as dst:
+            dst.write(self.stage / "kjk.exe", "kjk-v0.26.1-windows-x86_64/kjk.exe")
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.cli("--standard", player)
+        with patch.object(prepare, "STANDARD_SHA", prepare.engine.sha(player)):
+            self.assertEqual(self.cli("--standard", player)["engine.zip"], prepare.engine.sha(player))
+
+    def test_reject_invalid_mode(self):
+        for args in ([], ["--engine", self.zip], ["--standard", self.zip, "--sha256", "0" * 64],
+                     ["--engine", self.zip, "--standard", self.zip, "--sha256", "0" * 64]):
+            with self.subTest(args=args), self.assertRaises(SystemExit):
+                self.cli(*args)
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.cli("--engine", self.zip, "--sha256", "bogus")
+
+    def test_keep_existing_assets_on_checksum_error(self):
+        old = self.assets / "engine.zip"
+        old.write_bytes(b"still here")
+        with self.assertRaisesRegex(ValueError, "engine.zip"):
+            self.cli("--engine", self.zip, "--sha256", "0" * 64)
+        for name, (relative, _) in prepare.PACKS.items():
+            file = self.home / relative
+            original = file.read_bytes()
+            file.write_bytes(b"modified")
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):
+                self.cli("--engine", self.zip, "--sha256", prepare.engine.sha(self.zip))
+            file.write_bytes(original)
+        self.assertEqual(old.read_bytes(), b"still here")
+        self.assertFalse((self.assets / "hashes.json").exists())
+        self.assertFalse(list(self.assets.parent.glob(".spire-embed-*")))
+
+    def test_reject_invalid_engine_contents_even_with_correct_outer_digest(self):
+        for name, data in [("../extra.dll", b"x"), ("LICENSE.txt", None), ("NOTICE.txt", b""),
+                           ("kjk.exe", b"not PE"), ("kjk.exe", (self.stage / "kjk.exe").read_bytes() + b"x")]:
+            altered = self.rewritten(name, data)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.cli("--engine", altered, "--sha256", prepare.engine.sha(altered))
+        self.assertEqual(list(self.assets.iterdir()), [self.note])
+
+    def test_verify_every_manifest_field(self):
+        filename = "SPIRE-ENGINE.json"
+        payload = json.loads((self.stage / filename).read_bytes())
+        for field in ("engine", "spire", "commit", "sha256", "patch_sha256"):
+            modified = json.dumps({**payload, field: "invalid"})
+            altered = self.rewritten(filename, modified)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "metadata"):
+                self.cli("--engine", altered, "--sha256", prepare.engine.sha(altered))
+
+
+if __name__ == "__main__":
+    unittest.main()

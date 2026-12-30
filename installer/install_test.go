@@ -1,0 +1,531 @@
+package main
+
+// These tests only write to temporary directories. The synthetic player is
+// never run and every installation disables desktop shortcut creation.
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func testOK(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func putTest(t *testing.T, path, body string) {
+	t.Helper()
+	testOK(t, os.MkdirAll(filepath.Dir(path), 0700))
+	testOK(t, os.WriteFile(path, []byte(body), 0600))
+}
+
+func readTest(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	testOK(t, err)
+	return string(b)
+}
+
+func missingTest(t *testing.T, path string) {
+	t.Helper()
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected no %s, got %v", path, err)
+	}
+}
+
+// Include directories and the install record itself, independently of the
+// inventory used by the installer. This catches partial or abandoned stages.
+func snapshotTest(t *testing.T, root string) map[string]string {
+	t.Helper()
+	result := map[string]string{}
+	testOK(t, filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			result[rel] = "directory"
+		} else if d.Type()&os.ModeSymlink != 0 {
+			result[rel], err = os.Readlink(path)
+		} else {
+			result[rel] = readTest(t, path)
+		}
+		return err
+	}))
+	return result
+}
+
+func unchangedTest(t *testing.T, root string, before map[string]string) {
+	t.Helper()
+	after := snapshotTest(t, root)
+	for name, data := range before {
+		if current, ok := after[name]; !ok || current != data {
+			t.Errorf("%s changed or missing in %s", name, root)
+		}
+	}
+	for name := range after {
+		if _, ok := before[name]; !ok {
+			t.Errorf("unexpected %s in %s", name, root)
+		}
+	}
+}
+
+func testZip(t *testing.T, body map[string]string) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	z := zip.NewWriter(&data)
+	for name, content := range body {
+		out, err := z.Create(name)
+		testOK(t, err)
+		_, err = out.Write([]byte(content))
+		testOK(t, err)
+	}
+	testOK(t, z.Close())
+	return data.Bytes()
+}
+
+func putZip(t *testing.T, p payload, name string, files map[string]string) {
+	t.Helper()
+	body := testZip(t, files)
+	p.fs.(fstest.MapFS)[name] = &fstest.MapFile{Data: body}
+	p.sums[name] = fmt.Sprintf("%x", sha256.Sum256(body))
+}
+
+func testPlayer(t *testing.T) map[string]string {
+	exe := "synthetic player"
+	doc, err := json.Marshal(map[string]string{"engine": "0.26.1", "spire": version,
+		"commit": upstream, "sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(exe))), "patch_sha256": patch})
+	testOK(t, err)
+	return map[string]string{"kjk.exe": exe, "SPIRE-ENGINE.json": string(doc),
+		"LICENSE.txt": "notice", "NOTICE.txt": "notice", "THIRD-PARTY-LICENSES.html": "notice"}
+}
+
+func testInstaller(t *testing.T) (installer, options) {
+	t.Helper()
+	base := t.TempDir()
+	games := filepath.Join(base, "Steam")
+	o := options{K1: filepath.Join(games, "swkotor"), K2: filepath.Join(games, "swkotor2"), Preset: "balanced", Geometry: true}
+	for _, dir := range []string{o.K1, o.K2} {
+		for _, name := range []string{"chitin.key", "dialog.tlk", "modules/area.rim", "saves/original", "Override/user.txt", filepath.Base(dir) + ".exe"} {
+			putTest(t, filepath.Join(dir, name), name)
+		}
+	}
+	before := snapshotTest(t, games)
+	t.Cleanup(func() { unchangedTest(t, games, before) })
+	p := payload{fs: fstest.MapFS{}, sums: map[string]string{}}
+	putZip(t, p, "engine.zip", testPlayer(t))
+	for file, id := range map[string]string{"full.zip": "full", "lite.zip": "lite", "haze.zip": "dantooine-haze"} {
+		putZip(t, p, file, map[string]string{"mod.toml": `[mod]` + "\n" + `id = "spire-light-` + id + `"`, "looks/fixture.toml": id})
+	}
+	s := installer{root: filepath.Join(base, "Моя игра"), self: filepath.Join(base, "setup.exe"),
+		data: p, report: func(int, string) {}, inspect: func(root string, i installation) error {
+			profile := filepath.Join(root, profilePath)
+			txt := readTest(t, profile)
+			if !strings.Contains(txt, `game = "k1"`) || strings.Count(txt, "[[layers]]") != len(i.layers())+3 ||
+				strings.Count(txt, "enabled = false") != 2 {
+				t.Fatalf("unexpected profile %s", txt)
+			}
+			var names []string
+			for _, line := range strings.Split(txt, "\n") {
+				if rel, ok := strings.CutPrefix(line, `path = "`); ok {
+					layer := filepath.Join(filepath.Dir(profile), strings.TrimSuffix(rel, `"`))
+					if filepath.Dir(layer) != filepath.Join(root, "App", "Mods") {
+						t.Fatalf("invalid layer %s", layer)
+					}
+					if !strings.Contains(readTest(t, filepath.Join(layer, "mod.toml")), filepath.Base(layer)) {
+						t.Fatalf("wrong layer %s", layer)
+					}
+					names = append(names, filepath.Base(layer))
+				}
+			}
+			if !slices.Equal(names, i.layers()) {
+				t.Fatalf("layers %v", names)
+			}
+			// A real profile check can initialize default settings in staging.
+			putTest(t, filepath.Join(root, configPath), `{"temporary":"1"}`)
+			return nil
+		}}
+	putTest(t, s.self, "test setup")
+	return s, o
+}
+
+func installTest(t *testing.T, s installer, o options) installation {
+	t.Helper()
+	if o.Shortcut {
+		t.Fatal("desktop interaction disabled for tests")
+	}
+	notice, err := s.install(o)
+	testOK(t, err)
+	if notice != "" {
+		t.Fatal(notice)
+	}
+	got, err := readRecord(s.root)
+	testOK(t, err)
+	if got.Version != version || got.ShortcutSHA != "" || got.K1 != o.K1 || got.K2 != o.K2 || got.Preset != o.Preset {
+		t.Fatalf("unexpected record %+v", got)
+	}
+	testOK(t, checkProfile(s.root, got))
+	files, err := inventory(filepath.Join(s.root, "App"))
+	testOK(t, err)
+	if !reflect.DeepEqual(files, got.Files) || got.PlayerSHA != files["Engine/kjk.exe"] {
+		t.Fatal("bad inventory")
+	}
+	return got
+}
+
+func TestInstallUpdateAndUninstall(t *testing.T) {
+	s, o := testInstaller(t)
+	keep := []string{"User/saves/slot1/save", "User/profiles/other.toml", "User/notes.txt", "custom/file.txt"}
+	for _, name := range keep {
+		putTest(t, filepath.Join(s.root, name), name)
+	}
+	settings := filepath.Join(s.root, configPath)
+	putTest(t, settings, `{"volume":"75"}`)
+	first := installTest(t, s, o)
+	if !first.Enhanced || first.Models || !first.Geometry || first.layers()[0] != "spire-light-full" {
+		t.Fatal(first)
+	}
+	if readTest(t, filepath.Join(s.root, launcherPath)) != "test setup" {
+		t.Fatal("missing launcher")
+	}
+	o.Preset = "lite"
+	putTest(t, s.self, "updated setup")
+	second := installTest(t, s, o)
+	if !slices.Equal(second.layers(), []string{"spire-light-lite", "spire-light-dantooine-haze"}) {
+		t.Fatal(second.layers())
+	}
+	missingTest(t, filepath.Join(s.root, "App/Mods/spire-light-full"))
+	if readTest(t, filepath.Join(s.root, launcherPath)) != "updated setup" {
+		t.Fatal("old launcher retained")
+	}
+	doc := readTest(t, settings)
+	var values map[string]string
+	testOK(t, json.Unmarshal([]byte(doc), &values))
+	for key, want := range map[string]string{"volume": "75", "display.shadows": "low", "install.k1": o.K1, "install.tsl": o.K2, "mods.profile.k1": "spire-light"} {
+		if values[key] != want {
+			t.Errorf("setting %s wanted %q, got %q", key, want, values[key])
+		}
+	}
+	testOK(t, s.uninstall())
+	missingTest(t, filepath.Join(s.root, "App"))
+	missingTest(t, filepath.Join(s.root, profilePath))
+	if readTest(t, settings) != doc {
+		t.Fatal("settings changed on uninstall")
+	}
+	for _, name := range keep {
+		if readTest(t, filepath.Join(s.root, name)) != name {
+			t.Fatal(name)
+		}
+	}
+	if s.uninstall() == nil {
+		t.Fatal("uninstalled twice")
+	}
+}
+
+func TestModelsPreservedByRequest(t *testing.T) {
+	s, o := testInstaller(t)
+	src := filepath.Join(filepath.Dir(s.root), "local assets")
+	data := make([]byte, 21)
+	data[2], data[12], data[14], data[16] = 2, 1, 1, 24
+	putTest(t, filepath.Join(src, "pmha01.tga"), string(data))
+	o.Inputs = map[string]string{"redrob": src}
+	first := installTest(t, s, o)
+	if !first.Models || len(first.layers()) != 3 || strings.Contains(readTest(t, filepath.Join(s.root, recordPath)), filepath.Base(src)) {
+		t.Fatal("model selection not preserved privately")
+	}
+	folder := filepath.Join(s.root, modelDir)
+	models := snapshotTest(t, folder)
+	o.KeepModels = true
+	if _, err := s.install(o); err == nil {
+		t.Fatal("simultaneous replacement and retention accepted")
+	}
+	o.Inputs = nil
+	o.Preset = "high"
+	installTest(t, s, o)
+	unchangedTest(t, folder, models)
+	o.KeepModels = false
+	installTest(t, s, o)
+	missingTest(t, folder)
+	if readTest(t, filepath.Join(src, "pmha01.tga")) != string(data) {
+		t.Fatal("source changed")
+	}
+}
+
+func TestInspectionFailurePreservesLiveFiles(t *testing.T) {
+	s, o := testInstaller(t)
+	installTest(t, s, o)
+	putTest(t, filepath.Join(s.root, "User/saves/slot"), "save")
+	before := snapshotTest(t, s.root)
+	fail := errors.New("synthetic KJK failure")
+	s.inspect = func(stage string, i installation) error {
+		if filepath.Dir(stage) != s.root {
+			t.Fatal("inspection must be isolated")
+		}
+		putTest(t, filepath.Join(stage, "User/saves/slot"), "temp save")
+		putTest(t, filepath.Join(stage, configPath), "partial")
+		putTest(t, filepath.Join(stage, playerPath), "partial")
+		return fail
+	}
+	o.Preset = "high"
+	if _, err := s.install(o); !errors.Is(err, fail) {
+		t.Fatalf("expected inspection failure, got %v", err)
+	}
+	unchangedTest(t, s.root, before)
+}
+
+func TestRollbackAfterPartialMove(t *testing.T) {
+	root, stage := t.TempDir(), t.TempDir()
+	for _, name := range []string{playerPath, profilePath, configPath, "User/saves/slot"} {
+		putTest(t, filepath.Join(root, name), "old "+name)
+	}
+	for _, name := range []string{playerPath, profilePath} {
+		putTest(t, filepath.Join(stage, name), "new "+name)
+	}
+	old, next := snapshotTest(t, root), snapshotTest(t, stage)
+	// The missing staged config fails after the application and profile moved.
+	if replace(root, stage, []string{"App", profilePath, configPath}) == nil {
+		t.Fatal("missing update accepted")
+	}
+	unchangedTest(t, root, old)
+	unchangedTest(t, stage, next)
+}
+
+func TestDamagedPackages(t *testing.T) {
+	s, o := testInstaller(t)
+	installTest(t, s, o)
+	before := snapshotTest(t, s.root)
+	cases := map[string]func(payload){
+		"checksum": func(p payload) { p.sums["full.zip"] = strings.Repeat("0", 64) },
+		"missing":  func(p payload) { delete(p.fs.(fstest.MapFS), "haze.zip") },
+		"bad zip": func(p payload) {
+			bad := []byte("not a zip")
+			p.fs.(fstest.MapFS)["engine.zip"] = &fstest.MapFile{Data: bad}
+			p.sums["engine.zip"] = fmt.Sprintf("%x", sha256.Sum256(bad))
+		},
+		"metadata": func(p payload) {
+			body := testPlayer(t)
+			body["SPIRE-ENGINE.json"] = "{}"
+			putZip(t, p, "engine.zip", body)
+		},
+		"engine":           func(p payload) { body := testPlayer(t); body["kjk.exe"] = "other"; putZip(t, p, "engine.zip", body) },
+		"license":          func(p payload) { body := testPlayer(t); delete(body, "NOTICE.txt"); putZip(t, p, "engine.zip", body) },
+		"extra executable": func(p payload) { body := testPlayer(t); body["extra.exe"] = "extra"; putZip(t, p, "engine.zip", body) },
+		"manifest":         func(p payload) { putZip(t, p, "haze.zip", map[string]string{"extra.txt": "test"}) },
+		"traversal":        func(p payload) { putZip(t, p, "full.zip", map[string]string{"mod.toml": "x", "../escape.txt": "x"}) },
+		"windows path":     func(p payload) { putZip(t, p, "full.zip", map[string]string{"mod.toml": "x", `..\escape.txt`: "x"}) },
+	}
+	for name, damage := range cases {
+		t.Run(name, func(t *testing.T) {
+			candidate := s
+			candidate.data = payload{fs: fstest.MapFS{}, sums: map[string]string{}}
+			for key, v := range s.data.fs.(fstest.MapFS) {
+				candidate.data.fs.(fstest.MapFS)[key] = v
+				candidate.data.sums[key] = s.data.sums[key]
+			}
+			damage(candidate.data)
+			candidate.inspect = func(string, installation) error { t.Fatal("checked broken payload"); return nil }
+			if _, err := candidate.install(o); err == nil {
+				t.Fatal("accepted broken payload")
+			}
+			unchangedTest(t, s.root, before)
+		})
+	}
+}
+
+func TestStandardPayloadSelection(t *testing.T) {
+	full := testPlayer(t)
+	delete(full, "SPIRE-ENGINE.json")
+	full["kjk-save-editor.exe"] = "not needed"
+	full["skills/extra.md"] = "not needed"
+	files := map[string]string{}
+	for name, data := range full {
+		files["kjk-v0.26.1-windows-x86_64/"+name] = data
+	}
+	body := testZip(t, files)
+	z, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	testOK(t, err)
+	root := t.TempDir()
+	testOK(t, extract(z, root, true, false))
+	if len(snapshotTest(t, root)) != 5 || readTest(t, filepath.Join(root, "kjk.exe")) != full["kjk.exe"] {
+		t.Fatal("unexpected standard files")
+	}
+	if (payload{sums: map[string]string{"engine.zip": standardSHA}}).patched() {
+		t.Fatal("standard player labelled patched")
+	}
+}
+
+func TestUnknownOrModifiedFiles(t *testing.T) {
+	for _, part := range []string{"App/private.txt", recordPath, playerPath, "App/Mods/spire-light-full/mod.toml"} {
+		t.Run(filepath.Base(part), func(t *testing.T) {
+			s, o := testInstaller(t)
+			installTest(t, s, o)
+			putTest(t, filepath.Join(s.root, part), "changed")
+			before := snapshotTest(t, s.root)
+			if _, err := s.install(o); err == nil {
+				t.Fatal("overwrote a changed application")
+			}
+			if s.uninstall() == nil {
+				t.Fatal("removed a changed application")
+			}
+			unchangedTest(t, s.root, before)
+		})
+	}
+}
+
+func TestUserProfileAndSettings(t *testing.T) {
+	s, o := testInstaller(t)
+	installTest(t, s, o)
+	putTest(t, filepath.Join(s.root, configPath), "invalid JSON")
+	before := snapshotTest(t, s.root)
+	if _, err := s.install(o); err == nil {
+		t.Fatal("replaced unreadable settings")
+	}
+	unchangedTest(t, s.root, before)
+	putTest(t, filepath.Join(s.root, configPath), "{}")
+	putTest(t, filepath.Join(s.root, profilePath), "user profile")
+	before = snapshotTest(t, s.root)
+	if _, err := s.install(o); err == nil {
+		t.Fatal("replaced custom profile")
+	}
+	unchangedTest(t, s.root, before)
+	testOK(t, s.uninstall())
+	if readTest(t, filepath.Join(s.root, profilePath)) != "user profile" {
+		t.Fatal("removed custom profile")
+	}
+}
+
+func TestGamePathsRejected(t *testing.T) {
+	s, o := testInstaller(t)
+	for _, bad := range []string{"", o.K1, filepath.Join(s.root, "absent")} {
+		wrong := o
+		wrong.K2 = bad
+		if _, err := s.install(wrong); err == nil {
+			t.Fatal("accepted invalid game pair")
+		}
+	}
+	missingTest(t, s.root)
+	for _, bad := range []string{o.K1, o.K2, filepath.Dir(o.K1), filepath.Join(o.K2, "unrelated")} {
+		candidate := s
+		candidate.root = bad
+		if _, err := candidate.install(o); err == nil {
+			t.Fatalf("installed over %s", bad)
+		}
+	}
+}
+
+func TestRejectLinkedParent(t *testing.T) {
+	s, o := testInstaller(t)
+	alias := filepath.Join(filepath.Dir(s.root), "outside")
+	if err := os.Symlink(o.K1, alias); err != nil {
+		t.Skipf("symlinks unavailable %v", err)
+	}
+	s.root = filepath.Join(alias, "new", "app")
+	if _, err := s.install(o); err == nil {
+		t.Fatal("installed into a game through a linked parent")
+	}
+}
+
+func TestUnexpectedChangesDuringInspection(t *testing.T) {
+	for _, path := range []string{"App/private.txt", profilePath, configPath} {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			s, o := testInstaller(t)
+			installTest(t, s, o)
+			live := filepath.Join(s.root, path)
+			s.inspect = func(string, installation) error { putTest(t, live, "new user file"); return nil }
+			o.Preset = "lite"
+			if _, err := s.install(o); err == nil {
+				t.Error("expected concurrent changes to interrupt update")
+			}
+			if readTest(t, live) != "new user file" {
+				t.Error("lost concurrent change")
+			}
+			missingTest(t, filepath.Join(s.root, "App/Mods/spire-light-lite"))
+		})
+	}
+}
+
+func TestPrivateEnvironment(t *testing.T) {
+	t.Setenv("KJK_KOTOR1", "old")
+	t.Setenv("KJK_OLD_OPTION", "old")
+	t.Setenv("SPIRE_KEEP", "yes")
+	s, o := testInstaller(t)
+	for _, mode := range []struct {
+		enhanced                bool
+		preset, geometry, grass string
+	}{{false, "balanced", "off", "full"}, {true, "lite", "on", "lite"}} {
+		i := installation{options: o, Enhanced: mode.enhanced}
+		i.Preset = mode.preset
+		env := i.environment(s.root)
+		for _, key := range []string{"KJK_KOTOR1=" + o.K1, "KJK_KOTOR2=" + o.K2, "KJK_HOME=" + filepath.Join(s.root, "User"),
+			"KJK_SETTINGS=" + filepath.Join(s.root, configPath), "KJK_SAVES=" + filepath.Join(s.root, "User", "saves"),
+			"KJK_SPIRE_MODELS=" + mode.geometry, "KJK_SPIRE_GRASS=" + mode.grass, "SPIRE_KEEP=yes"} {
+			if !slices.Contains(env, key) {
+				t.Errorf("missing %s", key)
+			}
+		}
+		if slices.Contains(env, "KJK_KOTOR1=old") || slices.Contains(env, "KJK_OLD_OPTION=old") {
+			t.Fatal("leaked KJK environment")
+		}
+	}
+	if os.Getenv("KJK_KOTOR1") != "old" {
+		t.Fatal("global state changed")
+	}
+}
+
+func TestForeignFilesAndInstalledLauncher(t *testing.T) {
+	s, o := testInstaller(t)
+	foreign := filepath.Join(s.root, "App", "other.txt")
+	putTest(t, foreign, "unrelated")
+	before := snapshotTest(t, s.root)
+	if _, err := s.install(o); err == nil {
+		t.Fatal("installed into foreign application")
+	}
+	if s.uninstall() == nil {
+		t.Fatal("removed foreign application")
+	}
+	unchangedTest(t, s.root, before)
+
+	s.root += "-new"
+	installTest(t, s, o)
+	before = snapshotTest(t, s.root)
+	s.self = filepath.Join(s.root, launcherPath)
+	if _, err := s.install(o); err == nil {
+		t.Fatal("updated from running installed launcher")
+	}
+	if s.uninstall() == nil {
+		t.Fatal("removed running installed launcher")
+	}
+	unchangedTest(t, s.root, before)
+}
+
+func TestRejectLinkedProfileDirectory(t *testing.T) {
+	s, o := testInstaller(t)
+	outside := t.TempDir()
+	putTest(t, filepath.Join(outside, "keep"), "existing")
+	before := snapshotTest(t, outside)
+	testOK(t, os.MkdirAll(filepath.Join(s.root, "User"), 0700))
+	if err := os.Symlink(outside, filepath.Dir(filepath.Join(s.root, profilePath))); err != nil {
+		t.Skipf("symlinks unavailable %v", err)
+	}
+	if _, err := s.install(o); err == nil {
+		t.Fatal("used external profile path")
+	}
+	unchangedTest(t, outside, before)
+	missingTest(t, filepath.Join(s.root, "App"))
+}

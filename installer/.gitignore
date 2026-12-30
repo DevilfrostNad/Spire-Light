@@ -1,0 +1,4 @@
+/assets/*.zip
+/assets/hashes.json
+*.exe
+**/__pycache__/

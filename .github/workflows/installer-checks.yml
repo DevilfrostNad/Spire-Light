@@ -1,0 +1,54 @@
+name: Installer checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/installer-checks.yml'
+      - 'installer/**/*.go'
+      - 'installer/go.mod'
+      - 'installer/tools/*.py'
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Verify the packager
+        run: python -B -m unittest discover -s installer/tools -v
+      - name: Test Windows controls, local models and rollback
+        working-directory: installer
+        env:
+          SPIRE_PREVIEW_DIR: ${{ runner.temp }}\preview
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE) { exit 1 }
+          go test -count=1 -v ./...
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: installer-ui
+          path: ${{ runner.temp }}/preview/*.png
+          if-no-files-found: warn
+      - name: Check both presets against the stock KJK CLI
+        working-directory: installer
+        env:
+          SPIRE_PACKAGED_TEST: '1'
+        run: |
+          $zip = "$env:RUNNER_TEMP\upstream.zip"
+          Invoke-WebRequest 'https://github.com/kjk-engine/kjk/releases/download/v0.26.1/kjk-v0.26.1-windows-x86_64.zip' -OutFile $zip
+          python -B tools/prepare.py --standard $zip
+          if ($LASTEXITCODE) { exit 1 }
+          go test -run '^TestPackagedPlayer$' -count=1 -v .

@@ -1,0 +1,185 @@
+package characters
+
+import (
+	"archive/zip"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const (
+	maxFile    = 256 << 20
+	maxTotal   = 6 << 30
+	maxEntries = 100_000
+)
+
+type entry struct {
+	source, family, parent string
+	size                   int64
+	open                   func() (io.ReadCloser, error)
+}
+
+func regular(info os.FileInfo) bool {
+	return info.Mode().IsRegular() && !reparse(info)
+}
+
+// Pin a directory input to the file seen during discovery. Recheck before
+// reading and reject replacements or links even if the length is unchanged.
+func openChecked(file string, original os.FileInfo) (*os.File, error) {
+	before, err := os.Lstat(file)
+	if err != nil {
+		return nil, err
+	}
+	if !regular(before) || !os.SameFile(original, before) {
+		return nil, errors.New("Исходный файл был заменён.")
+	}
+	stream, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	after, err := stream.Stat()
+	if err != nil || !regular(after) || !os.SameFile(original, after) || after.Size() != original.Size() {
+		stream.Close()
+		return nil, errors.New("Исходный файл изменился во время проверки.")
+	}
+	return stream, nil
+}
+
+func (inv inventory) add(key, raw string, size uint64, encrypted bool, open func() (io.ReadCloser, error)) error {
+	// Never use a source path for writing. Only the canonical basename
+	// accepted by one of the K1 resource rules will be used in Override.
+	raw = strings.ToLower(strings.ReplaceAll(raw, "\\", "/"))
+	i := strings.LastIndexByte(raw, '/')
+	parent, name := "", raw
+	if i >= 0 {
+		parent, name = raw[:i], raw[i+1:]
+	}
+	group := classify(key, parent, name)
+	if group == "" {
+		return nil
+	}
+	if size == 0 || size > maxFile {
+		return fmt.Errorf("Пустой или слишком большой файл %s.", name)
+	}
+	if encrypted {
+		return fmt.Errorf("Зашифрованный файл %s. Выберите распакованную папку.", name)
+	}
+	if inv[group] == nil {
+		inv[group] = map[string]entries{}
+	}
+	if inv[group][key] == nil {
+		inv[group][key] = entries{}
+	}
+	files := inv[group][key]
+	if files[name] != nil {
+		return fmt.Errorf("Несколько вариантов %s. Выберите подпапку одного варианта.", name)
+	}
+	files[name] = &entry{source: key, family: group, parent: parent, size: int64(size), open: open}
+	return nil
+}
+
+func (inv inventory) scanFolder(key, root string) error {
+	count := 0
+	return filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		count++
+		if count > maxEntries+1 {
+			return errors.New("Слишком много файлов. Выберите папку одного мода.")
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 || reparse(info) || (!info.IsDir() && !regular(info)) {
+			return errors.New("Папка источника содержит ссылку или специальный файл.")
+		}
+		if info.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(root, file)
+		if err != nil {
+			return err
+		}
+		return inv.add(key, rel, uint64(info.Size()), false, func() (io.ReadCloser, error) { return openChecked(file, info) })
+	})
+}
+
+func (inv inventory) scanZIP(key string, reader io.ReaderAt, size int64) error {
+	z, err := zip.NewReader(reader, size)
+	if err != nil {
+		return fmt.Errorf("Не удалось прочитать ZIP. %w", err)
+	}
+	if len(z.File) > maxEntries {
+		return errors.New("Слишком много записей в ZIP. Выберите папку одного мода.")
+	}
+	for _, item := range z.File {
+		raw := strings.ReplaceAll(item.Name, "\\", "/")
+		mode := item.Mode()
+		link := mode&os.ModeSymlink != 0 || (item.ExternalAttrs>>16)&0170000 == 0120000
+		if strings.HasPrefix(raw, "/") || strings.ContainsAny(raw, ":\x00") ||
+			strings.Contains("/"+raw+"/", "/../") || link ||
+			(!mode.IsDir() && !mode.IsRegular()) {
+			return errors.New("ZIP содержит ссылку, специальный файл или небезопасный путь.")
+		}
+		if mode.IsDir() {
+			continue
+		}
+		if err := inv.add(key, raw, item.UncompressedSize64, item.Flags&1 != 0, item.Open); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (inv inventory) scan(src Source, file, out string, hold *[]*os.File) error {
+	if strings.TrimSpace(file) == "" {
+		return errors.New("Выберите папку или архив ZIP.")
+	}
+	abs, err := filepath.Abs(file)
+	if err != nil {
+		return err
+	}
+	info, err := os.Lstat(abs)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || reparse(info) {
+		return errors.New("Выберите источник без ссылок.")
+	}
+	if info.IsDir() {
+		root, err := filepath.EvalSymlinks(abs)
+		if err != nil {
+			return err
+		}
+		if rel, err := filepath.Rel(root, out); err == nil && filepath.IsLocal(rel) {
+			return errors.New("Папка установки должна быть вне папки с исходными файлами мода.")
+		}
+		if err := inv.scanFolder(src.Key, root); err != nil {
+			return err
+		}
+	} else {
+		if !regular(info) || !strings.EqualFold(filepath.Ext(abs), ".zip") {
+			return errors.New("Выберите папку или ZIP. Архивы 7z и RAR сначала распакуйте.")
+		}
+		z, err := openChecked(abs, info)
+		if err != nil {
+			return err
+		}
+		*hold = append(*hold, z)
+		if err := inv.scanZIP(src.Key, z, info.Size()); err != nil {
+			return err
+		}
+	}
+	for _, providers := range inv {
+		if len(providers[src.Key]) > 0 {
+			return nil
+		}
+	}
+	return errors.New("Нет поддерживаемых файлов для KOTOR I.")
+}

@@ -1,0 +1,65 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+)
+
+// Resolve links in existing parents before creating any directories.
+func destination(path string) (string, error) {
+	path = filepath.Clean(path)
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("Для установки требуется полный путь.")
+	}
+	parent := path
+	for {
+		_, err := os.Lstat(parent)
+		if err == nil {
+			break
+		}
+		if !os.IsNotExist(err) || parent == filepath.Dir(parent) {
+			return "", err
+		}
+		parent = filepath.Dir(parent)
+	}
+	base, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		return "", err
+	}
+	tail, err := filepath.Rel(parent, path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, tail), nil
+}
+
+type snapshot struct {
+	previous          installation
+	settings, profile []byte
+}
+
+func (s installer) snapshot() (snapshot, error) {
+	var state snapshot
+	var err error
+	if state.settings, err = existing(s.root, configPath); err != nil {
+		return state, err
+	}
+	if state.profile, err = existing(s.root, profilePath); err != nil {
+		return state, err
+	}
+	state.previous, err = s.previous()
+	return state, err
+}
+
+func (s installer) confirm(state snapshot) error {
+	now, err := s.snapshot()
+	if err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(now, state) {
+		return fmt.Errorf("Во время проверки состав установки или настройки изменились. Закройте игру и повторите попытку.")
+	}
+	return nil
+}

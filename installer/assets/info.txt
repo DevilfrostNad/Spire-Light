@@ -1,0 +1,1 @@
+Prepared locally by tools/prepare.py. Only the engine, graphics packs and checksums are embedded.

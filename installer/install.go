@@ -1,0 +1,452 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"spirelight/characters"
+	"spirelight/desktop"
+	"spirelight/discover"
+)
+
+const product = "spire-light-k1"
+const modelDir = "App/Mods/spire-light-characters"
+
+type installer struct {
+	root, self string
+	data       payload
+	inspect    func(string, installation) error
+	report     func(int, string)
+}
+
+func realDir(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if reparse(info) || !info.IsDir() {
+		return fmt.Errorf("Требуется обычная папка. %s", path)
+	}
+	return nil
+}
+
+func plain(root, sub string) error {
+	path := root
+	for _, part := range strings.Split(sub, "/") {
+		path = filepath.Join(path, part)
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if reparse(info) {
+			return fmt.Errorf("Обнаружена ссылка внутри установки. %s", path)
+		}
+	}
+	return nil
+}
+
+func readRecord(root string) (installation, error) {
+	var i installation
+	if err := realDir(root); err != nil {
+		return i, err
+	}
+	if err := plain(root, recordPath); err != nil {
+		return i, err
+	}
+	data, err := os.ReadFile(filepath.Join(root, recordPath))
+	if err != nil {
+		return i, err
+	}
+	if json.Unmarshal(data, &i) != nil || i.Product != product || len(i.PlayerSHA) != 64 || len(i.Files) == 0 {
+		return installation{}, fmt.Errorf("Не удалось определить состав установки. Папка сохранена.")
+	}
+	return i, nil
+}
+
+func checkProfile(root string, i installation) error {
+	if err := plain(root, profilePath); err != nil {
+		return err
+	}
+	data, err := os.ReadFile(filepath.Join(root, profilePath))
+	if err != nil || string(data) != i.profile() {
+		return fmt.Errorf("Профиль Spire Light изменён или отсутствует. Сохраните изменения отдельно перед переустановкой.")
+	}
+	return nil
+}
+
+// Inventory covers only the managed application. Settings, screenshots and
+// saves are kept outside App. Unknown or modified files prevent bulk removal.
+func inventory(dir string) (map[string]string, error) {
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if reparse(info) {
+			return fmt.Errorf("Обнаружена ссылка. %s", path)
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("Посторонний объект. %s", path)
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if rel == "install.json" {
+			return nil
+		}
+		sum, err := fileDigest(path)
+		if err != nil {
+			return err
+		}
+		files[filepath.ToSlash(rel)] = sum
+		return nil
+	})
+	return files, err
+}
+
+func (s installer) previous() (installation, error) {
+	if _, err := os.Lstat(filepath.Join(s.root, "App")); os.IsNotExist(err) {
+		return installation{}, nil
+	}
+	if within(filepath.Join(s.root, "App"), s.self) {
+		return installation{}, fmt.Errorf("Для изменения установки запустите скачанный EXE вне папки App.")
+	}
+	old, err := readRecord(s.root)
+	if err != nil {
+		return old, fmt.Errorf("Папка App уже занята. %w", err)
+	}
+	if running(filepath.Join(s.root, playerPath)) {
+		return old, fmt.Errorf("Закройте KJK и повторите попытку.")
+	}
+	files, err := inventory(filepath.Join(s.root, "App"))
+	if err != nil {
+		return old, err
+	}
+	for key, sum := range files {
+		if sum != old.Files[key] {
+			return old, fmt.Errorf("Сохраните изменённый или добавленный файл вне папки App и повторите попытку. %s", key)
+		}
+	}
+	return old, nil
+}
+
+func within(root, path string) bool {
+	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(path))
+	return err == nil && filepath.IsLocal(rel)
+}
+
+func existing(root, rel string) ([]byte, error) {
+	if err := plain(root, rel); err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(filepath.Join(root, rel))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	return data, err
+}
+
+func save(root, rel string, data []byte) error {
+	path := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0600)
+}
+
+func copyLauncher(self, target string) error {
+	f, err := os.Open(self)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	return writeNew(target, f, uint64(info.Size()))
+}
+
+func (s installer) prepare(stage string, o options, old installation) (installation, error) {
+	i := installation{Product: product, Version: version, options: o, Enhanced: s.data.patched(), Models: len(o.Inputs) > 0 || o.KeepModels}
+	if !i.Enhanced {
+		i.Geometry = false
+	}
+	if i.Preset != "balanced" && i.Preset != "lite" && i.Preset != "high" {
+		return i, fmt.Errorf("Выберите профиль графики.")
+	}
+	if o.KeepModels && (!old.Models || len(o.Inputs) != 0) {
+		return i, fmt.Errorf("Выберите один вариант установки персонажей.")
+	}
+	settings, err := existing(s.root, configPath)
+	if err != nil {
+		return i, err
+	}
+	settings, err = i.settings(settings)
+	if err != nil {
+		return i, err
+	}
+	profile, err := existing(s.root, profilePath)
+	if err != nil {
+		return i, err
+	}
+	if profile != nil && (old.Product == "" || string(profile) != old.profile()) {
+		return i, fmt.Errorf("Профиль spire-light.toml уже занят или изменён. Сохраните его отдельно.")
+	}
+	s.report(15, "Проверка и распаковка движка KJK")
+	if err = s.data.extract("engine.zip", filepath.Join(stage, "App/Engine")); err != nil {
+		return i, err
+	}
+	s.report(40, "Материалы «Эндар Спайр» и дымка Дантуина")
+	variant := "full.zip"
+	if o.Preset == "lite" {
+		variant = "lite.zip"
+	}
+	for n, resource := range []string{variant, "haze.zip"} {
+		if err = s.data.extract(resource, filepath.Join(stage, "App/Mods", i.layers()[n])); err != nil {
+			return i, err
+		}
+	}
+	if i.Models {
+		dst := filepath.Join(stage, modelDir)
+		if o.KeepModels {
+			s.report(52, "Перенос выбранных моделей")
+			for k := range old.Files {
+				if strings.HasPrefix(k, "Mods/spire-light-characters/") {
+					if _, err = os.Stat(filepath.Join(s.root, "App", k)); err != nil {
+						return i, fmt.Errorf("Не хватает файлов моделей. Выберите источники повторно.")
+					}
+				}
+			}
+			err = os.CopyFS(dst, os.DirFS(filepath.Join(s.root, modelDir)))
+		} else {
+			err = characters.Build(o.Inputs, dst, func(text string) { s.report(52, text) })
+		}
+		if err != nil {
+			return i, err
+		}
+	}
+	if err = save(stage, profilePath, []byte(i.profile())); err != nil {
+		return i, err
+	}
+	if err = save(stage, configPath, settings); err != nil {
+		return i, err
+	}
+	s.report(66, "Проверка профиля первой игры через KJK")
+	if err = s.inspect(stage, i); err != nil {
+		return i, err
+	}
+	// The engine check may initialise temporary settings; publish only ours.
+	if err = save(stage, configPath, settings); err != nil {
+		return i, err
+	}
+	if err = checkProfile(stage, i); err != nil {
+		return i, err
+	}
+	s.report(81, "Проверка файлов установки")
+	if err = copyLauncher(s.self, filepath.Join(stage, launcherPath)); err != nil {
+		return i, err
+	}
+	if i.Files, err = inventory(filepath.Join(stage, "App")); err != nil {
+		return i, err
+	}
+	i.PlayerSHA = i.Files["Engine/kjk.exe"]
+	if len(i.PlayerSHA) != 64 {
+		return i, fmt.Errorf("Не найден исполняемый файл движка.")
+	}
+	if o.Shortcut && ownedLink(old) != "" {
+		i.ShortcutSHA = old.ShortcutSHA
+	}
+	return i, writeRecord(stage, i)
+}
+
+func writeRecord(root string, i installation) error {
+	data, err := json.MarshalIndent(i, "", "  ")
+	if err != nil {
+		return err
+	}
+	return save(root, recordPath, data)
+}
+
+// Move old paths only after validation. On error, reverse each completed
+// move. Keep the backup if a concurrent file lock prevents rollback.
+func replace(root, stage string, parts []string) error {
+	backup, err := os.MkdirTemp(root, ".previous-")
+	if err != nil {
+		return err
+	}
+	type step struct{ from, to string }
+	var moves []step
+	move := func(from, to string) error {
+		if err := os.MkdirAll(filepath.Dir(to), 0755); err != nil {
+			return err
+		}
+		if err := os.Rename(from, to); err != nil {
+			return err
+		}
+		moves = append(moves, step{from, to})
+		return nil
+	}
+	for _, part := range parts {
+		target := filepath.Join(root, part)
+		if _, e := os.Lstat(target); e == nil {
+			err = move(target, filepath.Join(backup, part))
+		} else if !os.IsNotExist(e) {
+			err = e
+		}
+		if err != nil {
+			break
+		}
+		if stage != "" {
+			if err = move(filepath.Join(stage, part), target); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		for idx := len(moves) - 1; idx >= 0; idx-- {
+			m := moves[idx]
+			if rollback := os.Rename(m.to, m.from); rollback != nil {
+				return fmt.Errorf("Обновление прервано. Резервная папка %s. %w", backup, rollback)
+			}
+		}
+		os.RemoveAll(backup)
+		return err
+	}
+	if e := os.RemoveAll(backup); e != nil {
+		return fmt.Errorf("Операция завершена. Закройте KJK и проверьте временную папку %s. %w", backup, e)
+	}
+	return nil
+}
+
+func ownedLink(i installation) string {
+	if i.ShortcutSHA == "" {
+		return ""
+	}
+	dir, err := desktop.Desktop()
+	if err != nil {
+		return ""
+	}
+	path := filepath.Join(dir, linkName+".lnk")
+	info, err := os.Lstat(path)
+	if err != nil || reparse(info) || !info.Mode().IsRegular() {
+		return ""
+	}
+	if sum, err := fileDigest(path); err == nil && sum == i.ShortcutSHA {
+		return path
+	}
+	return ""
+}
+
+func (s installer) install(o options) (string, error) {
+	s.report(3, "Проверка обеих игр")
+	if err := discover.Validate(o.K1, o.K2); err != nil {
+		return "", err
+	}
+	target, err := destination(s.root)
+	if err != nil {
+		return "", err
+	}
+	for _, game := range []string{o.K1, o.K2} {
+		path, err := filepath.EvalSymlinks(game)
+		if err != nil {
+			return "", err
+		}
+		if within(path, target) || within(target, path) {
+			return "", fmt.Errorf("Папка установки пересекается с каталогом игры.")
+		}
+	}
+	if err := os.MkdirAll(s.root, 0755); err != nil {
+		return "", err
+	}
+	if err := realDir(s.root); err != nil {
+		return "", err
+	}
+	state, err := s.snapshot()
+	old := state.previous
+	if err != nil {
+		return "", err
+	}
+	stage, err := os.MkdirTemp(s.root, ".staging-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(stage)
+	i, err := s.prepare(stage, o, old)
+	if err != nil {
+		return "", err
+	}
+	s.report(94, "Подключение отдельного профиля")
+	if err = s.confirm(state); err != nil {
+		return "", err
+	}
+	if err = replace(s.root, stage, []string{"App", profilePath, configPath}); err != nil {
+		return "", err
+	}
+	notice := ""
+	if o.Shortcut && i.ShortcutSHA == "" {
+		path, e := desktop.Link(filepath.Join(s.root, launcherPath), linkName)
+		if e == nil {
+			i.ShortcutSHA, e = fileDigest(path)
+		}
+		if e == nil {
+			e = writeRecord(s.root, i)
+		}
+		if e != nil {
+			notice = "Ярлык создать не удалось. " + e.Error()
+		}
+	} else if !o.Shortcut {
+		if oldlink := ownedLink(old); oldlink != "" {
+			if e := os.Remove(oldlink); e != nil {
+				notice = e.Error()
+			}
+		}
+	}
+	s.report(100, "Spire Light установлен")
+	return notice, nil
+}
+
+func (s installer) uninstall() error {
+	s.report(10, "Проверка состава установки")
+	state, err := s.snapshot()
+	old := state.previous
+	if err != nil {
+		return err
+	}
+	if old.Product == "" {
+		return fmt.Errorf("Установка не найдена.")
+	}
+	parts := []string{"App"}
+	if checkProfile(s.root, old) == nil {
+		parts = append(parts, profilePath)
+	}
+	s.report(70, "Удаление файлов Spire Light")
+	if err = s.confirm(state); err != nil {
+		return err
+	}
+	if err = replace(s.root, "", parts); err != nil {
+		return err
+	}
+	if link := ownedLink(old); link != "" {
+		if err = os.Remove(link); err != nil {
+			return err
+		}
+	}
+	s.report(100, "Удалено. Сохранения и настройки оставлены.")
+	return nil
+}
