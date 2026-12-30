@@ -3,15 +3,31 @@
 </p>
 
 <p align="center">
-  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>DIALOGUE 0.3.0</strong>
+  <strong>SPIRE LIGHT</strong>　·　KOTOR I　·　KJK 0.26.1　·　<strong>DANTOOINE 0.4.0</strong>
 </p>
 <p align="center">
-  <a href="../README.md">Русский</a>　·　<a href="#installation">Installation</a>　·　<a href="../LORE.md">Art direction (RU)</a>　·　<a href="../source/README.md">Build guide (RU)</a>
+  <a href="../README.md">Русский</a>　·　<a href="#downloads">Endar Spire</a>　·　<a href="#dialogue-lighting--030-experiment">Dialogue</a>　·　<a href="../LORE.md">Art direction (RU)</a>　·　<a href="../source/README.md">Build guide (RU)</a>
 </p>
 
-**Spire Light** improves the graphics of the first *Star Wars: Knights of the Old Republic* in KJK. The [Endar Spire packages](#downloads) install through the launcher. The 0.3.0 dialogue experiment requires a custom KJK build.
+**Spire Light** improves the graphics of the first *Star Wars: Knights of the Old Republic* in KJK. This version focuses on the open ground outside the Enclave on Dantooine. The original plant placement, paths, architecture and colours stay in place. [Art direction (RU)](../LORE.md).
 
-Spire Light keeps the original models, markings and colour textures. The [art direction](../LORE.md) follows the technology and events of the Old Republic era as depicted in the first game.
+## Dantooine · 0.4.0
+
+**[↓ Dantooine Haze for the Mods menu](../dist/0.4.0/Spire-Light-Dantooine-Haze-0.4.0.zip?raw=true)** · [Instructions (RU)](../source/dantooine/README.md) · [SHA-256](../dist/0.4.0/SHA256SUMS)
+
+Soft haze begins at 32 m of view depth and picks up light from the distant scene. Choose your KOTOR I profile and select the ZIP via **Mods → Add**. Enable it and restart KJK with **Enhanced** lighting, **Low** or **High** volumetrics at positive strength, and **TAA** or **FSR** with MSAA off. This look applies only to `danm14aa`. A second mod supplying the same look can override it.
+
+### Grass and fog · engine experiment
+
+![Diagram of the KJK, Lite and Full fade profiles using the same sample field](assets/grass-v04.png)
+
+*Illustrative model with fog disabled. At the gold 30 m mark, the labels give the mean fade multiplier. Each strip lists the distances assigned to four equally sized groups. In-game captures are pending.*
+
+[**↓ Interactive model**](../dist/0.4.0/Spire-Light-Grass.html?raw=true) · [**↓ Source patch and tools**](../dist/0.4.0/Spire-Light-Grass-K1-0.4.0.zip?raw=true) · [Build guide (RU)](../experimental/grass/README.md) · [Capture guide (RU)](../testing/dantooine/README.md)
+
+The separate patch needs a custom KJK build. It aligns static fog blending on grass and terrain. In **Lite**, roughly a quarter of the tufts fade out by 45 m. **Full** assigns a further quarter to the 60 m range. All remaining tufts fade out by 30 m. Wind still ends at 15 m. Use `KJK_SPIRE_GRASS=off`, `lite` (default) or `full` before launch. The Haze mod works independently.
+
+**Alpha status.** Patch application and reversal were tested alone and alongside the 0.3.0 dialogue patch. The tools compare Haze on a stock client and grass profiles on a patched one. Tests used a simulated KJK process. Rust compilation, shader execution and performance measurements on hardware remain unverified.
 
 ## Dialogue lighting · 0.3.0 experiment
 
@@ -31,16 +47,16 @@ The [Taris cantina comparison tool](../testing/taris/README.md) captures the sam
 
 | Build | Features | ZIP size |
 | :--- | :--- | ---: |
-| **[↓ Full](../dist/0.2.0/Spire-Light-Full-0.2.0.zip?raw=true)** | 57 maps up to 1024 × 1024. Deck parallax, clear coat on painted surfaces and volumetric haze. | 13.9 MiB |
+| **[↓ Full](../dist/0.2.0/Spire-Light-Full-0.2.0.zip?raw=true)** | 57 maps up to 1024 × 1024. Deck parallax, clear coat on painted surfaces and volumetric haze. | 13.7 MiB |
 | **[↓ Lite](../dist/0.2.0/Spire-Light-Lite-0.2.0.zip?raw=true)** | 55 maps up to 512 × 512. Surface detail, highlights and panel glow without parallax, clear coat or extra haze. | 3.9 MiB |
 
 [All 0.2.0 files](../dist/0.2.0/) · [SHA-256 checksums](../dist/0.2.0/SHA256SUMS) · [0.1.0 archive](../dist/0.1.0/)
 
 > **Alpha status.** Both packages were rebuilt from source and matched their checksums. In-game testing and performance measurements are still pending. The cover is an artistic illustration.
 
-## Installation
+## Endar Spire installation
 
-1. Install your copy of **KOTOR I** and the [KJK engine](https://github.com/kjk-engine/kjk). Download one ZIP above.
+1. Install your copy of **KOTOR I** and the [KJK engine](https://github.com/kjk-engine/kjk). Download either Full or Lite 0.2.0.
 2. In the KJK launcher, choose your KOTOR I profile. Disable 0.1.0 if installed. Select **Mods → Add** and choose the ZIP without extracting it. Enable one build at a time.
 3. Set **Lighting → Enhanced** and enable **PBR**. The **Medium** preset is a good starting point.
 4. Launch the game through KJK. Load a save aboard the Endar Spire or start a new game.

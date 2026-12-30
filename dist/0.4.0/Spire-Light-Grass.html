@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spire Light · Дантуин · Трава и туман</title>
+<style>
+:root{color-scheme:dark;--bg:#08111e;--ink:#f4f4ef;--muted:#b2c4d7;--line:#304258;--gold:#ffcf88;--sky:#9bd5ed;--mono:ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 75% 0%,#1a2c44 0,transparent 58%),var(--bg);color:var(--ink);font:15px/1.48 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{width:min(1060px,93%);margin:auto;padding:21px 0}
+header,.brand,.row,.top,.controls,.modes,.caps,.stats,.sub,.key,.reading{display:flex;align-items:center}
+header,.top,.controls,.row,.caps,.sub,.reading{justify-content:space-between}
+header{padding-bottom:15px;border-bottom:1px solid var(--line);gap:10px}
+.brand{font-size:19px;color:var(--ink);letter-spacing:-.03em;gap:11px}
+.brand svg{height:27px;width:29px;color:var(--gold)}
+.tag,.num,output,.tick,.distance,.stat,.legend{font:13px var(--mono);letter-spacing:.015em;font-variant-numeric:tabular-nums}
+.tag,.legend{color:var(--muted);font-size:12px}
+h1{font-size:clamp(24px,3.65vw,39px);line-height:1.13;font-weight:630;letter-spacing:-.04em;margin:0}
+p{margin:0;color:var(--muted)}
+.top{gap:20px;margin:18px 0 0}
+.intro{font-size:14px;margin-top:8px}
+.modes{gap:4px;padding:4px;background:#070e19;border-radius:11px;border:1px solid var(--line)}
+button,input{font:inherit;accent-color:var(--gold)}
+button{cursor:pointer;background:transparent;color:#d4dfeb;border:1px solid transparent;border-radius:7px;min-width:0;font-size:13px;font-weight:550;padding:8px 14px;min-height:38px;white-space:nowrap}
+button:hover:enabled{color:white;border-color:#a59274}
+button[aria-pressed=true]{border-color:#e1ad62;color:var(--gold);background:#352c23}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.controls{margin:18px 0;gap:30px}.top .modes{margin-left:auto}
+.slider{flex:1}
+.slider label{font-size:14px;font-weight:570}
+.slider input{width:100%;margin:1px 0 0;display:block;cursor:pointer;height:25px}
+output{color:var(--gold);font-size:15px}
+#reset{color:var(--gold);padding:4px 8px;min-height:33px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.panel,.box{min-width:0;border:1px solid var(--line);background:#101b28;border-radius:14px}
+.panel{overflow:hidden}
+.box{padding:15px 19px}
+.caps{padding:11px 16px;gap:8px}
+h2{font-size:17px;font-weight:620;margin:0;letter-spacing:-.02em}
+.scene{position:relative;background:#0c1622;overflow:hidden}
+canvas{cursor:crosshair;touch-action:pan-x;display:block;width:100%;height:auto;aspect-ratio:660/400}
+.tick,.distance{position:absolute;pointer-events:none;transform:translateY(-50%);font-size:11px;padding:1px 5px;border-radius:4px;line-height:1.3}
+.tick{left:1.5%;color:#e1ecf5;background:#0b1521db}
+.distance{right:1.6%;background:#ffcf88;color:#141822;font-weight:bold}
+.stats{border-top:1px solid #213344;padding:10px 0}
+.stats div{text-align:center;width:50%;display:grid;gap:2px}
+.stats div+div{border-left:1px solid var(--line)}
+.label{font-size:12px;color:var(--muted)}
+.num{font-size:18px}
+.panel .num,.panel h2,.key span:first-child{color:var(--sky)}
+.panel:last-child .num,.panel:last-child h2,.key span:last-child{color:var(--gold)}
+.sub{gap:18px;margin:14px 0}
+.sub p{font-size:14px;color:#e1e9f2}
+.sub label{display:flex;gap:7px;align-items:center;flex-shrink:0;cursor:pointer;font-size:13px;color:var(--muted)}
+.sub input{width:16px;height:16px;margin:0}
+#chart{display:block;width:100%;height:auto;overflow:visible;margin:7px 0 0;cursor:crosshair;touch-action:pan-y}
+#chart text{font:12px var(--mono);fill:#acbcd1}
+#chart path{stroke-linecap:round;stroke-linejoin:round;fill:none}
+.key{gap:14px;font-size:12px}
+.key span:first-child:before,.key span:last-child:before{content:"";display:inline-block;width:19px;vertical-align:middle;border-top:2px dashed;margin-right:5px}
+.key span:last-child:before{border-top-style:solid}
+.box p{margin:8px 0 0;font-size:13px}
+.swatches{display:flex;gap:10px;margin:14px 0}
+.swatches>div{flex:1;min-width:0}
+.chip{display:block;height:37px;border-radius:6px;box-shadow:inset 0 0 0 1px #ffffff18}
+.reading{font-size:13px;margin-top:6px;gap:4px;flex-wrap:wrap}
+.stat{font-size:14px}
+footer{padding-top:13px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);margin:18px 0 0}
+[hidden],.clean .tick,.clean .distance{display:none!important}
+@media(max-width:850px){
+ main{padding-top:15px}.controls{gap:16px;margin:15px 0}
+ .caps{padding:10px 12px}.box{padding:13px}.pair{gap:10px}h2{font-size:16px}.tick,.distance{font-size:10px}.panel .legend{font-size:11px}
+ .key{gap:8px}.key span:first-child:before,.key span:last-child:before{width:12px;margin-right:3px}
+ .box .row{flex-wrap:wrap;gap:6px}.label{font-size:11px}
+}
+@media(max-width:680px){
+ main{width:94%;max-width:530px}header{padding-bottom:11px}.brand{font-size:17px;gap:7px}.brand svg{height:22px;width:23px}
+ .top{display:grid;margin-top:15px;gap:12px}.top .modes{margin-left:0;justify-self:start}
+ h1{font-size:26px}.intro,.sub p,.box p{font-size:13px}.tag{font-size:10px}
+ .controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 18px;margin:12px 0}.modes{padding-right:4px}.slider{min-width:0}.slider label{font-size:12px}
+ button{padding:6px 12px;min-height:36px}.modes{gap:1px;padding:2px}
+ #reset{min-height:34px;padding:3px 4px;margin-left:auto} .top{grid-template-columns:1fr auto;align-items:center}.top h1{grid-column:span 2}
+ .caps{display:block;padding:7px 9px}.panel{border-radius:10px}.panel .legend{display:block;font-size:10px;margin-top:2px}
+ .pair{gap:7px}h2{font-size:15px}.stats{padding:8px 0}.num{font-size:14px}.label{font-size:10px}
+ .stats div{padding:0 3px}.details{grid-template-columns:1fr;gap:10px}
+ .sub{align-items:flex-start;flex-direction:column;gap:6px;margin:11px 0}
+ .tick,.distance{font-size:9px;padding:1px 3px}
+ .tick[data-d="45"]{display:none}.stat{font-size:13px}
+}
+@media(max-width:420px){
+ .tag{font-size:9px}.intro{font-size:12px}.caps h2{font-size:14px}.panel .legend{font-size:9px}
+ .pair{gap:6px}.stats{display:block;padding:6px 8px}.stats div{display:flex;align-items:center;justify-content:space-between;width:auto;padding:0;gap:3px}
+ .stats div+div{border:0;margin-top:3px}.num{font-size:12px}.label{font-size:10px}.tick,.distance{font-size:8px}
+ .slider .row{align-items:flex-start;flex-direction:column;gap:3px}h1{font-size:23px}#reset{font-size:12px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 32 30" aria-hidden="true"><path d="M1 27 14 2h5L6 27zm9 0L21 6h5L15 27zm9 0 9-17 3 5-6 12z" fill="currentColor"/></svg><strong>Spire Light</strong></div>
+<span class="tag">ДАНТУИН &nbsp; / &nbsp; 0.4.0</span>
+</header>
+<div class="top">
+<h1>Трава на расстоянии</h1>
+<div class="modes" role="group" aria-label="Профиль правого поля">
+<button id="off" aria-pressed="false">Выкл.</button><button id="lite" aria-pressed="false">Lite</button><button id="full" aria-pressed="true">Full</button>
+</div>
+<button id="reset">Сбросить</button>
+</div>
+<p class="intro">Слева показан исходный KJK. Справа выбери профиль и передвинь жёлтую отметку. Расположение пучков в обоих полях одинаковое.</p>
+<div class="controls">
+<div class="slider"><div class="row"><label for="distance">Расстояние</label><output id="distanceValue" for="distance"></output></div><input type="range" min="0" max="65" step="1" value="35" id="distance"></div>
+<div class="slider"><div class="row"><label for="fog">Доля тумана</label><output id="fogValue" for="fog"></output></div><input type="range" min="0" max="100" step="1" value="50" id="fog"></div>
+</div>
+<div class="pair" id="pair">
+<section class="panel">
+<div class="caps"><h2>KJK</h2><span class="legend" id="referenceLimit"></span></div>
+<div class="scene" id="sceneA">
+<canvas id="before" width="660" height="400" aria-label="Исходная дальность травы"></canvas>
+<span class="distance" id="markerA"></span>
+</div>
+<div class="stats">
+<div><span class="label">В пределах</span><strong class="num" id="aCount"></strong></div>
+<div><span class="label">Средняя α</span><strong class="num" id="aAlpha"></strong></div>
+</div>
+</section>
+<section class="panel">
+<div class="caps"><h2 id="profile">Full</h2><span class="legend" id="newLimit"></span></div>
+<div class="scene" id="sceneB">
+<canvas id="after" width="660" height="400" aria-label="Дальность травы для выбранного профиля"></canvas>
+<span class="distance" id="markerB"></span>
+</div>
+<div class="stats">
+<div><span class="label">В пределах</span><strong class="num" id="bCount"></strong></div>
+<div><span class="label">Средняя α</span><strong class="num" id="bAlpha"></strong></div>
+</div>
+</section>
+</div>
+<div class="sub"><p id="note" aria-live="polite"></p><label><input type="checkbox" checked id="marks">Показать шкалу</label></div>
+<div class="pair details">
+<section class="box">
+<div class="row"><h2>Плавное исчезновение</h2><div class="key"><span>KJK</span><span id="curveName">Full</span></div></div>
+<svg id="chart" viewBox="0 0 456 150" role="img" aria-label="Средняя непрозрачность травы в зависимости от расстояния">
+<path stroke="#30455b" d="M39 12H442 M39 68H442 M39 124H442 M39 12V124 M132 12V124 M225 12V124 M318 12V124 M411 12V124"/>
+<g text-anchor="end"><text x="34" y="16">100%</text><text x="34" y="72">50%</text><text x="34" y="128">0%</text></g>
+<g text-anchor="middle"><text x="39" y="144">0</text><text x="132" y="144">15</text><text x="225" y="144">30</text><text x="318" y="144">45</text><text x="411" y="144">60 м</text></g>
+<path id="curveB" stroke="#ffcf88" stroke-width="2.7"/>
+<path id="curveA" stroke="#9bd5ed" stroke-width="2.2" stroke-dasharray="6 6"/>
+<path id="guide" stroke="#e9eef6" stroke-width="1" stroke-dasharray="2 3"/>
+<circle id="pointB" r="4.3" fill="#ffcf88" stroke="#101b28" stroke-width="1.5"/>
+<circle id="pointA" r="3" fill="#9bd5ed" stroke="#101b28" stroke-width="1.3"/>
+</svg>
+<p>«В пределах» — доля пучков, ещё не достигших предельной дальности. Средняя α учитывает и плавное затухание, и уже исчезнувшие пучки. На графике все четыре группы имеют одинаковый вес.</p>
+</section>
+<section class="box">
+<div class="row"><h2>Как меняется цвет</h2><span class="legend" id="ratio"></span></div>
+<p>Пробный серый тон имеет значение 0,2, туман — 0,8. Под образцами указан линейный результат до учёта прозрачности.</p>
+<div class="swatches">
+<div><span id="chipA" class="chip"></span><div class="reading">KJK <span class="stat" id="colorA"></span></div></div>
+<div><span id="chipB" class="chip"></span><div class="reading"><span id="chipName">Full</span><span class="stat" id="colorB"></span></div></div>
+</div>
+<p id="fogNote"></p>
+</section>
+</div>
+<section class="box" style="margin-top:16px">
+<div class="row"><h2>Dantooine Haze</h2><span class="legend">Mods · KJK 0.26.1</span></div>
+<p>Отдельный мод добавляет дымку за пределами 32 м. Ниже показан вес рассеянного света при базовой плотности воздуха. Яркость зависит от освещения сцены. Дымка не меняет настройки травы и тумана на схеме выше.</p>
+<div class="slider" style="margin-top:12px">
+<div class="row"><label for="depth">Глубина кадра</label><output id="depthValue" for="depth"></output></div>
+<input id="depth" type="range" min="0" max="500" step="1" value="100">
+</div>
+<div class="row"><span class="label">Вес дымки</span><strong class="stat" id="weight"></strong></div>
+<div style="height:6px;border-radius:4px;overflow:hidden;background:#354861;margin-top:8px"><div id="fill" style="height:100%;background:#9bd5ed"></div></div>
+<div class="row label" style="margin-top:5px"><span>0 %</span><span>предел 16 %</span></div>
+</section>
+<footer>Техническая схема на нейтральном поле. Пучки условные, без игровых текстур. Доля тумана одинакова на всех дистанциях, чтобы отдельно показать смешивание цвета. Граница колыхания от ветра остаётся на 15 м. Схема не измеряет FPS и не показывает кадр из игры.</footer>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const clamp=x=>Math.min(1,Math.max(0,x));
+const mix=(a,b,t)=>a+(b-a)*t;
+const decimal=(x,digits)=>x.toFixed(digits).replace('.',',');
+const percent=x=>decimal(100*x,1).replace(/,0$/,'')+' %';
+
+// The four entries keep their group identity when switching presets.
+// d and far are in metres. Only the opacity multiplier is modelled here.
+const profiles={
+ off: {name:'Выкл.',far:[30,30,30,30],linear:true},
+ lite:{name:'Lite', far:[45,30,30,30],linear:false},
+ full:{name:'Full', far:[60,45,30,30],linear:false}
+};
+function fadeAt(d,far){
+ return clamp(1-(d*d-225)/(far*far-225));
+}
+function meanFade(d,profile){
+ return profile.far.reduce((sum,far)=>sum+fadeAt(d,far),0)/profile.far.length;
+}
+function inRange(d,profile){
+ return profile.far.filter(far=>d<far).length/profile.far.length;
+}
+function fogChannel(c,f,t,profile){
+ return profile.linear?mix(c**2.2,f**2.2,t):mix(c,f,t)**2.2;
+}
+
+// A fixed set of schematic tufts on a perspective grid. The same geometry
+// and atmospheric fraction are used on both panels, for an isolated comparison.
+const W=660,H=400,MAX=65;
+const toY=d=>H*(.955-.804*(d/(d+63))/(MAX/(MAX+63)));
+const toDistance=y=>{const s=(.955-y)/.804*(MAX/(MAX+63));return MAX*Math.min(1,Math.max(0,63*s/(1-s)/MAX))};
+let seed=27457;
+function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+const groups=[];
+function prepare(){
+ for(let row=0;row<32;row++){
+  const d=63.5-row*2,scale=63/(d+63);
+  const count=4*Math.round(5/scale);
+  const groupOrder=[0,1,2,3];
+  for(let i=0;i<count;i++){
+   if(i%4===0){
+    for(let j=3;j>0;j--){
+     const pick=Math.floor(random()*(j+1));
+     [groupOrder[pick],groupOrder[j]]=[groupOrder[j],groupOrder[pick]];
+    }
+   }
+   const x=(i+.13+.74*random())*W/count,z=d+(random()-.5)*1.32;
+   const h=(17+17*random())*scale**1.65;
+   const blades=[];
+   for(let j=0;j<11;j++){
+    const tilt=(j/10-.5)*2;
+    const start=(random()-.5)*h*.38;
+    blades.push({start,lean:h*(tilt*.53+.16*(random()-.5)),
+     length:h*(1-.59*Math.abs(tilt))*(.8+.4*random()),width:h*(.046+.048*random()),
+     bright:.66+random()*.56});
+   }
+   groups.push({d:z,x,y:toY(z),index:groupOrder[i%4],h,blades,tone:random()});
+  }
+ }
+ groups.sort((a,b)=>b.d-a.d);
+}
+prepare();
+const lut=new Uint8ClampedArray(8193);
+for(let i=0;i<lut.length;i++)lut[i]=255*(i/8192)**(1/2.2);
+const encode=c=>lut[Math.round(clamp(c)*8192)];
+const haze=[.76,.81,.865];
+const colour=(c,t,profile)=>c.map((v,k)=>fogChannel(v,haze[k],t,profile));
+function field(dst,profile,t){
+ const floor=colour([.61,.52,.36],t,profiles.full);
+ const border=toY(MAX);
+ for(let y=0;y<H;y++){
+  const sky=y<border;
+  const a=sky?1-y/border:0;
+  const scale=1+(y-border)/H;
+  for(let x=0;x<W;x++){
+   const j=4*(y*W+x);
+   const texture=.96+.029*Math.sin((x+y*2.7)/83)+.013*Math.cos((x*.92-y)/14)+.008*Math.sin(x*3.4+y*4.2);
+   const line=Math.abs(((x-W/2)/scale+960)%64-32)<.52;
+   const v=mix(texture+(line ? .067 : 0),1,t);
+   for(let k=0;k<3;k++){
+    dst[j+k]=sky?255*(haze[k]-.12*a):encode(floor[k]*v);
+   }
+   dst[j+3]=255;
+  }
+ }
+ for(const tuft of groups){
+  const alpha=fadeAt(tuft.d,profile.far[tuft.index]);
+  if(alpha<=0)continue;
+  const base=[.11+tuft.tone*.15,.22+tuft.tone*.11,.054+tuft.tone*.055];
+  for(const blade of tuft.blades){
+   const {start,lean,length,width,bright}=blade;
+   const left=tuft.x+start;
+   const first=Math.max(0,Math.ceil(tuft.y-length)),last=Math.min(H-1,Math.floor(tuft.y+.5));
+   for(let row=first;row<=last;row++){
+    const q=clamp((tuft.y-row)/length);
+    const center=left+lean*(q*.55+q*q*.45);
+    const radius=width*(.63-.48*q);
+    const intensity=(.55+.58*q)*bright;
+    const shade=k=>encode(fogChannel(base[k]*intensity,haze[k],t,profile));
+    const r=shade(0),g=shade(1),b=shade(2);
+    for(let x=Math.max(0,Math.floor(center-radius));x<=Math.min(W-1,Math.ceil(center+radius));x++){
+     const a=alpha*clamp(radius+.48-Math.abs(x-center));
+     const j=(row*W+x)*4;
+     dst[j]=mix(dst[j],r,a);dst[j+1]=mix(dst[j+1],g,a);dst[j+2]=mix(dst[j+2],b,a);
+    }
+   }
+  }
+ }
+}
+const panels=['A','B'].map((suffix,i)=>{
+ const canvas=byId(i?'after':'before'),ctx=canvas.getContext('2d',{alpha:false});
+ for(const d of [15,30,45,60]){
+  const tag=document.createElement('span');tag.textContent=d+' м';
+  tag.className='tick';tag.dataset.d=String(d);tag.style.top=100*toY(d)/H+'%';byId('scene'+suffix).append(tag);
+ }
+ return {ctx,canvas,suffix,img:ctx.createImageData(W,H),buffer:new Uint8ClampedArray(W*H*4)};
+});
+function horizontal(dst,y,rgb,spacing,opacity){
+ for(let x=0;x<W;x++){
+  if(x%spacing>=spacing*.68)continue;
+  const j=(Math.round(y)*W+x)*4;
+  for(let k=0;k<3;k++)dst[j+k]=mix(dst[j+k],rgb[k],opacity);
+ }
+}
+function draw(panel,profile,d,t,show){
+ const {ctx,img,buffer,suffix}=panel;
+ if(panel.profile!==profile||panel.t!==t){
+  field(buffer,profile,t);panel.profile=profile;panel.t=t;
+ }
+ img.data.set(buffer);
+ const marker=byId('marker'+suffix);
+ marker.textContent=d+' м';marker.style.top=(100*toY(d)/H)+'%';
+ if(show){
+  for(const pos of [15,30,45,60])horizontal(img.data,toY(pos),[226,236,255],9,.8);
+  const y=toY(d);
+  horizontal(img.data,y-1,[31,31,34],1,.5);
+  horizontal(img.data,y,[255,213,122],1,1);
+  horizontal(img.data,y+1,[255,213,122],1,1);
+  horizontal(img.data,y+2,[31,31,34],1,.5);
+ }
+ ctx.putImageData(img,0,0);
+ const value=fogChannel(.2,.8,t,profile);
+ byId('color'+suffix).textContent=decimal(value,3);
+ const hex=encode(value).toString(16).padStart(2,'0');
+ byId('chip'+suffix).style.backgroundColor='#'+hex.repeat(3);
+ const p=suffix.toLowerCase();
+ byId(p+'Count').textContent=percent(inRange(d,profile));
+ byId(p+'Alpha').textContent=percent(meanFade(d,profile));
+}
+function graph(suffix,profile,d){
+ const x=z=>39+z*6.2,y=z=>124-112*meanFade(z,profile);
+ let path='';
+ for(let i=0;i<=MAX*4;i++){
+  const z=i/4;path+=(i?'L':'M')+x(z).toFixed(2)+' '+y(z).toFixed(2);
+ }
+ byId('curve'+suffix).setAttribute('d',path);
+ byId('point'+suffix).setAttribute('cx',x(d));
+ byId('point'+suffix).setAttribute('cy',y(d));
+ byId('guide').setAttribute('d','M'+x(d)+' 12V124');
+}
+let mode='full',queued=false;
+const distance=byId('distance'),fog=byId('fog'),marks=byId('marks');
+function update(){
+ queued=false;
+ const d=+distance.value,t=+fog.value/100,p=profiles[mode];
+ const title=mode==='off'?'KJK · Выкл.':p.name;
+ byId('profile').textContent=title;
+ byId('chipName').textContent=byId('curveName').textContent=p.name;
+ byId('distanceValue').textContent=d+' м';
+ byId('fogValue').textContent=byId('ratio').textContent=fog.value+' %';
+ byId('referenceLimit').textContent='До '+Math.max(...profiles.off.far)+' м';
+ byId('newLimit').textContent='До '+Math.max(...p.far)+' м';
+ byId('pair').classList.toggle('clean',!marks.checked);
+ for(const key of Object.keys(profiles))byId(key).setAttribute('aria-pressed',String(key===mode));
+ draw(panels[0],profiles.off,d,t,marks.checked);
+ draw(panels[1],p,d,t,marks.checked);
+ graph('A',profiles.off,d);graph('B',p,d);
+ const frequencies=[30,45,60].map(limit=>[limit,p.far.filter(n=>n===limit).length/4]).filter(v=>v[1]);
+ byId('note').textContent=mode==='off'?'Оба поля используют исходный KJK. Все пучки начинают исчезать после 15 м и пропадают на 30 м.':
+  p.name+' · '+frequencies.map(([limit,share])=>'до '+limit+' м — '+share*100+' %').join(' · ')+'. Доли примерные, затухание начинается после 15 м.';
+ byId('fogNote').textContent=mode==='off'?'На обеих сторонах цвет смешивается в линейном пространстве.':
+  'KJK смешивает линейные значения. '+p.name+' сначала смешивает тона в гамме, затем переводит результат в линейное пространство по степени 2,2.';
+}
+function change(){if(!queued){queued=true;requestAnimationFrame(update)}}
+for(const key of Object.keys(profiles))byId(key).onclick=()=>{mode=key;change()};
+distance.oninput=fog.oninput=marks.onchange=change;
+function updateHaze(){
+ const d=+byId('depth').value;
+ const w=-Math.expm1(-.004*Math.max(0,d-32));
+ byId('depthValue').textContent=d+' м';
+ byId('weight').textContent=decimal(w*16,2)+' %';
+ byId('fill').style.width=(100*w)+'%';
+}
+byId('depth').oninput=updateHaze;
+updateHaze();
+byId('reset').onclick=()=>{byId('depth').value=100;updateHaze();mode='full';distance.value=35;fog.value=50;marks.checked=true;change()};
+function bind(el,getD){
+ const seek=ev=>{
+  const r=el.getBoundingClientRect();
+  const d=getD((ev.clientX-r.left)/r.width,(ev.clientY-r.top)/r.height);
+  distance.value=Math.max(0,Math.min(MAX,Math.round(d)));change();
+ };
+ el.onpointerdown=ev=>{if(ev.isPrimary){el.setPointerCapture(ev.pointerId);seek(ev)}};
+ el.onpointermove=ev=>{if(el.hasPointerCapture(ev.pointerId))seek(ev)};
+}
+for(const {canvas} of panels)bind(canvas,(_,y)=>toDistance(y));
+bind(byId('chart'),x=>(456*x-39)/6.2);
+update();
+</script>
+</body>
+</html>

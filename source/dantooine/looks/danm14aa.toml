@@ -1,0 +1,11 @@
+# Stock grass ends at 30 m. The extended grass bands overlap a little haze.
+# Use the area's fog and weather. Leave the player's settings untouched.
+[sky_haze]
+start = 32.0
+source = 78.0
+source_fade = 52.0
+density = 0.004
+most = 0.16
+dim = 0.90
+gain = 0.80
+history = 0.72

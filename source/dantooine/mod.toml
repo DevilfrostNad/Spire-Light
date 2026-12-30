@@ -1,0 +1,13 @@
+[mod]
+id = "spire-light-dantooine-haze"
+name = "Spire Light - Dantooine Haze"
+version = "0.4.0"
+game = "k1"
+tier = 1
+engine_api = "0.4"
+repository = "https://github.com/DevilfrostNad/Spire-Light"
+description = "Мягкая дымка на дальнем плане в окрестностях Анклава на Дантуине (danm14aa). Для Enhanced с включённым объёмным освещением, без MSAA."
+redistributable = false
+
+[capabilities]
+assets = true

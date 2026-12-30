@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spire Light · Дантуин</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--muted:#b3bebf;--gold:#ffda98;--line:#35424a;--green:#b7e5cd}
+body{margin:0;background:#0d141b;color:#f0f3f5;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,1280px);margin:clamp(15px,3vh,36px) auto 48px}
+header,.pair,.controls,.title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.controls,.title{justify-content:space-between}
+header{margin-bottom:14px}
+small{font-size:12px;letter-spacing:.14em;color:var(--green);font-weight:650}
+h1,h2{margin:0;line-height:1.2;font-size:clamp(24px,3vw,34px);font-weight:650}
+h2{font-size:21px}
+p{margin:10px 0;color:var(--muted)}
+button{cursor:pointer;background:#17232c;color:inherit;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 13px}
+button:hover,button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{color:#102321;background:var(--green);border-color:transparent;font-weight:600}
+.stage{position:relative;overflow:hidden;aspect-ratio:16/9;background:#15212b;--cut:50%;touch-action:pan-y;cursor:ew-resize}
+img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;pointer-events:none}
+#right{clip-path:inset(0 0 0 var(--cut))}
+i{position:absolute;left:var(--cut);top:0;bottom:0;background:var(--gold);width:2px;box-shadow:0 0 5px #000;pointer-events:none}
+i::after{content:"↔";position:absolute;left:1px;top:50%;transform:translate(-50%,-50%);width:32px;text-align:center;line-height:32px;border-radius:50%;background:var(--gold);color:#142329;font:700 19px/32px system-ui}
+.controls{margin:13px 0 9px;flex-wrap:nowrap}
+input{accent-color:var(--gold);min-width:0;flex:1}
+output{color:var(--gold);font-variant-numeric:tabular-nums}
+a{color:var(--green);text-underline-offset:3px}
+#notice{color:var(--gold)}
+.title{border-top:1px solid var(--line);margin-top:24px;padding-top:18px}
+.table{overflow:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:right}
+th,td{border-bottom:1px solid var(--line);white-space:nowrap;padding:9px}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+thead th{font-weight:500;font-size:14px;color:var(--muted)}
+@media(max-width:620px){button{padding:7px 9px;font-size:14px}.pair{gap:5px}.controls{gap:5px}main{font-size:15px}th,td{padding:7px}.stage{margin-inline:-3%}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><small>SPIRE LIGHT　/　DANM14AA</small><h1>Трава на Дантуине</h1></div>
+<div class="pair" role="group" aria-label="Выбери режимы слева и справа">
+<button id="offLite" type="button" aria-pressed="false">Off / Lite</button>
+<button id="offFull" type="button" aria-pressed="true">Off / Full</button>
+<button id="liteFull" type="button" aria-pressed="false">Lite / Full</button>
+</div>
+</header>
+<div id="stage" class="stage">
+<img src="dantooine-off.png" id="left" alt="Исходная трава">
+<img src="dantooine-full.png" id="right" alt="Режим Full">
+<i aria-hidden="true"></i>
+</div>
+<div class="controls">
+<button id="allLeft" type="button">Только Off</button>
+<input id="position" type="range" min="0" max="100" value="50" aria-label="Положение границы кадров">
+<button id="allRight" type="button">Только Full</button>
+</div>
+<div class="controls">
+<button id="half" type="button">Пополам</button>
+<output id="share" for="position"></output>
+</div>
+<p id="notice" role="status" hidden>Не удалось открыть снимок. Открой compare.html из папки результатов рядом с тремя PNG.</p>
+<p>Перетащи границу или выбери ползунок и нажимай стрелки. Сравни дальний край травы на склоне и у дороги. В режиме Off остаётся штатная трава KJK.</p>
+<div class="title"><h2>Параметры сцены</h2><a href="report.json">Отчёт JSON</a></div>
+<div class="table">
+<table>
+<thead><tr><th>Снимок</th><th>Дальность</th><th>Пучки по группам, 30 / 45 / 60 м</th><th>мс/кадр</th><th>К Off</th></tr></thead>
+<tbody>
+<tr><th><a href="dantooine-off.png">Off</a></th><td>30 м</td><td id="offBands">—</td><td id="offTime">—</td><td>База</td></tr>
+<tr><th><a href="dantooine-lite.png">Lite</a></th><td>45 м</td><td id="liteBands">—</td><td id="liteTime">—</td><td id="litePct">—</td></tr>
+<tr><th><a href="dantooine-full.png">Full</a></th><td>60 м</td><td id="fullBands">—</td><td id="fullTime">—</td><td id="fullPct">—</td></tr>
+</tbody>
+</table>
+</div>
+<p id="timing">Сопоставимых замеров времени кадра нет.</p>
+<p>Дальность задаёт предел для каждой группы. Видимость отдельных пучков зависит от камеры и рельефа. Нажми название режима, чтобы открыть исходный снимок.</p>
+</main>
+<script>
+'use strict';
+const data=/*REPORT*/null;
+const el=id=>document.getElementById(id);
+const labels={off:'Off',lite:'Lite',full:'Full'};
+const pairs={offLite:['off','lite'],offFull:['off','full'],liteFull:['lite','full']};
+const stage=el('stage'),slider=el('position');
+let left,right;
+function split(x) {
+ const n=Math.max(0,Math.min(100,Math.round(x)));
+ stage.style.setProperty('--cut',n+'%');
+ slider.value=n;
+ el('share').textContent=labels[left]+' '+n+'%　·　'+labels[right]+' '+(100-n)+'%';
+}
+function select(id) {
+ [left,right]=pairs[id];
+ for(const key of Object.keys(pairs)) el(key).setAttribute('aria-pressed',String(key===id));
+ el('notice').hidden=true;
+ for(const [side,key] of [['left',left],['right',right]]) {
+   const image=el(side);
+   image.alt='Трава в режиме '+labels[key];
+   image.onerror=()=>el('notice').hidden=false;
+   image.src='dantooine-'+key+'.png';
+ }
+ el('allLeft').textContent='Только '+labels[left];
+ el('allRight').textContent='Только '+labels[right];
+ split(50);
+}
+function move(e){
+ const rect=stage.getBoundingClientRect();
+ split(100*(e.clientX-rect.left)/rect.width);
+}
+for(const id of Object.keys(pairs)) el(id).onclick=()=>select(id);
+stage.onpointerdown=e=>{if(e.isPrimary){stage.setPointerCapture(e.pointerId);move(e)}};
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))move(e)};
+slider.oninput=()=>split(+slider.value);
+el('allLeft').onclick=()=>split(100);
+el('allRight').onclick=()=>split(0);
+el('half').onclick=()=>split(50);
+select('offFull');
+if(data) {
+ for(const [mode,item] of Object.entries(data)) {
+   el(mode+'Bands').textContent=item.bands.map(v=>v.toLocaleString('ru-RU')).join(' / ');
+   if(!Number.isFinite(item.mean_ms))continue;
+   el(mode+'Time').textContent=item.mean_ms.toFixed(3).replace('.',',');
+   if(mode!=='off')el(mode+'Pct').textContent=(item.delta_pct>0?'+':'')+item.delta_pct.toFixed(1).replace('.',',')+'%';
+ }
+ if(data.off.mean_ms)el('timing').textContent='Показано среднее время кадра за один интервал или медиана трёх средних. Меньшее значение означает более быстрый кадр. Процент показывает изменение времени относительно Off.';
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,450 @@
+diff --git a/crates/game_grass/src/grass.wesl b/crates/game_grass/src/grass.wesl
+index 15737f7b7f231ad87c7aedf497c948c1275e146b..2d7b9019faa8b3d7e69cd34a1271fa822e0ee53d 100644
+--- a/crates/game_grass/src/grass.wesl
++++ b/crates/game_grass/src/grass.wesl
+@@ -19,7 +19,7 @@ import bevy_pbr::render::mesh_view_bindings::view;
+ import bevy_pbr::render::view_transformations::position_world_to_clip;
+ @if(MOTION_VECTOR_PREPASS) import bevy_pbr::prepass::bindings::previous_view_uniforms;
+ @if(!PREPASS_PIPELINE) import kjk::lighting::{flash, fog};
+-@if(!PREPASS_PIPELINE) import kjk::tone::decode_22;
++@if(!PREPASS_PIPELINE) import kjk::tone::{decode_22, encode_22};
+ 
+ struct GrassParams {
+     ambient: vec4<f32>,
+@@ -27,6 +27,7 @@ struct GrassParams {
+     emissive: vec4<f32>,
+     fog_color: vec4<f32>,
+     fog_range: vec4<f32>,
++    sky_fog: vec4<f32>,
+     shape: vec4<f32>,
+     wind: vec4<f32>,
+     // The lightning's light (`weather::Flash`): xyz where, w its radius
+@@ -41,6 +42,7 @@ const LIGHTMAPPED: u32 = 2u;
+ const BAKED: u32 = 4u;
+ const LINEAR_LIGHTMAP: u32 = 8u;
+ const VERTEX_LIT: u32 = 16u;
++const SPIRE_GRASS: u32 = 32u;
+ // A baked area's room lightmaps are stored at 1 / `BAKED_GAIN` of their
+ // level, as in `odyssey.wesl`.
+ const BAKED_GAIN: f32 = 2.0;
+@@ -120,23 +122,39 @@ fn base_of(world_from_local: mat4x4<f32>, vertex: Vertex) -> vec3<f32> {
+     ).xyz;
+ }
+ 
+-/// The cluster's alpha at `base`: whole to the near radius, nothing at the
+-/// far one.
+-fn fade_at(base: vec3<f32>) -> f32 {
++/// Spatial dither of the fade radius. Use the same immutable game-space
++/// anchor in the main and motion passes, independent of wind and camera.
++fn spire_far2(point: vec2<f32>) -> f32 {
++    let a = (bitcast<u32>(point.x) * 0x9e3779b1u) ^ (bitcast<u32>(point.y) * 0x85ebca77u);
++    let b = (a ^ (a >> 16u)) * 0x7feb352du;
++    let group_id = (b ^ (b >> 15u)) & 3u;
++    if group_id == 0u {
++        return grass.shape.y;
++    }
++    if group_id == 1u && grass.shape.y > 2025.0 {
++        return 2025.0;
++    }
++    return 900.0;
++}
++
++/// All four corners collapse together at the selected radius.
++fn fade_at(base: vec3<f32>, anchor: vec3<f32>) -> f32 {
+     let to_eye = base - view.world_position;
+     let distance2 = dot(to_eye, to_eye);
+-    let far2 = grass.shape.y;
++    if distance2 >= grass.shape.y {
++        return 0.0;
++    }
+     let near2 = grass.shape.z;
++    if distance2 <= near2 {
++        return 1.0;
++    }
++    var far2 = grass.shape.y;
++    if (u32(grass.shape.w) & SPIRE_GRASS) != 0u {
++        far2 = spire_far2(anchor.xy);
++    }
+     return clamp(1.0 - (distance2 - near2) / (far2 - near2), 0.0, 1.0);
+ }
+ 
+-/// Whether the cluster at `base` is past the far radius: then its four
+-/// corners go to one point and nothing is drawn.
+-fn beyond(base: vec3<f32>) -> bool {
+-    let to_eye = base - view.world_position;
+-    return dot(to_eye, to_eye) >= grass.shape.y;
+-}
+-
+ @if(PREPASS_PIPELINE) {
+ 
+ @vertex
+@@ -144,7 +162,8 @@ fn vertex(vertex: Vertex) -> Varyings {
+     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
+     let base = base_of(world_from_local, vertex);
+     var out: Varyings;
+-    if beyond(base) {
++    let fade = fade_at(base, vertex.base);
++    if fade <= 0.0 {
+         out.position = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+         return out;
+     }
+@@ -210,7 +229,8 @@ fn vertex(vertex: Vertex) -> Varyings {
+     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
+     let base = base_of(world_from_local, vertex);
+     var out: Varyings;
+-    if beyond(base) {
++    let fade = fade_at(base, vertex.base);
++    if fade <= 0.0 {
+         out.position = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+         return out;
+     }
+@@ -219,7 +239,7 @@ fn vertex(vertex: Vertex) -> Varyings {
+     out.uv = vertex.uv;
+     out.uv_b = vertex.uv_b;
+     out.world_position = world;
+-    out.fade = fade_at(base);
++    out.fade = fade;
+ @if(GRASS_VERTEX_LIT) {
+     out.color = vertex.color.rgb;
+ }
+@@ -238,6 +258,37 @@ fn hidden(vertex: Vertex) -> Varyings {
+     return out;
+ }
+ 
++/// Mirror the static surface fog of odyssey.wesl. Keep radiance over 1
++/// separate from the perceptual blend. The sky haze runs later on the view.
++fn spire_fog(rgb: vec3<f32>, world: vec3<f32>, linear_main: bool) -> vec3<f32> {
++    let d = length(world - view.world_position);
++    let r = grass.fog_range;
++    var amount = 1.0 - clamp((r.y - d) / max(r.y - r.x, 1e-4), 0.0, 1.0);
++    var keep = 1.0 - amount;
++    if linear_main && r.z > 0.001 {
++        let sky = grass.sky_fog;
++        var sky_t = 0.0;
++        if sky.y > sky.x && sky.y > 0.0 {
++            sky_t = smoothstep(sky.x, sky.y, d);
++        }
++        let pit = clamp((r.w - world.y) / 14.0, 0.0, 1.0);
++        let along = smoothstep(24.0, 160.0, d);
++        let layer = 1.0 - exp(-r.z * (pit * pit * 2.6 + along * 0.52));
++        let low = max(amount, clamp(layer, 0.0, 0.82));
++        amount = mix(low, min(amount, sky.z), sky_t);
++        keep = mix(1.0 - amount * 0.35, 1.0, sky_t);
++    }
++    if amount <= 0.0 {
++        return rgb;
++    }
++    if !linear_main {
++        return mix(rgb, grass.fog_color.rgb, amount);
++    }
++    let normal_rgb = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
++    let extra = max(rgb - vec3<f32>(1.0), vec3<f32>(0.0));
++    return decode_22(mix(encode_22(normal_rgb), grass.fog_color.rgb, amount)) + extra * keep;
++}
++
+ @fragment
+ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
+     // The view's mip bias, as on the scene's surfaces (`odyssey.wesl`); the
+@@ -293,11 +344,15 @@ fn fragment(in: Varyings) -> @location(0) vec4<f32> {
+         }
+     }
+     if (flags & FOGGED) != 0u {
+-        var fog_col = grass.fog_color.rgb;
+-        if linear_main {
+-            fog_col = decode_22(fog_col);
++        if (flags & SPIRE_GRASS) != 0u {
++            colour = spire_fog(colour, in.world_position, linear_main);
++        } else {
++            var fog_col = grass.fog_color.rgb;
++            if linear_main {
++                fog_col = decode_22(fog_col);
++            }
++            colour = fog(colour, in.world_position, grass.fog_range, fog_col);
+         }
+-        colour = fog(colour, in.world_position, grass.fog_range, fog_col);
+     }
+     return vec4<f32>(colour, texel.a * in.fade);
+ }
+diff --git a/crates/game_grass/src/lib.rs b/crates/game_grass/src/lib.rs
+index dd88e5bd23c185b9f37bcd5ab1a1f42a9a45df72..0eecbb5f367711bd7d253bfacb310d889fa52110 100644
+--- a/crates/game_grass/src/lib.rs
++++ b/crates/game_grass/src/lib.rs
+@@ -96,6 +96,67 @@ pub const SHADERS: &[kjk_game::shader_checks::SystemShader] =
+ const NEAR_M: f32 = 15.0;
+ /// Gone from this distance (`GRASS_DISTANCE_M`).
+ const FAR_M: f32 = 30.0;
++
++/// Only K1's Dantooine courtyard in Enhanced lighting can opt into this path.
++/// Choose once per scene, never from a camera, a frame or the chunk grid.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum SpireGrass {
++    Off,
++    Lite,
++    Full,
++}
++
++impl SpireGrass {
++    fn choose(game: Option<vfs::Game>, name: &str, enhanced: bool, mode: Option<&str>) -> Self {
++        // play::compose prefixes the body label, --stage has only the module.
++        let module = name.rsplit(" in ").next().unwrap_or(name);
++        if !enhanced || game != Some(vfs::Game::Kotor1) || !module.eq_ignore_ascii_case("danm14aa") {
++            return Self::Off;
++        }
++        match mode {
++            None | Some("lite") => Self::Lite,
++            Some("full") => Self::Full,
++            _ => Self::Off,
++        }
++    }
++
++    fn for_scene(scene: &LoadedScene, enhanced: bool) -> Self {
++        let mode = std::env::var("KJK_SPIRE_GRASS").ok();
++        Self::choose(scene.game, &scene.name, enhanced, mode.as_deref())
++    }
++
++    fn name(self) -> &'static str {
++        match self {
++            Self::Off => "off",
++            Self::Lite => "lite",
++            Self::Full => "full",
++        }
++    }
++
++    fn far(self) -> f32 {
++        match self {
++            Self::Off => FAR_M,
++            Self::Lite => 45.0,
++            Self::Full => 60.0,
++        }
++    }
++
++    /// Diagnostic mirror of grass.wesl. BASE holds the original local f32
++    /// position for all four vertices of a tuft, including its motion twin.
++    fn band(self, [x, y, _]: [f32; 3]) -> usize {
++        if self == Self::Off {
++            return 0;
++        }
++        let h = x.to_bits().wrapping_mul(0x9e37_79b1) ^ y.to_bits().wrapping_mul(0x85eb_ca77);
++        let h = (h ^ (h >> 16)).wrapping_mul(0x7feb_352d);
++        match (self, (h ^ (h >> 15)) & 3) {
++            (Self::Full, 0) => 2,
++            (Self::Full, 1) | (Self::Lite, 0) => 1,
++            _ => 0,
++        }
++    }
++}
++
+ /// `GrassParams::shape.w` flags.
+ const FOGGED: u32 = 1;
+ const LIGHTMAPPED: u32 = 2;
+@@ -111,6 +172,7 @@ const LINEAR_LIGHTMAP: u32 = 8;
+ /// Unlightmapped patch lit per-tuft via `Mesh::ATTRIBUTE_COLOR` in linear HDR
+ /// radiance from `AreaProbes` (or room ambient fallback).
+ const VERTEX_LIT: u32 = 16;
++const SPIRE_GRASS: u32 = 32;
+ /// How far the bounds stand out round the tufts, in quad sizes, at the
+ /// least: a top edge 1.2 quads tall.
+ const REACH_QUADS: f32 = 1.2;
+@@ -294,8 +356,10 @@ pub struct GrassParams {
+     pub diffuse: Vec4,
+     pub emissive: Vec4,
+     pub fog_color: Vec4,
++    /// xy: near/far, zw: height density/floor (Spire only).
+     pub fog_range: Vec4,
+-    /// x: quad size, y: far radius² (900: 30 m), z: near radius² (225:
++    pub sky_fog: Vec4,
++    /// x: quad size, y: maximum radius², z: near radius² (225:
+     /// 15 m), w: flags (1 = fogged, 2 = lightmap).
+     pub shape: Vec4,
+     /// xy: the area's wind direction × strength (`WindPower` 0, 1, 2 along
+@@ -640,10 +704,22 @@ fn params(
+     lightmapped: bool,
+     linear_lightmap: bool,
+     vertex_lit: bool,
++    profile: SpireGrass,
+ ) -> GrassParams {
+     let colour = |rgb: Vec3| rgb.extend(1.0);
+     let mut flags = 0;
+-    if scene.fog.is_some() {
++    let mut fog = scene.fog;
++    let mut height = Vec2::ZERO;
++    let mut sky_fog = Vec4::ZERO;
++    if profile != SpireGrass::Off {
++        flags |= SPIRE_GRASS;
++        fog = scene.area_light().fog;
++        if let Some(area) = kjk_game::look_file::Look::area(scene.look.as_deref()) {
++            height = Vec2::new(area.height_fog_density, area.height_fog_floor_y);
++            sky_fog = area.sky_fog.extend(0.0);
++        }
++    }
++    if fog.is_some() {
+         flags |= FOGGED;
+     }
+     if lightmapped {
+@@ -663,15 +739,14 @@ fn params(
+         ambient: colour(grass.ambient),
+         diffuse: colour(grass.diffuse),
+         emissive: colour(grass.emissive),
+-        fog_color: scene
+-            .fog
+-            .map_or(Vec4::ZERO, |fog| colour(Vec3::from_array(fog.color))),
+-        fog_range: scene
+-            .fog
+-            .map_or(Vec4::ZERO, |fog| Vec4::new(fog.near, fog.far, 0.0, 0.0)),
++        fog_color: fog.map_or(Vec4::ZERO, |fog| colour(Vec3::from_array(fog.color))),
++        fog_range: fog.map_or(Vec4::ZERO, |fog| {
++            Vec4::new(fog.near, fog.far, height.x, height.y)
++        }),
++        sky_fog,
+         shape: Vec4::new(
+             grass.quad_size,
+-            FAR_M * FAR_M,
++            profile.far() * profile.far(),
+             NEAR_M * NEAR_M,
+             flags as f32,
+         ),
+@@ -743,11 +818,11 @@ fn square_of(tuft: &Tuft, side: f32) -> (i32, i32) {
+ }
+ 
+ /// How far a camera can be from the middle of a chunk's box before none of
+-/// its tufts is within `FAR_M`, where the shader has faded them out. A
++/// its tufts is within `far_m`, where the shader has faded them out. A
+ /// chunk farther away than that is not drawn (`VisibilityRange`), which
+ /// leaves the picture as it was.
+-fn chunk_range(bounds: &Aabb) -> VisibilityRange {
+-    let end = FAR_M + Vec3::from(bounds.half_extents).length();
++fn chunk_range(bounds: &Aabb, far_m: f32) -> VisibilityRange {
++    let end = far_m + Vec3::from(bounds.half_extents).length();
+     VisibilityRange {
+         start_margin: 0.0..0.0,
+         end_margin: end..end,
+@@ -810,6 +885,7 @@ fn spawn(
+         let Some(art) = loaded.textures.get(&grass.texture) else {
+             continue;
+         };
++        let profile = SpireGrass::for_scene(loaded, enhanced);
+         let art = images.add(grass_art(art, enhanced));
+         let is_dormant = entry.state != scene::CellRenderState::Active;
+         let mut lightmaps = std::collections::BTreeMap::new();
+@@ -853,6 +929,7 @@ fn spawn(
+                     lightmap.is_some(),
+                     linear_lightmap,
+                     vertex_lit,
++                    profile,
+                 ),
+                 art: Some(art.clone()),
+                 lightmap,
+@@ -891,7 +968,7 @@ fn spawn(
+                     initial_visibility,
+                     (&mut meshes, &material),
+                 );
+-                let range = chunk_range(&bundle.3);
++                let range = chunk_range(&bundle.3, profile.far());
+                 let mut ec = commands.spawn((bundle, range, CellMember(cell)));
+                 if is_dormant {
+                     ec.insert(DormantCell);
+@@ -951,6 +1028,7 @@ fn patch_bundle(
+ #[allow(clippy::type_complexity)]
+ fn show(
+     primary: PrimaryScene,
++    lighting: Option<Res<kjk_game::rolloff::LightingMode>>,
+     culling: Res<Culling>,
+     display: Option<Res<Display>>,
+     mut patches: Query<
+@@ -998,6 +1076,11 @@ fn show(
+         && let Some(grass) = &scene.grass
+     {
+         let art = scene.textures.get(&grass.texture);
++        let profile = SpireGrass::for_scene(scene, lighting.is_some_and(|l| l.enhanced()));
++        let mut bands = [0usize; 3];
++        for tuft in grass.patches.iter().flat_map(|p| &p.tufts) {
++            bands[profile.band(tuft.position)] += 1;
++        }
+         facts.0.insert(
+             "grass".into(),
+             serde_json::json!({
+@@ -1011,6 +1094,10 @@ fn show(
+                 "shown": shown,
+                 "in_range": in_range,
+                 "chunk_m": chunk_side(),
++                "spire_mode": profile.name(),
++                "spire_far_m": profile.far(),
++                "spire_bands": bands,
++                "spire_fog": scene.fog.is_some(),
+                 "tufts": grass.patches.iter().map(|patch| patch.tufts.len()).sum::<usize>(),
+                 "patches": grass
+                     .patches
+@@ -1433,7 +1520,7 @@ fn kept_bounds_probe() -> Result<String, String> {
+         )
+     });
+     let wanted = bundle.3;
+-    let range = chunk_range(&wanted);
++    let range = chunk_range(&wanted, FAR_M);
+     let chunk = world.spawn((bundle, range.clone())).id();
+     app.update();
+     app.update();
+@@ -1477,7 +1564,7 @@ fn far_range_probe() -> Result<String, String> {
+     for square in chunks(&tufts, CHUNK_M) {
+         let mine: Vec<Tuft> = square.iter().map(|&index| tufts[index]).collect();
+         let bounds = bounds(&mine, 1.0, 1.5);
+-        let range = chunk_range(&bounds);
++        let range = chunk_range(&bounds, FAR_M);
+         ends.push(range.end_margin.end);
+         let middle = Vec3::from(bounds.center);
+         for tuft in &mine {
+@@ -1637,3 +1724,55 @@ fn warmup_pairs_probe() -> Result<String, String> {
+         ),
+     )
+ }
++
++#[cfg(test)]
++mod spire_tests {
++    use super::{Aabb, FAR_M, SpireGrass, Vec3, chunk_range};
++    use vfs::Game;
++
++    #[test]
++    fn only_k1_enclave_enhanced() {
++        use SpireGrass::{Full, Lite, Off};
++        let k1 = Some(Game::Kotor1);
++        let choose = SpireGrass::choose;
++        assert_eq!(choose(k1, "DANM14AA", true, None), Lite);
++        assert_eq!(choose(k1, "danm14aa", true, Some("full")), Full);
++        assert_eq!(choose(k1, "hero in danm14aa", true, Some("full")), Full);
++        assert_eq!(choose(k1, "danm14aa in danm13", true, Some("full")), Off);
++        assert_eq!(choose(k1, "danm14aa", true, Some("off")), Off);
++        assert_eq!(choose(Some(Game::Kotor2), "danm14aa", true, None), Off);
++        assert_eq!(choose(k1, "danm14aa", true, Some("?")), Off);
++        assert_eq!(choose(k1, "danm14aa", false, Some("full")), Off);
++        assert_eq!(choose(None, "danm14aa", true, Some("full")), Off);
++        assert_eq!(choose(k1, "danm14ab", true, Some("lite")), Off);
++    }
++
++    #[test]
++    fn stable_nested_bands() {
++        let mut totals = [0usize; 3];
++        for i in 0..4096 {
++            let p = [(i % 64) as f32 * 0.75, (i / 64) as f32 - 24.5, 0.0];
++            assert_eq!(SpireGrass::Off.band(p), 0);
++            let band = SpireGrass::Full.band(p);
++            assert_eq!(band == 2, SpireGrass::Lite.band(p) == 1);
++            assert_eq!(band, SpireGrass::Full.band([p[0], p[1], 2.0]));
++            totals[band] += 1;
++        }
++        assert!(totals.iter().all(|n| *n > 0));
++    }
++
++    #[test]
++    fn chunk_keeps_even_a_tuft_at_its_farthest_corner() {
++        let corner = Vec3::new(4.0, 3.0, 2.0);
++        let bounds = Aabb::from_min_max(-corner, corner);
++        for (profile, far) in [
++            (SpireGrass::Off, FAR_M),
++            (SpireGrass::Lite, 45.0),
++            (SpireGrass::Full, 60.0),
++        ] {
++            let range = chunk_range(&bounds, profile.far());
++            assert!(!range.is_culled(far + corner.length() - 0.01));
++            assert!(range.is_culled(far + corner.length() + 0.01));
++        }
++    }
++}

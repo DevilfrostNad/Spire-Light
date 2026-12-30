@@ -1,4 +1,20 @@
-# Сборка Spire Light 0.2.0
+# Сборка Spire Light
+
+## Дантуин 0.4.0
+
+В корне репозитория запусти команды с Python 3.11+ и Node.js 18+. Первая команда пересобирает оба ZIP, интерактивную схему и контрольные суммы в `dist/0.4.0`. Для проверки опубликованных файлов без перезаписи начни со второй команды.
+
+```sh
+python3 -B experimental/grass/package.py
+python3 -B experimental/grass/package.py --verify
+python3 -B -m unittest discover -s testing/dantooine -v
+node experimental/grass/test-grass.cjs
+node testing/dantooine/test-compare.cjs
+```
+
+[Мод для лаунчера](dantooine/README.md) собирается из трёх файлов в папке `source/dantooine`. Структура и параметры проверяются перед упаковкой. Сравнение ZIP по байтам зависит от версии zlib. Сборка [патча травы](../experimental/grass/README.md) в клиент KJK выполняется отдельно. [Инструкция для диалогов 0.3.0](../experimental/lighting/README.md) находится в своём каталоге.
+
+## Эндар Спайр 0.2.0
 
 В Linux нужны Bash, GNU coreutils, g++ с C++17 и OpenMP, Python 3.11 или новее с NumPy и zlib, а также Node.js 18 или новее. Для сборки файлы игры не требуются.
 

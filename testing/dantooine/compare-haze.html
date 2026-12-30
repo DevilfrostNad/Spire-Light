@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spire Light · Дымка на Дантуине</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e8eff5;background:#0b121e;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,1280px);margin:clamp(12px,4vh,42px) auto}h1{font-size:clamp(22px,3vw,34px);line-height:1.2;margin:.4em 0}
+p{color:#b4c6d6;margin-block:8px 14px}small{color:#eac18a;letter-spacing:.15em;font-weight:600}
+.stage{aspect-ratio:16/9;position:relative;overflow:hidden;background:#182536;--cut:50%;touch-action:pan-y;cursor:ew-resize}
+img{display:block;width:100%;position:absolute;inset:0;pointer-events:none;user-select:none}
+#enabled{clip-path:inset(0 0 0 var(--cut))}
+i{position:absolute;height:100%;left:var(--cut);width:2px;background:#ffe0ae;box-shadow:0 0 3px #000;pointer-events:none}
+.bar{margin:12px 0;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+input{width:100%;margin:0;accent-color:#eac18a;cursor:ew-resize}
+button{color:#eaf1f6;background:#1a293e;padding:10px 14px;border:1px solid #405977;border-radius:6px;cursor:pointer;font:inherit}
+button:hover,button:focus-visible{border-color:#eac18a}output{color:#fff3dc}a{color:#a5ddff}
+@media(max-width:580px){.bar{gap:6px}button{font-size:13px;padding:8px}.stage{margin-inline:-2%}}
+</style>
+<main>
+<small>SPIRE LIGHT　/　DANM14AA</small>
+<h1>Дымка на Дантуине</h1>
+<p>Перетащи разделитель. Слева исходный кадр, справа Haze. Сравни контраст дальних склонов и границу между землёй и небом.</p>
+<div class="stage" id="stage">
+<img src="haze-off.png" alt="Без мода">
+<img src="haze-on.png" id="enabled" alt="Дымка Haze">
+<i aria-hidden="true"></i>
+</div>
+<div class="bar">
+<button id="off" type="button">Только off</button>
+<input type="range" min="0" max="100" value="50" id="position" aria-label="Положение разделителя">
+<button id="on" type="button">Только on</button>
+</div>
+<button type="button" id="half">Пополам</button>　<output id="share" for="position"></output>
+<p>Параметры съёмки и контрольные суммы записаны в <a href="report.json">отчёте</a>. Для проверки мелких деталей открой снимки в исходном размере <a href="haze-off.png">off</a> · <a href="haze-on.png">on</a>.</p>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const stage=byId('stage'),slider=byId('position');
+function split(x) {
+ const n=Math.max(0,Math.min(100,Math.round(x)));
+ stage.style.setProperty('--cut',n+'%');
+ slider.value=n;
+ byId('share').textContent='off '+n+'%　·　on '+(100-n)+'%';
+}
+function move(e){
+ const rect=stage.getBoundingClientRect();
+ split(100*(e.clientX-rect.left)/rect.width);
+}
+stage.onpointerdown=e=>{if(e.isPrimary){stage.setPointerCapture(e.pointerId);move(e)}};
+stage.onpointermove=e=>{if(stage.hasPointerCapture(e.pointerId))move(e)};
+slider.oninput=()=>split(+slider.value);
+byId('off').onclick=()=>split(100);
+byId('on').onclick=()=>split(0);
+byId('half').onclick=()=>split(50);
+split(50);
+</script>
+</html>
