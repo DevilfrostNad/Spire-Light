@@ -6,3 +6,4 @@ experimental/portraits/*.patch whitespace=-blank-at-eol
 experimental/detail/*.patch whitespace=-blank-at-eol
 experimental/edges/*.patch whitespace=-blank-at-eol
 experimental/photo/*.patch whitespace=-blank-at-eol
+experimental/speech/*.patch whitespace=-blank-at-eol

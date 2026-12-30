@@ -1,0 +1,55 @@
+diff --git a/crates/game/src/dialogue_view.rs b/crates/game/src/dialogue_view.rs
+index 6e25af6..0345475 100644
+--- a/crates/game/src/dialogue_view.rs
++++ b/crates/game/src/dialogue_view.rs
+@@ -1867,6 +1867,13 @@ fn lips(
+                     .iter()
+                     .find(|v| &v.name == name)
+                     .map(|v| v.envelope());
++                if let Some(fact) = facts.0.get_mut("dialogue") {
++                    fact["speech_sample"] = serde_json::json!({
++                        "at": at,
++                        "duration": line.length,
++                        "envelope": voice.map(|v| v.at(at + 0.018)),
++                    });
++                }
+                 rig.pose(line, at, voice, &mut transforms);
+             } else {
+                 let (a, b, blend) = line.shapes_at(at);
+diff --git a/crates/game/src/model_file.rs b/crates/game/src/model_file.rs
+index c7c3530..4a298ed 100644
+--- a/crates/game/src/model_file.rs
++++ b/crates/game/src/model_file.rs
+@@ -1,4 +1,5 @@
+-//! Client-only facial animation settings from the mod that supplied the MDL.
++//! Client-only facial settings from the mod supplying the MDL, or optional
++//! Spire Light presets on a small set of matching K1 base head pairs.
+ //! All changes are on private copies, after the rigid rest corrections.
+ use std::sync::Arc;
+ 
+@@ -40,6 +41,25 @@ pub fn parse(text: &str) -> Option<Settings> {
+ 
+ pub fn load(resolver: &Resolver, model: &str) -> Option<Settings> {
+     let name = model.to_ascii_lowercase();
++    if resolver.game == vfs::Game::Kotor1
++        && matches!(name.as_str(), "n_traskh" | "p_carthh" | "p_bastilah")
++        && [ResType::MDL, ResType::MDX].into_iter().all(|kind| {
++            resolver.find(&name, kind).is_some_and(|asset| {
++                asset.layer.rank == vfs::resolver::Rank::Key
++                    && asset.layer.name == "chitin.key"
++            })
++        })
++    {
++        // An imported head still uses the original owner check below.
++        // Never attach user-supplied settings to an installed model.
++        let speech = std::env::var("KJK_SPIRE_SPEECH").as_deref() == Ok("on");
++        let eyelids = if std::env::var("KJK_SPIRE_LIDS").as_deref() == Ok("on") {
++            LidGain::new(1.08, 30.0)
++        } else {
++            None
++        };
++        return (speech || eyelids.is_some()).then_some(Settings { speech, eyelids });
++    }
+     let (owner, bytes) = resolver.mod_file(&format!("models/{name}.toml"))?;
+     let layer = &resolver.find(&name, ResType::MDL)?.layer.name;
+     if layer != &format!("mod/{owner}/override") && layer != &format!("mod/{owner}") {
