@@ -7,7 +7,7 @@ try {
     $assets = Get-Content -Raw -LiteralPath 'assets/hashes.json' | ConvertFrom-Json
     $stock = $assets.'engine.zip' -eq 'f1b2fedb1bc3c916c766a7bbaa4231d81cb006fdcf1738dff6376988aae7fc40'
     if ($stock -ne $Standard.IsPresent) { throw 'Wrong KJK build for this package' }
-    $name = if ($Standard) { 'Test-Only-Stock.exe' } else { 'Spire-Light-Setup-1.2.0-x64.exe' }
+    $name = if ($Standard) { 'Test-Only-Stock.exe' } else { 'Spire-Light-Setup-1.3.0-x64.exe' }
     $out = New-Item -ItemType Directory -Force -Path 'out'
     $env:SPIRE_SETUP_EXE = Join-Path $out.FullName $name
     $env:CGO_ENABLED = '0'

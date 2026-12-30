@@ -155,6 +155,10 @@ func List(root string) ([]Entry, error) {
 
 // Import accepts one folder or ZIP. The selected original is never changed.
 func Import(root, source string) (Entry, error) {
+	return importPack(root, source, nil)
+}
+
+func importPack(root, source string, nx *nexusImport) (Entry, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	dir, err := library(root, true)
@@ -168,12 +172,15 @@ func Import(root, source string) (Entry, error) {
 	if len(c.Items) >= maxMods {
 		return Entry{}, fmt.Errorf("Достигнут предел в %d модов.", maxMods)
 	}
+	if nx != nil && c.find(nx.ID()) >= 0 {
+		return Entry{}, fmt.Errorf("Мод %s уже в списке. Перед заменой удалите его через лаунчер.", nx.Name)
+	}
 	staging, err := os.MkdirTemp(dir, ".spire-import-")
 	if err != nil {
 		return Entry{}, err
 	}
 	defer os.RemoveAll(staging)
-	item, err := pack(source, staging)
+	item, err := packWith(source, staging, nx)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -185,6 +192,12 @@ func Import(root, source string) (Entry, error) {
 		return Entry{}, fmt.Errorf("Папка %s уже существует. Она сохранена.", target)
 	} else if !os.IsNotExist(err) {
 		return Entry{}, err
+	}
+	if err = checkNexusConflicts(dir, staging, c, item.ID); err != nil {
+		return Entry{}, err
+	}
+	if nx != nil && nx.ctx.Err() != nil {
+		return Entry{}, nx.ctx.Err()
 	}
 	if err = os.Rename(staging, target); err != nil {
 		return Entry{}, err
@@ -235,6 +248,9 @@ func SetEnabled(root, id string, enabled bool) error {
 	}
 	if enabled {
 		if err = verify(dir, c.Items[n]); err != nil {
+			return err
+		}
+		if err = checkNexusConflicts(dir, filepath.Join(dir, id), c, id); err != nil {
 			return err
 		}
 	}

@@ -63,6 +63,11 @@ func InstallCatalog(root, source, id, version string, update bool) error {
 	n := c.find(id)
 	dest := filepath.Join(dir, id)
 	backup := ""
+	if n < 0 || c.Items[n].Enabled {
+		if err = checkNexusConflicts(dir, staging, c, id); err != nil {
+			return err
+		}
+	}
 	if n < 0 {
 		if update || len(c.Items) >= maxMods {
 			return errors.New("Список дополнений изменился. Откройте каталог заново.")

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"spirelight/lighting"
@@ -46,6 +47,60 @@ func TestPackagedPlayer(t *testing.T) {
 	state.p.Preset = "high"
 	state.p.Haze = false
 	state.settings["game.combat_mode"] = classic
+	ctx := context.Background()
+
+	// Run the actual profile checker against a synthetic K1R installation.
+	state.p.K1RPath = restorationCopy(t)
+	state.p.K1R = true
+	testOK(t, state.prepare(ctx))
+	if state.settings["install.k1"] != state.p.K1RPath || !strings.Contains(readTest(t, filepath.Join(s.root, runPath)), "name = \"override\"\nenabled = true") {
+		t.Fatal("K1R profile missing its patched installation or Override")
+	}
+	putTest(t, filepath.Join(s.root, k1rSaves, "slot/test.sav"), "isolated")
+	testOK(t, os.Remove(filepath.Join(state.p.K1RPath, "Override", "globalcat.2da")))
+	if state.prepare(ctx) == nil {
+		t.Fatal("partially removed K1R allowed")
+	}
+	state.p.K1R = false
+	testOK(t, state.prepare(ctx))
+	if state.settings["install.k1"] != o.K1 {
+		t.Fatal("original game path not restored")
+	}
+
+	// Import a loose Override without a mod.toml, as shipped by a K1 retexture.
+	nexus := t.TempDir()
+	stars := make([]byte, 18)
+	stars[2], stars[12], stars[14], stars[16] = 2, 2, 2, 24
+	stars = append(stars, 16, 8, 4, 240, 230, 220, 32, 12, 4, 12, 8, 4)
+	putTest(t, filepath.Join(nexus, "Override", "lsp_stars02.tga"), string(stars))
+	entry, err := mods.ImportNexus(ctx, s.root, nexus, 41, nil)
+	testOK(t, err)
+	if entry.ID != "nexus-k1-41" || readTest(t, filepath.Join(s.root, "User", "Addons", entry.ID, "Override", "lsp_stars02.tga")) != string(stars) {
+		t.Fatal("Nexus import did not preserve the K1 texture")
+	}
+	testOK(t, state.prepare(ctx))
+	data, err := state.command(ctx, "mod", "list", "--game", "k1", "--json").Output()
+	testOK(t, err)
+	var active struct {
+		OK            bool
+		Game, Profile string
+		Mods          []struct {
+			Name, Paused string
+			Enabled      bool
+		}
+	}
+	testOK(t, json.Unmarshal(data, &active))
+	loaded := false
+	for _, row := range active.Mods {
+		if row.Name == entry.ID && row.Enabled && row.Paused == "" {
+			loaded = true
+		}
+	}
+	if !active.OK || active.Game != "k1" || active.Profile != "spire-session" || !loaded {
+		t.Fatalf("KJK did not enable the imported Nexus layer: %s", data)
+	}
+	testOK(t, mods.Remove(s.root, entry.ID))
+
 	dir := filepath.Join(filepath.Dir(s.root), "test mod")
 	putTest(t, filepath.Join(dir, "mod.toml"), `[mod]
 id="demo-addon"
@@ -60,7 +115,6 @@ assets=true
 	putTest(t, filepath.Join(dir, "Override/demo.tga"), string(b))
 	_, err = mods.Import(s.root, dir)
 	testOK(t, err)
-	ctx := context.Background()
 	testOK(t, state.prepare(ctx))
 	list, err := state.command(ctx, "mod", "list", "--game", "k1", "--json").Output()
 	testOK(t, err)
@@ -72,6 +126,9 @@ assets=true
 	}
 	if strings.Contains(string(list), "spire-light-dantooine-haze") {
 		t.Fatal("disabled layer loaded")
+	}
+	if strings.Contains(string(list), entry.ID) {
+		t.Fatal("removed Nexus layer still present")
 	}
 	// Verify the benchmark entry point in the actual player build without
 	// trying to render a scene from mock game data.
@@ -87,11 +144,28 @@ assets=true
 	folder := filepath.Join(filepath.Dir(s.root), "JA")
 	putTest(t, filepath.Join(folder, "GameData/base/assets0.pk3"), "")
 	putTest(t, filepath.Join(folder, "GameData/base/ext_data/sabers/fake"), "")
-	_, err = state.academy(ctx, folder)
-	testOK(t, err)
+	// A stale path must not override a newly picked, valid installation.
+	state.settings["install.ja"] = filepath.Join(folder, "removed")
+	for _, pick := range []string{folder, filepath.Join(folder, "GameData")} {
+		path, err := state.academy(ctx, pick)
+		testOK(t, err)
+		if path != pick {
+			t.Fatalf("checked %q but returned %q", pick, path)
+		}
+	}
+	state.selectAcademy(folder, true)
 	if _, err = state.academy(ctx, o.K1); err == nil {
 		t.Fatal("KOTOR was accepted as JA")
 	}
+	state.settings["game.combat_mode"] = "advanced"
+	testOK(t, state.prepare(ctx))
+	saved, err := loadSession(s.root, changed)
+	testOK(t, err)
+	if saved.settings["game.combat_mode"] != "advanced" || saved.settings["game.saber_rules"] != "advanced" || saved.settings["install.ja"] != folder {
+		t.Fatalf("changed real-time choice: %v", saved.settings)
+	}
+	state.settings["game.combat_mode"] = classic
+	delete(state.settings, "install.ja")
 	state.p.AutoInstall = true
 	state.settings["display.lighting"] = "baked"
 	testOK(t, state.store(""))
@@ -107,6 +181,9 @@ assets=true
 	}
 	testOK(t, next.prepare(ctx))
 	testOK(t, s.uninstall())
+	if readTest(t, filepath.Join(s.root, k1rSaves, "slot/test.sav")) != "isolated" {
+		t.Fatal("K1R saves lost")
+	}
 	if readTest(t, filepath.Join(s.root, "User/saves/slot/test.sav")) != "retained" {
 		t.Fatal("save changed")
 	}

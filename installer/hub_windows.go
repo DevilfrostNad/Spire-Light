@@ -38,6 +38,8 @@ const (
 	models
 	catalog
 	downloads
+	nexus
+	restoration
 )
 
 type hub struct {
@@ -169,7 +171,7 @@ func (h *hub) draw(item *drawItem) {
 		if section == downloads {
 			section = localize
 		}
-		if section == models || section == catalog {
+		if section == models || section == catalog || section == nexus || section == restoration {
 			section = addons
 		}
 		if section == h.nav[btn] {
@@ -286,6 +288,8 @@ func (h *hub) layout() {
 	h.updatesPage()
 	h.catalogPage()
 	h.downloadsPage()
+	h.nexusPage()
+	h.restorationPage()
 }
 func (h *hub) message(t string) { set(h.status, t) }
 func (h *hub) show(page int) {
@@ -314,11 +318,17 @@ func (h *hub) refresh() {
 	}
 	h.put("mode", val)
 	h.active[h.fields[mode]] = true
-	h.put("jaFolder", fallback(opts["install.ja"], "Автоматический поиск KJK"))
-	h.put("language", choose(p.Russian, "Локализация", "Основная папка"))
+	h.put("jaFolder", fallback(opts["install.ja"], "Папка не выбрана"))
+	h.put("language", choose(p.K1R, "K1 Restoration", choose(p.Russian, "Локализация", "Основная папка")))
+	h.put("k1rPath", fallback(p.K1RPath, "Папка с K1R ещё не выбрана"))
+	h.put("k1rState", choose(p.K1R, "Активна кампания K1R   ·   Сохранения отдельно", "Кампания K1R выключена"))
+	h.put("k1rOpen", choose(p.K1R, "K1R   ·   Вкл.", "Сюжет  ·  K1R"))
+	h.active[h.fields["k1rOpen"]] = p.K1R
+	h.active[h.fields["k1rOn"]] = p.K1R
+	h.active[h.fields["k1rOff"]] = !p.K1R
 	h.put("langPath", fallback(p.RussianK1, h.s.base.K1))
-	h.active[h.fields["original"]] = !p.Russian
-	h.active[h.fields["russian"]] = p.Russian
+	h.active[h.fields["original"]] = !p.Russian && !p.K1R
+	h.active[h.fields["russian"]] = p.Russian && !p.K1R
 	h.active[h.fields["standardLight"]] = opts["display.lighting"] != "baked"
 	h.active[h.fields["mapsLight"]] = opts["display.lighting"] == "baked"
 	for k, v := range map[string]bool{"ship": p.Ship, "haze": p.Haze, "chars": p.Characters, "mesh": p.Geometry, "override": p.UseOverride, "auto": p.AutoCheck, "pbr": opts["display.pbr"] == "true", "grass": opts["display.grass"] == "true", "mouse": opts["game.controls_preset"] == "modern"} {

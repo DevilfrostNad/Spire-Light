@@ -87,40 +87,74 @@ func (h *hub) videoPage() {
 	h.line(video, "", "Лёгкая использует материалы Lite. Остальные используют Full.", 499)
 }
 func (h *hub) combatPage() {
-	h.head(combat, "Боевая система", "Управление и графика настраиваются независимо друг от друга.")
+	h.head(combat, "Боевая система", "Для классического боя достаточно обеих игр KOTOR.")
 	h.btn(combat, classic, "Classic KOTOR", 264, 167, 326, 52, "", func() {
 		h.change(func(s *session) { s.settings["game.combat_mode"] = classic })
 	})
-	h.btn(combat, "ja", "Jedi Academy", 606, 167, 344, 52, "", func() { h.setAcademy("", "ja") })
+	h.btn(combat, "ja", "Jedi Academy", 606, 167, 344, 52, "", func() { h.setAcademy("", true) })
 	h.txt(combat, "", "Тактическая пауза и очередь действий", 264, 229, 328, 25, 15, soft, false)
 	h.txt(combat, "", "Бой в реальном времени", 606, 229, 340, 25, 15, soft, false)
-	h.sub(combat, "Папка Jedi Academy", 286)
-	h.txt(combat, "jaFolder", "", 264, 324, 475, 42, 15, soft, false)
-	h.btn(combat, "", "Выбрать папку…", 751, 324, 199, 42, "accent", func() {
+	h.txt(combat, "", "Папка Jedi Academy", 264, 276, 326, 42, 18, snow, true)
+	h.btn(combat, "jaCheck", "Проверить", 606, 276, 139, 42, "", func() { h.setAcademy("", false) })
+	h.btn(combat, "", "Выбрать папку…", 757, 276, 193, 42, "accent", func() {
 		if dir := desktop.Folder(h.hwnd, "Папка Jedi Academy или GameData"); dir != "" {
-			h.setAcademy(dir, "")
+			h.setAcademy(dir, false)
 		}
 	})
-	h.pair(combat, "mouse", "Современное управление WASD в классическом режиме", 264, 411, 686, func() {
+	h.txt(combat, "jaFolder", "", 264, 327, 686, 27, 15, soft, false)
+	h.txt(combat, "jaStatus", "Нажмите «Проверить», чтобы найти игру в указанной папке, Steam или GOG.", 264, 357, 686, 29, 15, ice, false)
+	h.pair(combat, "mouse", "Современное управление WASD в классическом режиме", 264, 420, 686, func() {
 		h.change(func(s *session) {
 			s.settings["game.controls_preset"] = choose(s.settings["game.controls_preset"] == "modern", "classic", "modern")
 		})
 	})
 	h.line(combat, "", "В игре F7 переключает бой, если найдены файлы Jedi Academy.", 494)
 }
-func (h *hub) setAcademy(dir, mode string) {
+
+func (h *hub) setAcademy(dir string, enable bool) {
+	checkOnly := dir == "" && !enable
+	if checkOnly {
+		if err := h.s.ready(); err != nil {
+			h.put("jaStatus", err.Error())
+			return
+		}
+	}
+	h.put("jaStatus", "Проверяем файлы Jedi Academy…")
 	h.work("Ищем Jedi Academy…", false, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
 		ctx, stop := context.WithTimeout(ctx, 40*time.Second)
 		defer stop()
-		path, err := s.academy(ctx, dir)
+		var path string
+		var err error
+		if dir == "" {
+			path, err = s.findAcademy(ctx)
+		} else {
+			path, err = s.academy(ctx, dir)
+		}
+		// h.work cloned the settings. Save the verified installation before
+		// displaying it, without switching combat on a simple folder check.
+		if err == nil && (enable || path != s.settings["install.ja"]) {
+			s.selectAcademy(path, enable)
+			err = s.store("")
+		}
 		return func() {
-			h.change(func(x *session) {
-				x.settings["install.ja"] = path
-				if mode != "" {
-					x.settings["game.combat_mode"] = mode
+			if err != nil {
+				status := err.Error()
+				if path != "" {
+					status = "Игра найдена, но сохранить настройки не удалось."
 				}
-			})
-		}, err
+				h.put("jaStatus", status)
+				if checkOnly {
+					h.message("Проверка Jedi Academy завершена")
+				} else {
+					h.fail(err)
+				}
+				return
+			}
+			h.s.settings = s.settings
+			h.refresh()
+			h.put("jaStatus", "KJK распознал файлы Jedi Academy. Бой в реальном времени доступен.")
+			h.message(choose(enable, "Включён режим Jedi Academy", "Папка проверена. Режим боя не изменён."))
+		}, nil
 	})
 }
 
@@ -135,7 +169,7 @@ func (h *hub) languagePage() {
 	h.btn(localize, "", "Проверить файлы", 734, 157, 216, 44, "", func() { h.checkLanguage(fallback(h.s.p.RussianK1, h.s.base.K1), false) })
 	h.line(localize, "langPath", "", 222)
 	h.line(localize, "langInfo", "Язык озвучки и роликов нужно проверить в игре.", 252)
-	h.btn(localize, "original", "Основная папка KOTOR I", 264, 302, 334, 46, "", func() { h.change(func(s *session) { s.p.Russian = false }) })
+	h.btn(localize, "original", "Основная папка KOTOR I", 264, 302, 334, 46, "", func() { h.change(func(s *session) { s.p.K1R = false; s.p.Russian = false }) })
 	h.btn(localize, "russian", "Папка с переводом", 610, 302, 340, 46, "", func() { h.checkLanguage(fallback(h.s.p.RussianK1, h.s.base.K1), true) })
 	h.pair(localize, "override", "Подключить Override перевода, включая другие замены", 264, 368, 686, func() { h.change(func(s *session) { s.p.UseOverride = !s.p.UseOverride }) })
 	h.line(localize, "", "Установите перевод от авторов в отдельную копию KOTOR I. Выберите её", 434)
@@ -144,6 +178,9 @@ func (h *hub) languagePage() {
 }
 func (h *hub) checkLanguage(path string, activate bool) {
 	h.work("Проверяем текст, звук и ролики…", false, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
+		if overlap(path, s.p.K1RPath) {
+			return nil, fmt.Errorf("Для перевода и K1R нужны разные копии игры.")
+		}
 		info, err := localization(path, s.base.K2)
 		if err != nil {
 			return nil, err
@@ -164,13 +201,14 @@ func (h *hub) checkLanguage(path string, activate bool) {
 				}
 				next.p.RussianK1 = path
 				if activate {
+					next.p.K1R = false
 					next.p.Russian = true
 				}
 				if info.Overrides && !strings.EqualFold(path, s.p.RussianK1) {
 					next.p.UseOverride = false
 				}
 			})
-			if !h.s.p.Russian {
+			if h.s.p.K1R || !h.s.p.Russian {
 				h.message("Для запуска выберите «Папка с переводом»")
 			}
 		}, nil

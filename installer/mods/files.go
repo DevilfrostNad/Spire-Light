@@ -116,7 +116,7 @@ func localFile(file string, original fs.FileInfo) (io.ReadCloser, error) {
 	return os.Open(file)
 }
 
-func scan(source string, zipFile *zip.ReadCloser, verify bool) ([]part, error) {
+func scan(source string, zipFile *zip.ReadCloser, verify bool, nx *nexusImport) ([]part, error) {
 	var parts []part
 	var total int64
 	var prefix string
@@ -190,6 +190,9 @@ func scan(source string, zipFile *zip.ReadCloser, verify bool) ([]part, error) {
 		if err != nil {
 			return nil, err
 		}
+	}
+	if nx != nil {
+		return nx.convert(parts)
 	}
 	if !manifest {
 		return nil, errors.New("Не найден mod.toml. Выберите папку или ZIP одного мода KJK для KOTOR I.")
@@ -278,6 +281,10 @@ func (p part) transfer(dest string, digest io.Writer, meta *bytes.Buffer, buf []
 
 // An empty destination means verify the exact installed tree without copying.
 func pack(source, dest string) (installed, error) {
+	return packWith(source, dest, nil)
+}
+
+func packWith(source, dest string, nx *nexusImport) (installed, error) {
 	var item installed
 	source = filepath.Clean(source)
 	st, err := os.Lstat(source)
@@ -300,14 +307,19 @@ func pack(source, dest string) (installed, error) {
 			return item, err
 		}
 	}
-	parts, err := scan(source, archive, dest == "")
+	parts, err := scan(source, archive, dest == "", nx)
 	if err != nil {
 		return item, err
 	}
 	digest := sha256.New()
 	buf := make([]byte, 128<<10)
 	var meta bytes.Buffer
-	for _, p := range parts {
+	for i, p := range parts {
+		if nx != nil {
+			if err = nx.tick(i, len(parts)); err != nil {
+				return item, err
+			}
+		}
 		if err = p.transfer(dest, digest, &meta, buf); err != nil {
 			return item, err
 		}

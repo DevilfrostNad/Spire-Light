@@ -68,7 +68,7 @@ func (h *hub) catalogPage() {
 	h.txt(catalog, "", "Подсветка панелей активна с материалами Full. На «Лёгкой» она приостановлена.", 264, 455, 690, 25, 15, soft, false)
 	h.btn(catalog, "", "К модам", 264, 491, 174, 42, "", func() { h.show(addons) })
 	h.btn(catalog, "", "Проверить версии", 450, 491, 241, 42, "", func() { h.lookup(false) })
-	h.btn(catalog, "", "Автообновление", 703, 491, 247, 42, "", func() { h.show(updates) })
+	h.btn(catalog, "", "Nexus Mods", 703, 491, 247, 42, "accent", func() { h.show(nexus) })
 }
 func (h *hub) downloadsPage() {
 	h.head(downloads, "Русский текст и озвучка", "KotOR Russian Project   /   Mechanics VoiceOver    ·    Яндекс Диск авторов")

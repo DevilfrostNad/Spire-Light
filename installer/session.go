@@ -24,6 +24,8 @@ const (
 // Separate launcher state from the immutable setup record. KJK keeps ownership
 // of its own options, including F7 and values edited inside the game.
 type preferences struct {
+	K1R                                          bool   `json:",omitempty"`
+	K1RPath                                      string `json:",omitempty"`
 	Preset                                       string
 	Geometry, Ship, Haze, Characters             bool
 	Russian, LocalModels, UseOverride, AutoCheck bool
@@ -73,7 +75,9 @@ func validPreset(name string) bool { return name == "balanced" || name == "lite"
 
 func (s session) effective() installation {
 	i := s.base
-	if s.p.Russian && s.p.RussianK1 != "" {
+	if s.p.K1R {
+		i.K1 = s.p.K1RPath
+	} else if s.p.Russian && s.p.RussianK1 != "" {
 		i.K1 = s.p.RussianK1
 	}
 	i.Preset = s.p.Preset
@@ -144,7 +148,7 @@ name = "install"
 kind = "override"
 name = "override"
 `)
-	fmt.Fprintf(&out, "enabled = %t\n", s.p.Russian && s.p.UseOverride)
+	fmt.Fprintf(&out, "enabled = %t\n", s.p.K1R || (s.p.Russian && s.p.UseOverride))
 	out.WriteString(`[[layers]]
 kind = "workshop"
 name = "workshop"
@@ -191,32 +195,17 @@ enabled = false
 func (s session) command(ctx context.Context, args ...string) *exec.Cmd {
 	i := s.effective()
 	cmd := i.command(ctx, s.root, args...)
+	if s.p.K1R {
+		for j, key := range cmd.Env {
+			if strings.HasPrefix(key, "KJK_SAVES=") {
+				cmd.Env[j] = "KJK_SAVES=" + filepath.Join(s.root, k1rSaves)
+			}
+		}
+	}
 	if path := s.settings["install.ja"]; path != "" {
 		cmd.Env = append(cmd.Env, "KJK_JA="+path)
 	}
 	return cmd
-}
-func (s session) academy(ctx context.Context, folder string) (string, error) {
-	args := []string{"installs", "--json"}
-	if folder != "" {
-		args = append(args, "--check", "ja", folder)
-	}
-	data, err := s.command(ctx, args...).Output()
-	if err != nil {
-		return "", fmt.Errorf("Не удалось проверить Jedi Academy. %w", err)
-	}
-	var report struct {
-		Games []struct{ Game, Status, Path string }
-	}
-	if err := json.Unmarshal(data, &report); err != nil {
-		return "", err
-	}
-	for _, g := range report.Games {
-		if g.Game == "ja" && g.Status == "found" && g.Path != "" {
-			return g.Path, nil
-		}
-	}
-	return "", fmt.Errorf("Нужна установленная Jedi Academy. Выберите папку с GameData или вернитесь к классическому бою.")
 }
 
 func (s session) prepare(ctx context.Context) error {
@@ -233,10 +222,20 @@ func (s session) prepare(ctx context.Context) error {
 	if err := checkProfile(s.root, s.base); err != nil {
 		return err
 	}
-	if s.settings["game.combat_mode"] == "ja" || s.settings["game.combat_mode"] == "advanced" {
-		if _, err := s.academy(ctx, s.settings["install.ja"]); err != nil {
+	if s.p.K1R {
+		if err := s.prepareK1R(); err != nil {
 			return err
 		}
+	}
+	if mode := s.settings["game.combat_mode"]; mode == "ja" || mode == "advanced" {
+		path, err := s.findAcademy(ctx)
+		if err != nil {
+			return err
+		}
+		// Preserve the chosen mode and repair earlier launcher versions that
+		// saved only combat_mode. KJK reads saber_rules separately at startup.
+		s.selectAcademy(path, false)
+		s.settings["game.saber_rules"] = mode
 	}
 	extra, err := mods.LayersFor(s.root, s.p.Ship && s.p.Preset != "lite")
 	if err != nil {

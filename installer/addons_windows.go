@@ -23,7 +23,8 @@ func (h *hub) modPages() {
 		h.change(func(s *session) { s.p.Characters = !s.p.Characters })
 	})
 	h.btn(addons, "", "Выбрать модели…", 622, 207, 328, 40, "accent", func() { h.show(models) })
-	h.btn(addons, "", "Каталог модов", 264, 272, 328, 40, "accent", func() { h.show(catalog) })
+	h.btn(addons, "", "Каталог модов", 264, 272, 172, 40, "accent", func() { h.show(catalog) })
+	h.btn(addons, "", "Nexus Mods", 448, 272, 144, 40, "accent", func() { h.show(nexus) })
 	h.btn(addons, "", "Из папки…", 622, 272, 153, 40, "", func() {
 		if dir := desktop.Folder(h.hwnd, "Папка мода KJK с mod.toml"); dir != "" {
 			h.importMod(dir)
@@ -40,8 +41,9 @@ func (h *hub) modPages() {
 	for j, key := range []string{"enable", "earlier", "later", "remove"} {
 		h.btn(addons, key, []string{"Включить", "Раньше", "Позже", "Удалить"}[j], 264+j*175, 409, 161, 42, choose(j == 3, "warn", ""), func() { h.editMod(key) })
 	}
-	h.line(addons, "", "Версии из каталога обновляются отдельно от ваших локальных файлов.", 477)
-	h.line(addons, "", "При замене одного и того же файла приоритет у загруженного позже.", 504)
+	h.btn(addons, "k1rOpen", "Сюжет  ·  K1R", 264, 482, 161, 46, "accent", func() { h.show(restoration) })
+	h.txt(addons, "", "Восстановление вырезанного контента", 445, 479, 505, 26, 16, snow, true)
+	h.txt(addons, "", "Отдельная копия KOTOR I и свои сохранения", 445, 506, 505, 24, 15, soft, false)
 	h.head(models, "Модели сообщества", "Нажмите на имя автора, чтобы открыть страницу мода. Для 7z и RAR выберите папку.")
 	for j, src := range characters.Sources {
 		y := 151 + 48*j
@@ -136,7 +138,7 @@ func (h *hub) refreshMods() {
 		return
 	}
 	m := h.items[h.cursor]
-	h.put("modName", fmt.Sprintf("%d / %d    ·    %s    ·    %s    %s", h.cursor+1, n, choose(m.Enabled, "Вкл.", "Выкл."), m.Name, m.Version))
+	h.put("modName", fmt.Sprintf("%d / %d    ·    %s    ·    %s    %s", h.cursor+1, n, choose(m.Enabled, "Вкл.", "Выкл."), m.Name, choose(m.IsNexus(), "·  Nexus", m.Version)))
 	h.put("enable", choose(m.Enabled, "Отключить", "Включить"))
 }
 func (h *hub) importMod(path string) {

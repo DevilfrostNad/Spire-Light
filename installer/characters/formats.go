@@ -10,7 +10,19 @@ import (
 // Fast K1 header gates matching the 0.8 builder. Actual rendering and
 // complete model decoding remain the domain of the engine.
 func checkHeader(name string, head []byte, files entries) error {
-	size := files[name].size
+	size := int64(-1)
+	if mdx := files[name[:len(name)-len(path.Ext(name))]+".mdx"]; mdx != nil {
+		size = mdx.size
+	}
+	return ValidateHeader(name, head, files[name].size, size)
+}
+
+// ValidateHeader checks the first up to 128 bytes and the declared sizes.
+// A negative mdxSize means that there is no companion vertex buffer.
+func ValidateHeader(name string, head []byte, size, mdxSize int64) error {
+	if size < 0 || int64(len(head)) < min(size, 56) {
+		return fmt.Errorf("Не удалось прочитать заголовок %s.", name)
+	}
 	invalid := fmt.Errorf("Файл %s повреждён или имеет неподдерживаемый формат.", name)
 	u16 := func(at int) int64 { return int64(binary.LittleEndian.Uint16(head[at:])) }
 	u32 := func(at int) int64 { return int64(binary.LittleEndian.Uint32(head[at:])) }
@@ -25,8 +37,7 @@ func checkHeader(name string, head []byte, files entries) error {
 		if u32(0) != 0 || u32(4) != size-12 || u32(52) < 196 || u32(52) > size-12-80 {
 			return invalid
 		}
-		mdx := files[name[:len(name)-4]+".mdx"]
-		if mdx == nil || mdx.size != u32(8) {
+		if mdxSize != u32(8) {
 			return fmt.Errorf("Размер MDX не совпадает с заголовком %s.", name)
 		}
 	case ".tga":
