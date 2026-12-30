@@ -1,14 +1,16 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
 func hideConsole(c *exec.Cmd) {
-	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000}
 }
 
 func reparse(info os.FileInfo) bool {
@@ -34,4 +36,21 @@ func instanceLock() (func(), bool) {
 			syscall.CloseHandle(syscall.Handle(h))
 		}
 	}, h != 0 && err != syscall.ERROR_ALREADY_EXISTS
+}
+
+// A freshly executed image can remain briefly locked by Windows, including
+// after Wait returns. Retry only lock-related Win32 errors, including during
+// rollback. Never terminate the holder or delete the target to force a move.
+func movePath(from, to string) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for delay := 40 * time.Millisecond; ; delay = min(delay*2, 400*time.Millisecond) {
+		err := os.Rename(from, to)
+		if err == nil || time.Now().After(deadline) {
+			return err
+		}
+		if !errors.Is(err, syscall.ERROR_ACCESS_DENIED) && !errors.Is(err, syscall.Errno(32)) && !errors.Is(err, syscall.Errno(33)) {
+			return err
+		}
+		time.Sleep(delay)
+	}
 }

@@ -2,3 +2,4 @@
 /assets/hashes.json
 *.exe
 **/__pycache__/
+/*.syso

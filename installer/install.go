@@ -280,7 +280,21 @@ func writeRecord(root string, i installation) error {
 	if err != nil {
 		return err
 	}
-	return save(root, recordPath, data)
+	// A failed shortcut metadata refresh must not truncate an existing record.
+	path := filepath.Join(root, recordPath)
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".record-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return movePath(tmp.Name(), path)
 }
 
 // Move old paths only after validation. On error, reverse each completed
@@ -296,7 +310,7 @@ func replace(root, stage string, parts []string) error {
 		if err := os.MkdirAll(filepath.Dir(to), 0755); err != nil {
 			return err
 		}
-		if err := os.Rename(from, to); err != nil {
+		if err := movePath(from, to); err != nil {
 			return err
 		}
 		moves = append(moves, step{from, to})
@@ -321,7 +335,7 @@ func replace(root, stage string, parts []string) error {
 	if err != nil {
 		for idx := len(moves) - 1; idx >= 0; idx-- {
 			m := moves[idx]
-			if rollback := os.Rename(m.to, m.from); rollback != nil {
+			if rollback := movePath(m.to, m.from); rollback != nil {
 				return fmt.Errorf("Обновление прервано. Резервная папка %s. %w", backup, rollback)
 			}
 		}
