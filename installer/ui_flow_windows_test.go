@@ -68,12 +68,21 @@ func TestSetupEXE(t *testing.T) {
 		})
 	}
 	host = findWindow()
+	// Enumerate buttons in our window. Control IDs grow with each new page,
+	// including controls that are currently hidden.
+	buttonClass := utf("BUTTON")
+	nextButton := user32.NewProc("FindWindowExW")
 	button := func(caption string) uintptr {
 		return waitFor(caption, 65*time.Second, func() uintptr {
 			var b [160]uint16
-			for id := uintptr(101); id < 420; id++ {
-				h, _, _ := user32.NewProc("GetDlgItem").Call(host, id)
-				if h == 0 || !owner(h) {
+			var h uintptr
+			for {
+				h, _, _ = nextButton.Call(host, h, ptr(buttonClass), 0)
+				runtime.KeepAlive(buttonClass)
+				if h == 0 {
+					break
+				}
+				if !owner(h) {
 					continue
 				}
 				if on, _, _ := user32.NewProc("IsWindowVisible").Call(h); on == 0 {
@@ -84,6 +93,10 @@ func TestSetupEXE(t *testing.T) {
 				}
 				n, _, _ := sendMsg.Call(h, 0x0d, uintptr(len(b)), uintptr(unsafe.Pointer(&b[0])))
 				if n > 0 && n < uintptr(len(b)) && syscall.UTF16ToString(b[:n]) == caption {
+					if caption == "Свойства KOTOR I" {
+						id, _, _ := user32.NewProc("GetDlgCtrlID").Call(h)
+						t.Logf("Steam properties button ID %d", id)
+					}
 					return h
 				}
 			}
