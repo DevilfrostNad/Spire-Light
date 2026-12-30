@@ -224,9 +224,14 @@ func TestTransparencyMatchesInBothFrames(t *testing.T) {
 	for merge, flag := range map[bool]string{true: "1", false: "0"} {
 		cfg := Config{MergeTransparency: merge}
 		cfg.Edges.SSR = true
+		cfg.Motion.Feet = "collision"
+		cfg.Motion.FreezeSway = true
 		for _, after := range []bool{false, true} {
 			var seen []string
 			env := cfg.environment("work", after)
+			if !slices.Contains(env, "KJK_FOOT_PLANT=collision") || !slices.Contains(env, "KJK_DANGLY=off") {
+				t.Fatal("motion settings differed between frames")
+			}
 			if !slices.Contains(env, "KJK_SPIRE_SSR_EDGES=on") || !slices.Contains(env, "KJK_SPIRE_CONTACT_EDGES=off") {
 				t.Fatal("filters differed between frames")
 			}

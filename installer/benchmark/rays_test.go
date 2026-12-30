@@ -44,7 +44,12 @@ func TestEdgeEnvironmentInBenchmark(t *testing.T) {
 	t.Setenv("KJK_SPIRE_SSR_EDGES", "stale")
 	var c Config
 	c.Edges.Contact = true
+	c.Motion.Feet = "off"
+	c.Motion.FreezeCloth = true
 	env := c.environment("work")
+	if !slices.Contains(env, "KJK_FOOT_PLANT=off") || !slices.Contains(env, "KJK_LOOSE=off") {
+		t.Fatal("mismatched benchmark motion settings")
+	}
 	if !slices.Contains(env, "KJK_SPIRE_SSR_EDGES=off") || !slices.Contains(env, "KJK_SPIRE_CONTACT_EDGES=on") || slices.Contains(env, "KJK_SPIRE_SSR_EDGES=stale") {
 		t.Fatal("mismatched benchmark filters")
 	}

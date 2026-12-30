@@ -30,6 +30,7 @@ type Config struct {
 	MergeTransparency           bool
 	LightmapGuard               bool
 	Edges                       discover.EdgeFilters
+	Motion                      discover.Motion
 }
 
 // The detailed pass replaces the original smoothing for this comparison.
@@ -221,7 +222,7 @@ func (cfg Config) environment(work string, after bool) []string {
 	if after && cfg.Portraits {
 		portraits = "on"
 	}
-	return append(cfg.Edges.Environment(env), discover.BlendEnv(cfg.MergeTransparency),
+	return append(cfg.Edges.Environment(cfg.Motion.Environment(env)), discover.BlendEnv(cfg.MergeTransparency),
 		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
 		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
 		"KJK_KOTOR1="+cfg.K1, "KJK_KOTOR2="+cfg.K2, "KJK_SPIRE_MODELS="+models, "KJK_SPIRE_DETAIL="+people, "KJK_SPIRE_PORTRAITS="+portraits,

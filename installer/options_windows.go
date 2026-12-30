@@ -90,8 +90,9 @@ func (h *hub) videoPage() {
 	h.txt(video, "portraitHint", "", 264, 435, 686, 25, 15, ice, false)
 	h.txt(video, "detailHint", "", 264, 460, 686, 25, 15, soft, false)
 	h.btn(video, "", "Детализация моделей", 264, 497, 224, 43, "accent", func() { h.show(detail) })
-	h.btn(video, "", "Эффекты", 500, 497, 214, 43, "accent", func() { h.show(effects) })
-	h.btn(video, "", "К сравнению", 726, 497, 224, 43, "accent", func() { h.show(portraits) })
+	h.btn(video, "", "Эффекты", 500, 497, 130, 43, "accent", func() { h.show(effects) })
+	h.btn(video, "", "Движение", 642, 497, 136, 43, "accent", func() { h.show(movement) })
+	h.btn(video, "", "К сравнению", 790, 497, 160, 43, "accent", func() { h.show(portraits) })
 }
 
 func (h *hub) togglePortraits() {
@@ -359,7 +360,7 @@ func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progre
 		exe := filepath.Join(s.root, playerPath)
 		result, err = benchmark.Run(ctx, benchmark.Config{
 			Scene: scene, Exe: exe, Profile: profile,
-			MergeTransparency: i.mergeTransparency, Edges: i.edges,
+			MergeTransparency: i.mergeTransparency, Edges: i.edges, Motion: i.motion,
 			LightmapGuard: s.p.LightmapGuard,
 			K1:            i.K1, K2: i.K2, Settings: s.settings,
 			Geometry: i.Geometry, Portraits: i.portraits, Detail: i.detail.flag(),

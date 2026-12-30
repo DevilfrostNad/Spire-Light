@@ -19,7 +19,7 @@ type Result struct {
 	Frames, Samples                    int
 	Size                               string
 	BakedFallback                      bool
-	EdgeFilters                        string
+	EdgeFilters, Motion                string
 	LightmapGuard                      bool
 	RaysRequested, RaysActive          bool
 	MergeTransparency                  bool
@@ -44,6 +44,9 @@ func (r Result) String() string {
 	}
 	if r.LightmapGuard {
 		line += "\nВключена защита стыков карты освещения."
+	}
+	if r.Motion != "" {
+		line += "\nДвижение — " + r.Motion + "."
 	}
 	if r.EdgeFilters != "" {
 		line += "\nЗапрошены фильтры границ — " + r.EdgeFilters + "."

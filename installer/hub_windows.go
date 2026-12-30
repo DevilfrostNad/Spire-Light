@@ -48,6 +48,7 @@ const (
 	scaling
 	colour
 	rays
+	movement
 )
 
 type hub struct {
@@ -181,7 +182,7 @@ func (h *hub) draw(item *drawItem) {
 		if section == playtime {
 			section = home
 		}
-		if section == detail || section == effects || section == scaling || section == colour || section == rays {
+		if section == detail || section == effects || section == scaling || section == colour || section == rays || section == movement {
 			section = video
 		}
 		if section == downloads {
@@ -301,6 +302,7 @@ func (h *hub) layout() {
 	h.scalingPage()
 	h.colourPage()
 	h.rayPage()
+	h.motionPage()
 	h.combatPage()
 	h.modPages()
 	h.languagePage()
@@ -367,6 +369,7 @@ func (h *hub) refresh() {
 	h.refreshEffects()
 	h.refreshScaling()
 	h.refreshColour()
+	h.refreshMotion()
 	h.refreshScene()
 	h.refreshDetail()
 	h.refreshPortrait()
@@ -397,7 +400,7 @@ func (h *hub) change(fn func(*session)) {
 		h.fail(err)
 		return
 	}
-	if !maps.Equal(h.s.settings, s.settings) || h.s.p.Edges != s.p.Edges || h.s.p.LightmapGuard != s.p.LightmapGuard {
+	if !maps.Equal(h.s.settings, s.settings) || h.s.p.Motion != s.p.Motion || h.s.p.Edges != s.p.Edges || h.s.p.LightmapGuard != s.p.LightmapGuard {
 		h.clearMeasurement()
 	}
 	h.s = s

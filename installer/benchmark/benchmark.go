@@ -31,6 +31,7 @@ type Config struct {
 	MergeTransparency    bool
 	LightmapGuard        bool
 	Edges                discover.EdgeFilters
+	Motion               discover.Motion
 	Grass, Detail        string
 }
 
@@ -152,6 +153,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.Size = size
 	res.MergeTransparency = cfg.MergeTransparency
 	res.EdgeFilters = cfg.Edges.Description()
+	res.Motion = cfg.Motion.Description()
 	res.LightmapGuard = cfg.LightmapGuard
 	res.RaysRequested = settings["display.shadows"] == "ultra"
 	res.FSRRequested = strings.HasPrefix(strings.TrimSpace(settings["display.msaa"]), "fsr_")
@@ -263,7 +265,7 @@ func (c Config) environment(work string) []string {
 	if ja := c.Settings["install.ja"]; ja != "" {
 		env = append(env, "KJK_JA="+ja)
 	}
-	return append(c.Edges.Environment(env), discover.BlendEnv(c.MergeTransparency),
+	return append(c.Edges.Environment(c.Motion.Environment(env)), discover.BlendEnv(c.MergeTransparency),
 		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
 		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
 		"KJK_KOTOR1="+c.K1, "KJK_KOTOR2="+c.K2, "KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_DETAIL="+detail,

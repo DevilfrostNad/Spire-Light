@@ -31,6 +31,7 @@ type preferences struct {
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
 	LightmapGuard                                bool                 `json:",omitempty"`
+	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
 	MergeTransparency                            bool                 `json:",omitempty"`
 	Portraits                                    bool                 `json:",omitempty"`
@@ -95,6 +96,7 @@ func (s session) effective() installation {
 	i.Preset = s.p.Preset
 	i.mergeTransparency = s.p.MergeTransparency
 	i.edges = s.edgeFilters()
+	i.motion = s.p.Motion
 	if i.Enhanced {
 		i.detail = s.p.Detail
 	}

@@ -108,6 +108,9 @@ func (cfg Config) page(before []byte, after shot, pack bool) []byte {
 	if cfg.LightmapGuard {
 		info = append(info, "На обоих кадрах включена защита стыков карты освещения.")
 	}
+	if motion := cfg.Motion.Description(); motion != "" {
+		info = append(info, "Движение на обоих кадрах — "+motion+".")
+	}
 	if edges := cfg.Edges.Description(); edges != "" {
 		info = append(info, "На обоих кадрах запрошены фильтры границ — "+edges+".")
 	}

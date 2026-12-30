@@ -10,6 +10,7 @@ on:
       - 'installer/**/*.wesl'
       - 'installer/tools/*.cjs'
       - 'testing/taris/*.cjs'
+      - 'testing/dantooine/*.cjs'
       - 'installer/go.mod'
       - 'installer/resources/*.manifest'
       - 'installer/tools/*.ps1'
@@ -50,8 +51,8 @@ jobs:
           name: installer-ui
           path: ${{ runner.temp }}/preview/*.png
           if-no-files-found: warn
-      - name: Test the local mask editor, Taris combat and droid movement
-        run: node --test installer/tools/test-mask.cjs testing/taris/test-weapons.cjs testing/taris/test-pivot.cjs
+      - name: Test the local mask editor, Taris combat and character movement
+        run: node --test installer/tools/test-mask.cjs testing/taris/test-weapons.cjs testing/taris/test-pivot.cjs testing/dantooine/test-gait.cjs
       - name: Check both presets against the stock KJK CLI
         working-directory: installer
         env:

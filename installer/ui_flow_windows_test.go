@@ -195,6 +195,19 @@ func TestSetupEXE(t *testing.T) {
 	click("Лёгкая")
 	control("STATIC", "Сглаживание моделей")
 	control("STATIC", "Кожа, глаза и волосы")
+	click("Движение")
+	click("Без коррекции")
+	control("STATIC", "Игра оставляет положение ног из исходной анимации.")
+	click("Плащи и мантии   ·   Авто")
+	button("Плащи и мантии   ·   Выкл.")
+	click("Колебания   ·   Вкл.")
+	button("Колебания   ·   Выкл.")
+	click("Сбросить движение")
+	button("Колебания   ·   Вкл.")
+	button("Плащи и мантии   ·   Авто")
+	click("По сетке пола")
+	control("STATIC", "Стопы следуют сетке проходимости. Мелкие неровности пола игнорируются.")
+	click("К графике")
 	click("Детализация моделей")
 	findControl("BUTTON", "Отчёт за последний запуск", i.Enhanced)
 	groups := []string{"Персонажи и одежда", "Броня", "Оружие", "Дроиды"}
@@ -301,6 +314,9 @@ func TestSetupEXE(t *testing.T) {
 	}
 	if state.settings["display.msaa"] != "fsr_quality" || state.settings["display.frame_gen"] != "off" || state.settings["display.frame_limit"] != "60" || state.settings["display.effects"] != "low" {
 		t.Fatal("portable settings did not persist")
+	}
+	if state.p.Motion.Feet != "collision" || state.p.Motion.FreezeCloth || state.p.Motion.FreezeSway {
+		t.Fatal("motion choices did not persist")
 	}
 	if !state.p.LightmapGuard || state.settings["display.shadows"] != "high" || state.settings["display.exposure_bias"] != "0.0" {
 		t.Fatal("RT and colour choices did not persist")
