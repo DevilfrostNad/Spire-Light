@@ -21,6 +21,7 @@ import (
 // it is so KJK resolves mod folders relative to the original TOML file.
 // Run reads Settings without changing it.
 type Config struct {
+	Scene                Scene
 	Exe, Profile, K1, K2 string
 	Settings             map[string]string
 	Geometry, Portraits  bool
@@ -28,17 +29,50 @@ type Config struct {
 }
 
 const (
-	module   = "danm14aa"
+	Dantooine Scene = iota
+	EndarSpire
+)
+
+const (
 	defaults = "1920x1080"
 	warmup   = 5
 	measure  = 8
 	timeout  = 4 * time.Minute
 )
 
-// Same camera as testing/dantooine. The simulation runs throughout the
-// sample. The first measured dump resets the window in console/vitals.rs.
-func script() string {
-	return fmt.Sprintf("wait world; camera 163.2 139.3 2.4 90 -5 40; dump ready; wait %ds; dump start; wait %ds; dump end; quit", warmup, measure)
+// Scene selects one of the tested cameras. The zero value keeps the
+// original Dantooine benchmark for existing callers.
+type Scene int
+
+func (s Scene) Name() string {
+	switch s {
+	case Dantooine:
+		return "Дантуин"
+	case EndarSpire:
+		return "Эндар Спайр"
+	default:
+		return ""
+	}
+}
+
+func (s Scene) module() string {
+	if s == EndarSpire {
+		return "end_m01aa"
+	}
+	return "danm14aa"
+}
+
+// Keep simulation running through the sample. The initial conversation
+// would override the corridor camera, so walk the module without scripts.
+func (s Scene) arguments(profile, size string) []string {
+	args := []string{"--profile", profile, "play", "--stage", s.module()}
+	camera := "163.2 139.3 2.4 90 -5 40"
+	if s == EndarSpire {
+		camera = "21.35 20.25 0.08 13 -4 38"
+		args = append(args, "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0")
+	}
+	script := fmt.Sprintf("wait world; camera %s; dump ready; wait %ds; dump start; wait %ds; dump end; quit", camera, warmup, measure)
+	return append(args, "--headless", "--size", size, "--cmds", script)
 }
 
 // Run blocks until completion or cancellation. The optional progress
@@ -79,12 +113,12 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 		return res, err
 	}
 	size := settings["display.size"]
-	cmd := exec.CommandContext(ctx, cfg.Exe, "--profile", cfg.Profile, "play", "--stage", module, "--headless", "--size", size, "--cmds", script())
+	cmd := exec.CommandContext(ctx, cfg.Exe, cfg.Scene.arguments(cfg.Profile, size)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work)
 	cmd.WaitDelay = 2 * time.Second
 	hideConsole(cmd)
-	progress(10, "Загрузка Дантуина · "+size)
+	progress(10, cfg.Scene.Name()+" · Загрузка · "+size)
 	err = execute(cmd, progress)
 	if stopped := interrupted(ctx); stopped != nil {
 		return res, stopped
@@ -97,7 +131,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	if err != nil {
 		return res, err
 	}
-	res, err = readResult(folder)
+	res, err = cfg.Scene.readResult(folder)
 	if err != nil {
 		return Result{}, err
 	}
@@ -106,7 +140,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	}
 	res.Size = size
 	res.BakedFallback = cfg.Settings["display.lighting"] == "baked"
-	progress(100, "Тест завершён")
+	progress(100, "Завершение проверки…")
 	return res, nil
 }
 
@@ -121,6 +155,9 @@ func interrupted(ctx context.Context) error {
 }
 
 func (c Config) settings() (map[string]string, error) {
+	if c.Scene.Name() == "" {
+		return nil, errors.New("Неизвестная сцена теста.")
+	}
 	for _, item := range []struct {
 		name, path string
 		dir        bool

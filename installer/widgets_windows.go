@@ -99,18 +99,20 @@ type paintStruct struct {
 
 const (
 	// COLORREF stores blue in the high byte.
-	navy    = 0x342317
-	paper   = 0xf9f7f3
-	white   = 0xffffff
-	teal    = 0x655100
-	sea     = 0x776000
-	ink     = 0x392817
-	dim     = 0x705f4b
-	pale    = 0xebe3d9
-	mint    = 0xdec594
-	amber   = 0x84cdff
-	danger  = 0x3636a2
-	wmEvent = 0x8002
+	navy      = 0x342317
+	paper     = 0xf9f7f3
+	white     = 0xffffff
+	teal      = 0x655100
+	sea       = 0x776000
+	ink       = 0x392817
+	dim       = 0x705f4b
+	pale      = 0xebe3d9
+	mint      = 0xdec594
+	amber     = 0x84cdff
+	danger    = 0x3636a2
+	wmEvent   = 0x8002
+	wmTimer   = 0x0113
+	workTimer = 1
 )
 
 func (u *ui) px(n int) uintptr { return uintptr((n*u.dpi + 48) / 96) }
@@ -260,6 +262,31 @@ func (u *ui) paintTo(dc uintptr) {
 	}
 }
 
+// A posted message is only a wake-up. A second wake-up may arrive after
+// the timer already handled the result. Never wait for work on the UI
+// thread, even if a modal dialog recursively dispatches messages.
+func (u *ui) drainEvents() {
+	if u.hub != nil {
+		for range len(u.hub.queue) {
+			select {
+			case f := <-u.hub.queue:
+				f()
+			default:
+				return
+			}
+		}
+		return
+	}
+	for range len(u.events) {
+		select {
+		case e := <-u.events:
+			u.receive(e)
+		default:
+			return
+		}
+	}
+}
+
 func dispatch(hwnd, msg, wp, lp uintptr) uintptr {
 	u := current
 	if u != nil && u.hwnd == hwnd {
@@ -294,16 +321,13 @@ func dispatch(hwnd, msg, wp, lp uintptr) uintptr {
 			}
 			return 0
 		case wmEvent:
-			if u.hub != nil {
-				select {
-				case f := <-u.hub.queue:
-					f()
-				default:
-				}
-			} else {
-				u.receive()
-			}
+			u.drainEvents()
 			return 0
+		case wmTimer:
+			if wp == workTimer && u.busy {
+				u.drainEvents()
+				return 0
+			}
 		case 0x10:
 			if !u.busy {
 				user32.NewProc("DestroyWindow").Call(hwnd)
@@ -381,6 +405,10 @@ func (u *ui) loop() {
 			} else {
 				postMsg.Call(u.hwnd, 0x10, 0, 0)
 			}
+			continue
+		}
+		if msg.window == u.hwnd && (msg.id == wmEvent || msg.id == wmTimer && msg.wp == workTimer) {
+			user32.NewProc("DispatchMessageW").Call(ptr(&msg))
 			continue
 		}
 		if dialog, _, _ := user32.NewProc("IsDialogMessageW").Call(u.hwnd, ptr(&msg)); dialog == 0 {

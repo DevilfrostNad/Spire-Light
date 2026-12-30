@@ -14,6 +14,12 @@
 
 [**Try 1.5 Preview 1**](preview-1.5.md) · Optional detail for characters, clothing, armour, weapons and droids. Manual installation. Guide in Russian.
 
+## In-game testing
+
+[Windows field results (RU)](field-tests.md) cover the opening dialogue, equipment, droids and rifle fire. On a Radeon 890M, setting **Effects Quality** to **Low** cleared green blocks in the Endar Spire corridor samples. The bridge windows still need a separate check.
+
+Source builds from `main` now include separate effects controls and an Endar Spire FPS scene. The downloads above are the existing releases.
+
 ## Quick start
 
 1. Install **KOTOR I and KOTOR II**. KJK uses the second game for its menus.

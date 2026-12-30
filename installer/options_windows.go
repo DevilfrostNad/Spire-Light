@@ -62,10 +62,7 @@ func (h *hub) videoPage() {
 	}
 	for j, r := range graphicRows {
 		h.pair(video, r.key, r.name, 264+j%2*358, 222+j/2*53, 328, func() {
-			h.change(func(s *session) {
-				s.settings[r.key] = r.next(s.settings[r.key])
-				s.settings["display.preset"] = "custom"
-			})
+			h.change(func(s *session) { s.cycleGraphic(r) })
 		})
 	}
 	h.pair(video, "pbr", "Материалы PBR", 264, 328, 328, func() {
@@ -91,8 +88,9 @@ func (h *hub) videoPage() {
 	h.pair(video, "skin", "Кожа, глаза и волосы", 622, 381, 328, h.togglePortraits)
 	h.txt(video, "portraitHint", "", 264, 435, 686, 25, 15, ice, false)
 	h.txt(video, "detailHint", "", 264, 460, 686, 25, 15, soft, false)
-	h.btn(video, "", "Детализация моделей", 264, 497, 328, 43, "accent", func() { h.show(detail) })
-	h.btn(video, "", "К сравнению", 622, 497, 328, 43, "accent", func() { h.show(portraits) })
+	h.btn(video, "", "Детализация моделей", 264, 497, 224, 43, "accent", func() { h.show(detail) })
+	h.btn(video, "", "Эффекты", 500, 497, 214, 43, "accent", func() { h.show(effects) })
+	h.btn(video, "", "К сравнению", 726, 497, 224, 43, "accent", func() { h.show(portraits) })
 }
 
 func (h *hub) togglePortraits() {
@@ -316,8 +314,9 @@ func (h *hub) doLight(action, folder string) {
 	})
 }
 func (h *hub) speedPage() {
-	h.head(speed, "Тест производительности", "Равнина Дантуина    /    5 с прогрева    /    8 с измерения")
-	h.sub(speed, "Один ракурс с текущим профилем графики", 163)
+	h.head(speed, "Тест производительности", "5 с прогрева    /    8 с измерения    /    текущий профиль графики")
+	h.btn(speed, "benchPlain", "Дантуин", 264, 149, 328, 42, "", func() { h.selectScene(benchmark.Dantooine) })
+	h.btn(speed, "benchShip", "Эндар Спайр", 622, 149, 328, 42, "", func() { h.selectScene(benchmark.EndarSpire) })
 	h.line(speed, "", "KJK отрисует сцену без окна игры. Подготовка может занять несколько минут.", 204)
 	h.line(speed, "", "VSync, генерация кадров и дополнительные карты света в тесте отключены.", 234)
 	h.line(speed, "", "Тест использует временные настройки и отдельную папку сохранений.", 264)
@@ -325,16 +324,41 @@ func (h *hub) speedPage() {
 	h.txt(speed, "rate", "", 490, 319, 463, 48, 21, gold, true)
 	h.line(speed, "frame", "Здесь появятся длительность кадра и результат замера.", 395)
 	h.line(speed, "samples", "", 428)
-	h.line(speed, "note", "Один ракурс не отражает производительность всей кампании.", 493)
+	h.line(speed, "note", "", 493)
+	h.selectScene(benchmark.Dantooine)
 }
+func (h *hub) clearMeasurement() {
+	h.put("rate", "")
+	h.put("frame", "Здесь появятся длительность кадра и результат замера.")
+	h.put("samples", "")
+}
+
+func (h *hub) selectScene(scene benchmark.Scene) {
+	h.benchScene = scene
+	h.clearMeasurement()
+	h.refreshScene()
+	for _, key := range []string{"benchPlain", "benchShip"} {
+		invalidateWin.Call(h.fields[key], 0, 1)
+	}
+}
+
+func (h *hub) refreshScene() {
+	ship := h.benchScene == benchmark.EndarSpire
+	h.active[h.fields["benchPlain"]] = !ship
+	h.active[h.fields["benchShip"]] = ship
+	h.put("note", choose(ship, "Коридор с Траском и дымом. Сюжетные события отключены.", "Открытая равнина. Сравнивайте только замеры одной сцены."))
+}
+
 func (h *hub) measure() {
+	scene := h.benchScene
+	h.clearMeasurement()
 	h.work("Готовим сцену…", true, func(ctx context.Context, s session, progress func(int, string)) (func(), error) {
 		if err := s.prepare(ctx); err != nil {
 			return nil, err
 		}
 		i := s.effective()
 		result, err := benchmark.Run(ctx, benchmark.Config{
-			Exe: filepath.Join(s.root, playerPath), Profile: filepath.Join(s.root, runPath),
+			Scene: scene, Exe: filepath.Join(s.root, playerPath), Profile: filepath.Join(s.root, runPath),
 			K1: i.K1, K2: i.K2, Settings: s.settings,
 			Geometry: i.Geometry, Portraits: i.portraits, Detail: i.detail.flag(),
 			Grass: choose(i.Preset == "lite", "lite", "full"),

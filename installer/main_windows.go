@@ -210,6 +210,12 @@ func (u *ui) notify(e event) {
 
 func (u *ui) receiving(active bool) {
 	u.busy = active
+	// A lost wake-up must not strand the final result and leave Close disabled.
+	if active {
+		user32.NewProc("SetTimer").Call(u.hwnd, workTimer, 250, 0)
+	} else {
+		user32.NewProc("KillTimer").Call(u.hwnd, workTimer)
+	}
 	var on uintptr = 1
 	if active {
 		on = 0
@@ -257,8 +263,7 @@ func (u *ui) run(remove bool) {
 	}()
 }
 
-func (u *ui) receive() {
-	e := <-u.events
+func (u *ui) receive(e event) {
 	if !e.done {
 		u.percent = e.percent
 		set(u.status, fmt.Sprintf("%d %%   ·   %s", e.percent, e.text))

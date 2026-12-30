@@ -7,6 +7,7 @@ import (
 	"maps"
 	"runtime"
 
+	"spirelight/benchmark"
 	"spirelight/discover"
 	"spirelight/mods"
 )
@@ -43,6 +44,7 @@ const (
 	portraits
 	playtime
 	detail
+	effects
 )
 
 type hub struct {
@@ -62,6 +64,7 @@ type hub struct {
 	versions             updateReport
 	checking             bool
 	faceMotion           bool
+	benchScene           benchmark.Scene
 }
 
 func newHub(s session, demo bool) *hub {
@@ -175,7 +178,7 @@ func (h *hub) draw(item *drawItem) {
 		if section == playtime {
 			section = home
 		}
-		if section == detail {
+		if section == detail || section == effects {
 			section = video
 		}
 		if section == downloads {
@@ -291,6 +294,7 @@ func (h *hub) layout() {
 	h.txt(home, "gpu", h.gpu, 264, 506, 460, 25, 15, soft, false)
 	h.btn(home, "", "Время в Steam", 748, 497, 203, 42, "accent", func() { h.show(playtime) })
 	h.videoPage()
+	h.effectsPage()
 	h.combatPage()
 	h.modPages()
 	h.languagePage()
@@ -354,6 +358,8 @@ func (h *hub) refresh() {
 	}
 	h.refreshMods()
 	h.refreshMaterials()
+	h.refreshEffects()
+	h.refreshScene()
 	h.refreshDetail()
 	h.refreshPortrait()
 	h.refreshUpdates()

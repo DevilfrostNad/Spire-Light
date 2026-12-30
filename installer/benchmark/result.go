@@ -14,6 +14,7 @@ import (
 // FPS and MeanMS cover the entire window. KJK retains the last Samples
 // frame times (up to 4000) for its median and 95th percentile.
 type Result struct {
+	Scene                              Scene
 	FPS, MeanMS, P50MS, P95MS, Seconds float64
 	Frames, Samples                    int
 	Size                               string
@@ -24,8 +25,8 @@ func (r Result) String() string {
 	number := func(n float64, digits int) string {
 		return strings.Replace(strconv.FormatFloat(n, 'f', digits, 64), ".", ",", 1)
 	}
-	line := fmt.Sprintf("Дантуин · %s · %s FPS\nКадров за %s с — %d. Среднее время кадра — %s мс.\nМедиана — %s мс. 95%% кадров — до %s мс.",
-		strings.ReplaceAll(r.Size, "x", "×"), number(r.FPS, 1), number(r.Seconds, 2), r.Frames,
+	line := fmt.Sprintf("%s · %s · %s FPS\nКадров за %s с — %d. Среднее время кадра — %s мс.\nМедиана — %s мс. 95%% кадров — до %s мс.",
+		r.Scene.Name(), strings.ReplaceAll(r.Size, "x", "×"), number(r.FPS, 1), number(r.Seconds, 2), r.Frames,
 		number(r.MeanMS, 2), number(r.P50MS, 2), number(r.P95MS, 2))
 	if r.Samples < r.Frames {
 		line += fmt.Sprintf("\nМедиана и порог 95%% рассчитаны по последним %d кадрам.", r.Samples)
@@ -89,7 +90,7 @@ type snapshot struct {
 	}
 }
 
-func readDump(path string) (snapshot, error) {
+func (scene Scene) readDump(path string) (snapshot, error) {
 	var s snapshot
 	const limit = 64 << 20
 	st, err := os.Lstat(path)
@@ -109,8 +110,8 @@ func readDump(path string) (snapshot, error) {
 	if err != nil || len(data) > limit || json.Unmarshal(data, &s) != nil {
 		return s, errors.New("Повреждён отчёт KJK о времени кадров.")
 	}
-	if !strings.EqualFold(s.Facts.Sim.Module, module) || s.Facts.Sim.Tick <= 0 {
-		return s, errors.New("KJK не подтвердил запуск сцены на Дантуине.")
+	if !strings.EqualFold(s.Facts.Sim.Module, scene.module()) || s.Facts.Sim.Tick <= 0 {
+		return s, fmt.Errorf("KJK не подтвердил запуск сцены «%s».", scene.Name())
 	}
 	if s.Facts.Pipelines.Failed != 0 || s.Facts.Vitals.Views.Mean <= 0 {
 		return s, errors.New("KJK не подтвердил корректную отрисовку сцены. Проверьте драйвер видеокарты.")
@@ -118,12 +119,12 @@ func readDump(path string) (snapshot, error) {
 	return s, nil
 }
 
-func readResult(folder string) (Result, error) {
-	start, err := readDump(filepath.Join(folder, "start.json"))
+func (scene Scene) readResult(folder string) (Result, error) {
+	start, err := scene.readDump(filepath.Join(folder, "start.json"))
 	if err != nil {
 		return Result{}, err
 	}
-	end, err := readDump(filepath.Join(folder, "end.json"))
+	end, err := scene.readDump(filepath.Join(folder, "end.json"))
 	if err != nil {
 		return Result{}, err
 	}
@@ -139,7 +140,7 @@ func readResult(folder string) (Result, error) {
 		return Result{}, errors.New("KJK не подтвердил статистику времени кадров за измеренный интервал.")
 	}
 	return Result{
-		Frames: frames, Seconds: float64(ms) / 1000, FPS: 1000 * float64(frames) / float64(ms), MeanMS: float64(ms) / float64(frames),
+		Scene: scene, Frames: frames, Seconds: float64(ms) / 1000, FPS: 1000 * float64(frames) / float64(ms), MeanMS: float64(ms) / float64(frames),
 		Samples: v.Frames, P50MS: v.FrameMS.P50, P95MS: v.FrameMS.P95,
 	}, nil
 }

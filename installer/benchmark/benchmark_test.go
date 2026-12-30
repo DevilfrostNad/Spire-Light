@@ -35,6 +35,11 @@ func fakePlayer(mode string) int {
 		return 10
 	}
 	want := []string{"--profile", filepath.Join(root, "профиль 1.toml"), "play", "--stage", "danm14aa", "--headless", "--size", "2560x1440", "--cmds", "wait world; camera 163.2 139.3 2.4 90 -5 40; dump ready; wait 5s; dump start; wait 8s; dump end; quit"}
+	if mode == "corridor" || mode == "wrongScene" {
+		want = []string{"--profile", filepath.Join(root, "профиль 1.toml"), "play", "--stage", "end_m01aa",
+			"--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0", "--headless", "--size", "2560x1440",
+			"--cmds", "wait world; camera 21.35 20.25 0.08 13 -4 38; dump ready; wait 5s; dump start; wait 8s; dump end; quit"}
+	}
 	if !slices.Equal(os.Args[1:], want) {
 		return 11
 	}
@@ -82,7 +87,14 @@ func fakePlayer(mode string) int {
 	if os.WriteFile(filepath.Join(dir, "ready.json"), []byte("{}"), 0600) != nil {
 		return 16
 	}
-	if os.WriteFile(filepath.Join(dir, "start.json"), []byte(before), 0600) != nil {
+	first, last := before, after
+	if mode == "corridor" || mode == "wrongScene" {
+		first = strings.Replace(before, "DANM14AA", "END_M01AA", 1)
+		if mode == "corridor" {
+			last = strings.Replace(after, "danm14aa", "end_m01aa", 1)
+		}
+	}
+	if os.WriteFile(filepath.Join(dir, "start.json"), []byte(first), 0600) != nil {
 		return 17
 	}
 	if mode == "hang" {
@@ -92,7 +104,7 @@ func fakePlayer(mode string) int {
 	if mode == "partial" {
 		return 0
 	}
-	if os.WriteFile(filepath.Join(dir, "end.json"), []byte(after), 0600) != nil {
+	if os.WriteFile(filepath.Join(dir, "end.json"), []byte(last), 0600) != nil {
 		return 19
 	}
 	if mode == "crash" {
@@ -190,6 +202,23 @@ func TestRun(t *testing.T) {
 	}
 }
 
+func TestCorridor(t *testing.T) {
+	c := fixture(t, "corridor")
+	c.Scene = EndarSpire
+	r, err := Run(context.Background(), c, nil)
+	if err != nil || r.Scene != EndarSpire || r.FPS != 50 || !strings.HasPrefix(r.String(), "Эндар Спайр · ") {
+		t.Fatalf("corridor: %#v %v", r, err)
+	}
+	t.Setenv("SPIRE_BENCH_TEST", "wrongScene")
+	if r, err := Run(context.Background(), c, nil); err == nil || r != (Result{}) {
+		t.Fatalf("accepted a different module at the end: %#v", r)
+	}
+	c.Scene = 42
+	if _, err := c.settings(); err == nil {
+		t.Fatal("accepted unknown scene")
+	}
+}
+
 func TestSubprocessFailures(t *testing.T) {
 	for _, mode := range []string{"missing", "partial", "crash"} {
 		t.Run(mode, func(t *testing.T) {
@@ -273,7 +302,7 @@ func TestMeasurements(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		return readResult(dir)
+		return Dantooine.readResult(dir)
 	}
 	for _, change := range [][2]string{
 		{"danm14aa", "end_m01aa"}, {"1800", "800"}, {"524", "123"}, {"15120", "15099"}, {"15120", "0"},
@@ -323,7 +352,7 @@ func TestLinkedOutput(t *testing.T) {
 	if err := os.Symlink(file, link); err != nil {
 		t.Skip(err)
 	}
-	if _, err := readDump(link); err == nil {
+	if _, err := Dantooine.readDump(link); err == nil {
 		t.Fatal("Followed linked dump")
 	}
 }
