@@ -12,7 +12,7 @@ stage.setPointerCapture=id=>stage.pointer=id;
 stage.hasPointerCapture=id=>id===stage.pointer;
 const report={};
 for(const place of ['manaan','lehon'])for(const tier of ['half','full']){
- report[place+'-'+tier]={camera:[4.1,2.1,3.8,180,-5,75],sdf:place==='manaan',identical:tier==='full'};
+ report[place+'-'+tier]={camera:[4.1,2.1,3.8,180,-5,75],sdf:place==='manaan',stable:place==='manaan',identical:tier==='full'};
 }
 const script=html.split('<script>')[1].split('</script>')[0].replace('/*REPORT*/null',JSON.stringify(report));
 new Function('document',script)({getElementById:name=>ids[name]});
@@ -21,6 +21,7 @@ assert.equal(ids.left.src,'manaan-half-off.png');
 assert.equal(ids.right.src,'manaan-half-on.png');
 assert.equal(ids.pose.textContent,'camera 4.1 2.1 3.8 180 -5 75');
 assert.match(ids.status.textContent,/Карта берега загружена/);
+assert.match(ids.status.textContent,/Повторные кадры совпали/);
 ids.allLeft.onclick();assert.equal(stage.cut,'100%');
 ids.allRight.onclick();assert.equal(stage.cut,'0%');
 ids.reset.onclick();assert.equal(stage.cut,'50%');
@@ -35,6 +36,7 @@ assert.match(ids.status.textContent,/побайтно/);
 ids.lehon.onclick();
 assert.equal(stage.cut,'33%');
 assert.match(ids.status.textContent,/не подтверждена/);
+assert.match(ids.status.textContent,/При повторе кадр изменился/);
 assert.equal(ids.left.src,'lehon-full-off.png');
 assert.equal(ids.right.src,'lehon-full-on.png');
 assert.equal(ids.off.href,ids.left.src);

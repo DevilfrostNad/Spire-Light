@@ -25,6 +25,9 @@ OVERRIDES = {"KJK_LEGACY_BLEND_MERGE": "0", "KJK_WATER": "on", "KJK_RT_REFLECTIO
 TIERS = ("half", "full")
 MODES = ("off", "on")
 TICK = 375
+WATER_SHA = "4d67a999bf73a9f5e3bbdf2a8b6b2d98aebeb41b208c1ebd684cd5504a8d2444"
+CLOCK = "let water_time = select(globals.time, spire_ocean_time(), is_opaque_water);"
+SHADER_LOG = "KJK_SHADER_DIR: the shaders it holds are read from "
 SETTINGS = {
     "display.grass": "true",
     "display.mode": "window", "display.size": "1280x720", "display.vsync": "false",
@@ -61,17 +64,33 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def run(cmd, work, game, tier="half", mode="off"):
+def frozen_water(path):
+    # The stock diagnostic clock only drives opaque water. Never edit the original.
+    path = path.expanduser()
+    require(not path.is_symlink() and path.is_file() and path.stat().st_size <= 256 << 10,
+            "Нужен обычный файл odyssey_water.wesl.")
+    source = path.read_text(encoding="utf-8")
+    require(hashlib.sha256(source.encode()).hexdigest() == WATER_SHA and source.count(CLOCK) == 1,
+            "Не совпала версия odyssey_water.wesl с патчем Spire Light.")
+    return source.replace(CLOCK, "let water_time = spire_ocean_time();").encode()
+
+
+def run(cmd, work, game, tier="half", mode="off", shaders=None):
     work.mkdir()
     for name in ("home", "store", "saves"):
         (work / name).mkdir()
     (work / "profile.toml").write_text(PROFILE, encoding="utf-8")
-    (work / "settings.json").write_text(json.dumps({**SETTINGS, "display.ssr": tier}), encoding="utf-8")
+    settings = {**SETTINGS, "display.ssr": tier}
+    if shaders:
+        settings["display.msaa"] = "1"
+    (work / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("KJK_")}
     env.update(KJK_KOTOR1=str(game), KJK_HOME=str(work / "home"), KJK_STORE=str(work / "store"),
                KJK_SETTINGS=str(work / "settings.json"), KJK_SAVES=str(work / "saves"),
                KJK_MUTE="1", KJK_MOVIES="0", KJK_UNCAPPED="1", RUST_LOG="info")
     env.update(OVERRIDES, KJK_CAMERA_CSV=str(work / "camera.csv"), KJK_SSR=tier)
+    if shaders:
+        env["KJK_SHADER_DIR"] = str(shaders)
     env[SWITCH] = mode
     proc = subprocess.run(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL,
                           capture_output=True, timeout=300, encoding="utf-8", errors="replace")
@@ -180,7 +199,7 @@ def inputs(a):
 def command(exe, profile, module, pose):
     camera = " ".join(f"{n:.9g}" for n in pose)
     script = (f"wait world; tick {TICK}; camera {camera}; anim 3; wait 1500ms; wait 90f; "
-              "dump before; screenshot water; dump after; quit")
+              "dump before; screenshot water; dump after; wait 32f; screenshot again; dump repeat; quit")
     return [str(exe), "--profile", str(profile), "--lighting", "enhanced", "play",
             "--stage", module, "--headless", "--size", SETTINGS["display.size"],
             "--cmds", script]
@@ -229,17 +248,24 @@ def snapshot(doc, module, tier, mode):
     return sim["hash"], {k: water[k] for k in ("enabled", "frozen", "modern_water", "ssr_active", "ssr", "sdf")}
 
 
-def capture(work, output, module, pose, tier, mode):
+def capture(work, output, module, pose, tier, mode, shaders=None):
     read, log = run_files(work, output)
     require(not re.search(r"look file:? mod/", log), "Обнаружен сторонний профиль освещения.")
-    states = [snapshot(json.loads(read(name + ".json")), module, tier, mode) for name in ("before", "after")]
-    require(states[0] == states[1], "Состояние симуляции изменилось во время съёмки.")
+    if shaders:
+        require(any(line.endswith(SHADER_LOG + str(shaders)) for line in log.splitlines()),
+                "Движок не подтвердил временный KJK_SHADER_DIR.")
+    states = [snapshot(json.loads(read(name + ".json")), module, tier, mode)
+              for name in ("before", "after", "repeat")]
+    require(states[0] == states[1] == states[2], "Состояние симуляции изменилось во время съёмки.")
     actual = trace_camera(work / "camera.csv", pose)
     png = read("water.png")
     check_png(png)
+    again = read("again.png")
+    check_png(again)
     sim_hash, water = states[0]
     item = dict(mode=mode, sim_hash=sim_hash, camera_bevy=actual, spire_water=water,
-                png_sha256=hashlib.sha256(png).hexdigest())
+                png_sha256=hashlib.sha256(png).hexdigest(), repeat_identical=png == again,
+                repeat_sha256=hashlib.sha256(again).hexdigest())
     return item, png
 
 
@@ -252,6 +278,7 @@ def comparison(report):
             key = f"{location}-{tier}"
             off, on = [report["runs"][key + "-" + m] for m in MODES]
             pairs[key] = dict(camera=report["cameras"][location], sdf=off["spire_water"]["sdf"],
+                              stable=off["repeat_identical"] and on["repeat_identical"],
                               identical=off["png_sha256"] == on["png_sha256"])
     return page.replace("/*REPORT*/null", json.dumps(pairs, allow_nan=False))
 
@@ -263,14 +290,23 @@ def main(args=None):
     cli.add_argument("--out", required=True, type=Path, help="новый каталог вне игры")
     cli.add_argument("--manaan", choices=MANAAN, default="reel", help="ракурс Манаана, по умолчанию reel")
     cli.add_argument("--lehon-yaw", type=int, help="вместо берега взять точку входа с поворотом в градусах")
+    cli.add_argument("--freeze-all", type=Path, metavar="WESL",
+                     help="исходник odyssey_water.wesl с патчем для остановки полупрозрачной воды без TAA")
     cli.add_argument("--dry-run", action="store_true", help="проверить данные и показать команды без запуска и записи")
     a = cli.parse_args(args)
     exe, game, out, cameras = inputs(a)
     report = dict(kjk="0.26.1", modules=MODULES, cameras=cameras, tick=TICK, animation_seconds=3,
                   manaan=a.manaan, lehon_yaw=a.lehon_yaw, lehon_view="shore" if a.lehon_yaw is None else "entry",
-                  settings=SETTINGS, overrides=OVERRIDES, runs={})
+                  settings=SETTINGS.copy(), overrides=OVERRIDES, runs={}, repeat_wait_frames=32,
+                  freeze_all=bool(a.freeze_all))
+    shader = frozen_water(a.freeze_all) if a.freeze_all else None
+    if shader:
+        report["settings"]["display.msaa"] = "1"
+        report["shader_sha256"] = hashlib.sha256(shader).hexdigest()
     plan = [(loc, tier, mode, f"{loc}-{tier}-{mode}") for loc in MODULES for tier in TIERS for mode in MODES]
     if a.dry_run:
+        if shader:
+            print("KJK_SHADER_DIR=<temp>/shaders  display.msaa=1", report["shader_sha256"])
         for loc, tier, mode, key in plan:
             cmd = command(exe, f"<temp>/{key}/profile.toml", MODULES[loc], cameras[loc])
             print(f"{key}  KJK_SSR={tier}  {SWITCH}={mode}  KJK_SPIRE_WATER_FREEZE=1  KJK_LEGACY_BLEND_MERGE=0", json.dumps(cmd, ensure_ascii=False))
@@ -280,14 +316,21 @@ def main(args=None):
     with tempfile.TemporaryDirectory(prefix="water-") as temp:
         root = Path(temp).resolve()
         require(not root.is_relative_to(game), "Временный каталог внутри игры.")
+        shaders = None
+        if shader:
+            shaders = root / "shaders"
+            shaders.mkdir()
+            (shaders / "odyssey_water.wesl").write_bytes(shader)
         version = run([str(exe), "--version"], root / "version", game)
         require(re.search(r"\bv?0\.26\.1\b", version), "Требуется KJK 0.26.1.")
         for n, (loc, tier, mode, key) in enumerate(plan, 1):
             print(f"{n}/{len(plan)}  {key}", flush=True)
             work = root / key
             cmd = command(exe, work / "profile.toml", MODULES[loc], cameras[loc])
-            result = run(cmd, work, game, tier, mode)
-            item, images[key] = capture(work, result, MODULES[loc], cameras[loc], tier, mode)
+            result = run(cmd, work, game, tier, mode, shaders)
+            item, images[key] = capture(work, result, MODULES[loc], cameras[loc], tier, mode, shaders)
+            if not item["repeat_identical"]:
+                print(f"{key} — кадр меняется без переключения. Разницу нельзя приписать только патчу.")
             signature = (item["sim_hash"], item["spire_water"]["sdf"])
             require(states.setdefault(loc, signature) == signature,
                     "Состояние симуляции или карты берега различается между запусками одной сцены.")

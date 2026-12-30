@@ -97,7 +97,9 @@ function select() {
  if(data) {
    const info=data[key];
    el('pose').textContent='camera '+info.camera.map(x=>+x.toFixed(5)).join(' ');
-   el('status').textContent=(info.sdf?'Карта берега загружена. ':'Загрузка карты берега не подтверждена. ')+(info.identical?'Снимки совпали побайтно.':'');
+   el('status').textContent=(info.sdf?'Карта берега загружена. ':'Загрузка карты берега не подтверждена. ')+
+     (info.stable?'Повторные кадры совпали. ':'При повторе кадр изменился. Оценивать разницу нужно с учётом этого разброса. ')+
+     (info.identical?'Снимки Off и On совпали побайтно.':'');
  }
 }
 for(const id of Object.keys(places)) el(id).onclick=()=>{place=id;select()};

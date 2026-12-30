@@ -27,13 +27,13 @@ def rim():
             + struct.pack("<16sH6xII", b"module", 2014, 52, len(ifo)) + ifo)
 
 
-def png():
+def png(color=0):
     def chunk(name, body=b""):
         return (struct.pack(">I", len(body)) + name + body
                 + struct.pack(">I", zlib.crc32(name + body)))
     header = struct.pack(">IIBBBBB", 1280, 720, 8, 0, 0, 0, 0)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(bytes(1281 * 720))) + chunk(b"IEND"))
+            + chunk(b"IDAT", zlib.compress((b"\0" + bytes([color]) * 1280) * 720)) + chunk(b"IEND"))
 
 
 class WaterTest(unittest.TestCase):
@@ -55,6 +55,8 @@ class WaterTest(unittest.TestCase):
         self.edit = lambda key, name, facts: None
         self.proc = self.enterContext(patch("subprocess.run", side_effect=self.fake))
         self.png = png()
+        self.again = self.png
+        self.use_shader = self.confirm_shader = False
         self.bad_camera = False
         self.log = "water_sdf: active=true water_y=0.1"
         self.version = "kjk 0.26.1"
@@ -66,6 +68,19 @@ class WaterTest(unittest.TestCase):
             self.assertTrue(Path(env[key]).is_relative_to(cwd))
         if "--version" in cmd:
             return CompletedProcess(cmd, 0, self.version, "")
+        self.assertIn("wait 32f; screenshot again; dump repeat", cmd[-1])
+        self.assertEqual(self.use_shader, "KJK_SHADER_DIR" in env)
+        settings = json.loads(Path(env["KJK_SETTINGS"]).read_text())
+        self.assertEqual(settings["display.msaa"], "1" if self.use_shader else "taa")
+        log = self.log
+        if self.use_shader:
+            folder = Path(env["KJK_SHADER_DIR"])
+            self.assertEqual(folder.parent, cwd.parent)
+            self.assertEqual([p.name for p in folder.iterdir()], ["odyssey_water.wesl"])
+            self.assertEqual((folder / "odyssey_water.wesl").read_bytes(),
+                             b"let water_time = spire_ocean_time();\n")
+            if self.confirm_shader:
+                log += "\nINFO " + w.SHADER_LOG + str(folder)
         loc, tier, mode = cwd.name.split("-")
         module = cmd[cmd.index("--stage")+1]
         self.assertEqual(module, w.MODULES[loc])
@@ -88,9 +103,10 @@ class WaterTest(unittest.TestCase):
         Path(env["KJK_CAMERA_CSV"]).write_text("t,dt,x,y,z,fx,fy,fz,fov\n"+row*12)
         folder = cwd / "run"
         folder.mkdir()
-        (folder / "kjk.log").write_text(self.log)
+        (folder / "kjk.log").write_text(log)
         (folder / "water.png").write_bytes(self.png)
-        for name in ("before", "after"):
+        (folder / "again.png").write_bytes(self.again)
+        for name in ("before", "after", "repeat"):
             facts = {"pipelines": {"failed": 0}, "sim": {"tick": 375, "hash": "same_" + module, "module": module},
                      "spire_water": {"enabled": mode == "on", "frozen": True, "ssr": tier, "sdf": True,
                                      "modern_water": True, "ssr_active": True}}
@@ -100,7 +116,7 @@ class WaterTest(unittest.TestCase):
 
     def test_matrix(self):
         with patch.dict(os.environ, KJK_LEGACY_BLEND_MERGE="1",
-                        KJK_SSR_DEBUG="1", KJK_SSR="off", KJK_SPIRE_WATER="invalid"):
+                        KJK_SSR_DEBUG="1", KJK_SSR="off", KJK_SHADER_DIR="unknown", KJK_SPIRE_WATER="invalid"):
             w.main(self.args)
         self.assertEqual(self.proc.call_count, 9)
         report = json.loads((self.out / "report.json").read_text())
@@ -114,6 +130,43 @@ class WaterTest(unittest.TestCase):
         self.assertNotIn("/*REPORT*/", html)
         self.assertIn('"identical": true', html)
         self.assertNotIn(str(self.game), json.dumps(report))
+
+        self.assertIn('"stable": true', html)
+        self.assertFalse(report["freeze_all"])
+
+    def test_full_freeze(self):
+        src = self.game.parent / "odyssey_water.wesl"
+        original = (w.CLOCK + "\r\n").encode()
+        src.write_bytes(original)
+        args = self.args + ["--freeze-all", str(src)]
+        self.assertRaisesRegex(ValueError, "версия", w.main, args)
+        self.proc.assert_not_called()
+        self.use_shader = True
+        with patch.object(w, "WATER_SHA", w.hashlib.sha256((w.CLOCK + "\n").encode()).hexdigest()):
+            w.main(args + ["--dry-run"])
+            self.proc.assert_not_called()
+            self.assertRaisesRegex(ValueError, "KJK_SHADER_DIR", w.main, args)
+            self.confirm_shader = True
+            w.main(args)
+        self.assertEqual(original, src.read_bytes())
+        report = json.loads((self.out / "report.json").read_text())
+        self.assertTrue(report["freeze_all"])
+        self.assertEqual(report["settings"]["display.msaa"], "1")
+        self.assertEqual(w.SETTINGS["display.msaa"], "taa")
+        self.assertNotIn(str(src), json.dumps(report))
+        self.assertFalse(Path(self.proc.call_args.kwargs["env"]["KJK_SHADER_DIR"]).exists())
+
+    def test_repeat(self):
+        self.edit = lambda key, name, facts: name == "repeat" and facts["sim"].update(hash="other")
+        self.assertRaisesRegex(ValueError, "симуляции", w.main, self.args)
+        self.edit = lambda *args: None
+        self.again = self.png[:-1]
+        self.assertRaisesRegex(ValueError, "PNG", w.main, self.args)
+        self.again = png(1)
+        w.main(self.args)
+        report = json.loads((self.out / "report.json").read_text())
+        self.assertTrue(all(not r["repeat_identical"] for r in report["runs"].values()))
+        self.assertIn('"stable": false', (self.out / "compare.html").read_text(encoding="utf-8"))
 
     def test_original_entry(self):
         w.main(self.args + ["--lehon-yaw", "0", "--manaan", "surf"])

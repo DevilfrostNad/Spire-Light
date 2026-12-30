@@ -29,4 +29,12 @@
 wait world; tick 375; anim 3; camera A; wait 2s; wait 64f; screenshot first; dump first; wait 32f; screenshot again; dump again; camera B; wait 64f; screenshot second; dump second; quit
 ```
 
+Для контрольной серии на Манаане два слоя воды нужно останавливать одновременно. В каталоге `testing/water` можно создать в новом временном каталоге единственный тестовый шейдер командой ниже. Подставь путь к исходнику KJK с патчем и путь к этому каталогу.
+
+```sh
+python -B -c "from pathlib import Path; import sys,water_check as w; data=w.frozen_water(Path(sys.argv[1])); d=Path(sys.argv[2]); d.mkdir(); (d/'odyssey_water.wesl').write_bytes(data)" /path/to/odyssey_water.wesl /path/to/new-test-dir
+```
+
+Только для этих процессов установи `KJK_SHADER_DIR` в абсолютный путь к созданному каталогу. По журналу проверь, что движок использовал его. В [отдельном сравнении базового патча воды](../../testing/water/README.md#остановка-полупрозрачной-воды) это делает флаг `--freeze-all`. Там меняется `KJK_SPIRE_WATER`. Здесь этот флаг постоянно включён и меняются только фильтры краёв.
+
 Сравни `first` с `again` внутри каждого запуска, затем одноимённые `first` и `second` между запусками. Яркость в кодовых значениях PNG вычисляли как `0.2126 R + 0.7152 G + 0.0722 B`. Из кадра 1280 × 720 исключили четыре угла интерфейса. Координаты отсчитываются с нуля от левого верхнего угла. Маска исключает `x < 190 && y < 158`, `x > 945 && y < 56`, `x < 310 && y > 610` и `x > 1100 && y > 610`.
