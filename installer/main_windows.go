@@ -340,6 +340,9 @@ func start() error {
 		}
 		return fmt.Errorf("Закройте предыдущее окно установки Spire Light.")
 	}
+	if err := recoverUpgrade(root); err != nil {
+		return err
+	}
 	if steam {
 		if !strings.EqualFold(self, filepath.Join(root, launcherPath)) {
 			return fmt.Errorf("Для Steam нужна установленная копия Spire Light. Скопируйте команду с главной страницы лаунчера.")

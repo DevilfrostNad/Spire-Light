@@ -360,7 +360,21 @@ func undoMoves(moves []movedPath) error {
 // Move old paths only after validation. On error, reverse each completed
 // move. Keep the backup if a concurrent file lock prevents rollback.
 func replace(root, stage string, parts []string) error {
-	backup, err := os.MkdirTemp(root, ".previous-")
+	return replaceParts(root, stage, parts, false)
+}
+
+func replaceParts(root, stage string, parts []string, upgrade bool) error {
+	return replaceUsing(root, stage, parts, upgrade, moveVacant)
+}
+
+func replaceUsing(root, stage string, parts []string, upgrade bool, rename func(string, string) error) error {
+	var backup string
+	var err error
+	if upgrade {
+		backup, err = stageUpgradeJournal(root, stage, parts)
+	} else {
+		backup, err = os.MkdirTemp(root, ".previous-")
+	}
 	if err != nil {
 		return err
 	}
@@ -373,7 +387,7 @@ func replace(root, stage string, parts []string) error {
 		if err != nil {
 			return err
 		}
-		if err := moveVacant(from, to); err != nil {
+		if err := rename(from, to); err != nil {
 			return err
 		}
 		moves = append(moves, movedPath{from, to, info})
@@ -399,8 +413,14 @@ func replace(root, stage string, parts []string) error {
 		if rollback := undoMoves(moves); rollback != nil {
 			return fmt.Errorf("Откат выполнен частично. Резервная папка %s. %w", backup, errors.Join(err, rollback))
 		}
+		if upgrade {
+			return errors.Join(err, retireUpgrade(root, backup, false))
+		}
 		os.RemoveAll(backup)
 		return err
+	}
+	if upgrade {
+		return retireUpgrade(root, backup, false)
 	}
 	if e := os.RemoveAll(backup); e != nil {
 		return fmt.Errorf("Операция завершена. Закройте KJK и проверьте временную папку %s. %w", backup, e)
@@ -498,7 +518,13 @@ func (s installer) install(o options) (string, error) {
 		}
 		parts = append(parts, prefsPath)
 	}
-	if err = replace(s.root, stage, parts); err != nil {
+	// A retained-profile upgrade publishes App last. Recovery can therefore
+	// distinguish an interruption from a committed update without timestamps.
+	journal := o.RetainSettings && old.Product == product
+	if journal {
+		parts = append(parts[1:], "App")
+	}
+	if err = replaceParts(s.root, stage, parts, journal); err != nil {
 		return "", err
 	}
 	notice := ""

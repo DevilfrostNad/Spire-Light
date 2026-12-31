@@ -42,6 +42,12 @@ type snapshot struct {
 
 func (s installer) snapshot() (snapshot, error) {
 	var state snapshot
+	if _, err := os.Lstat(filepath.Join(s.root, pendingUpgrade)); !os.IsNotExist(err) {
+		if err != nil {
+			return state, err
+		}
+		return state, fmt.Errorf("Есть незавершённое обновление. Закройте лаунчер и запустите установщик заново.")
+	}
 	var err error
 	if state.settings, err = existing(s.root, configPath); err != nil {
 		return state, err
