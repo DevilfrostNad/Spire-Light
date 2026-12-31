@@ -1,0 +1,72 @@
+--- a/crates/game/src/sound.rs
++++ b/crates/game/src/sound.rs
+@@ -196,6 +196,9 @@
+     pub rate: f64,
+     /// A sound object's, which may stand inside a wall (`walls::open_side`).
+     pub object: bool,
++    /// Seats opening this container. Only their loot window can put this
++    /// particular positional effect on the menu's clock.
++    pub loot_tenants: u64,
+ }
+ 
+ impl Cue {
+@@ -212,6 +215,7 @@
+             gain: 1.0,
+             rate: 1.0,
+             object: false,
++            loot_tenants: 0,
+         }
+     }
+ }
+@@ -979,7 +983,13 @@
+     // The game's time and what the world waited for movies and breaks; a
+     // viewer's, its scene's; the menu's, real time. A movie up, or a break,
+     // pauses every sound but the movie's (and the beds).
+-    mixer.hush(showing.is_some_and(|showing| showing.0) || frozen.is_some_and(|frozen| frozen.0));
++    let movie = showing.is_some_and(|showing| showing.0);
++    mixer.hush(movie || frozen.is_some_and(|frozen| frozen.0));
++    let local_loot = if movie {
++        0
++    } else {
++        seat.as_ref().map_or(0, |seat| sim::party::bit(seat.0))
++    };
+     let waited_ms = waited.as_deref().map_or(0.0, |waited| waited.ms);
+     let now = match (&presented, scene_clock.and(held)) {
+         (Some(presented), _) => shown_ms(&presented.0, waited.as_deref()),
+@@ -1114,7 +1124,14 @@
+             heard_at: reach.heard_at.map(|at| at / UNIT),
+             core: Vec3::from_array(core) / UNIT,
+         };
+-        mixer.play_at(at_ms, sound);
++        // The container opens on the same step as the loot window. That
++        // window freezes the world and otherwise delays the latch until
++        // the player closes it. Keep the emitter, walls and effects gain.
++        if cue.loot_tenants & local_loot != 0 {
++            mixer.play_now(sound);
++        } else {
++            mixer.play_at(at_ms, sound);
++        }
+         match mixing.asked.get_mut(stem) {
+             Some(count) => *count += 1,
+             None => {
+--- a/crates/game/src/ambience.rs
++++ b/crates/game/src/ambience.rs
+@@ -1667,9 +1667,18 @@
+                     && ambience.clips.contains_key(file)
+                 {
+                     let (falloff, gain) = placed(tables, Group::PositionalShot, 127, false);
++                    let loot_tenants = if kind == ObjectKind::Placeable
++                        && state.state == look::OPEN
++                        && instances.get(index).is_some_and(|object| object.container)
++                    {
++                        state.tenants
++                    } else {
++                        0
++                    };
+                     cues.0.push(Cue {
+                         falloff,
+                         gain,
++                        loot_tenants,
+                         ..Cue::at(named(file), at / UNIT, current.time_ms as f32)
+                     });
+                     *ambience.moves.entry(file.clone()).or_insert(0) += 1;

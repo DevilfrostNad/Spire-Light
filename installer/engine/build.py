@@ -29,7 +29,10 @@ GUARD_VERSION = "1.3.0-dev.4"
 PROGRESS_VERSION = "1.3.0-dev.5"
 VOICE_CACHE_VERSION = "1.3.0-dev.6"
 EQUIPMENT_VERSION = "1.3.0-dev.7"
-COMBINED = "1.3.0-dev.8"
+LABELS_VERSION = "1.3.0-dev.8"
+COMBINED = "1.3.0-dev.9"
+CONTAINER = ROOT / "experimental" / "equipment" / "Spire-Light-Container-K1.patch"
+CONTAINER_SHA = "ad1dcbb1f0c666c89afe11304348eef1a11533722bf3cccd7d89ab5e2e777f6d"
 LABELS = ROOT / "experimental" / "equipment" / "Spire-Light-Labels-K1.patch"
 LABELS_SHA = "94937d1ba3b3a00d07d40186311bb962983d48e7fbec0ebfd9573bf1ac87859d"
 EQUIPMENT = ROOT / "experimental" / "equipment" / "Spire-Light-Equipment-K1.patch"
@@ -95,6 +98,7 @@ def checkout_combined(source):
     apply_checked(source, VOICE_CACHE, VOICE_CACHE_SHA, "voice timing and cache check")
     apply_checked(source, EQUIPMENT, EQUIPMENT_SHA, "equipment list selection")
     apply_checked(source, LABELS, LABELS_SHA, "equipment label sizing")
+    apply_checked(source, CONTAINER, CONTAINER_SHA, "local container open sound")
 
 
 def apply_portraits(source):
@@ -159,7 +163,8 @@ def pack(stage, archive, *, combined=False):
         manifest.update(spire=COMBINED, photo_sha256=PHOTO_SHA, controls_sha256=CONTROLS_SHA,
                         speech_sha256=SPEECH_SHA, guard_sha256=GUARD_SHA,
                         progress_sha256=PROGRESS_SHA, voice_cache_sha256=VOICE_CACHE_SHA,
-                        equipment_sha256=EQUIPMENT_SHA, labels_sha256=LABELS_SHA)
+                        equipment_sha256=EQUIPMENT_SHA, labels_sha256=LABELS_SHA,
+                        container_sha256=CONTAINER_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:

@@ -58,7 +58,8 @@ class WindowsPlayer(unittest.TestCase):
         for path, digest in [(build.PHOTO, build.PHOTO_SHA), (build.CONTROLS, build.CONTROLS_SHA),
                              (build.SPEECH, build.SPEECH_SHA), (build.GUARD, build.GUARD_SHA),
                              (build.PROGRESS, build.PROGRESS_SHA), (build.VOICE_CACHE, build.VOICE_CACHE_SHA),
-                             (build.EQUIPMENT, build.EQUIPMENT_SHA), (build.LABELS, build.LABELS_SHA)]:
+                             (build.EQUIPMENT, build.EQUIPMENT_SHA), (build.LABELS, build.LABELS_SHA),
+                             (build.CONTAINER, build.CONTAINER_SHA)]:
             self.assertEqual(hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest(), digest)
         with patch.object(build, "checkout") as baseline, patch.object(build, "apply_checked") as apply:
             build.checkout_combined(self.home)
@@ -67,11 +68,13 @@ class WindowsPlayer(unittest.TestCase):
                              [(build.PHOTO, build.PHOTO_SHA), (build.CONTROLS, build.CONTROLS_SHA),
                               (build.SPEECH, build.SPEECH_SHA), (build.GUARD, build.GUARD_SHA),
                               (build.PROGRESS, build.PROGRESS_SHA), (build.VOICE_CACHE, build.VOICE_CACHE_SHA),
-                              (build.EQUIPMENT, build.EQUIPMENT_SHA), (build.LABELS, build.LABELS_SHA)])
+                              (build.EQUIPMENT, build.EQUIPMENT_SHA), (build.LABELS, build.LABELS_SHA),
+                              (build.CONTAINER, build.CONTAINER_SHA)])
         self.assertNotIn("checks", build.FEATURES[-1].split(","))
         build.pack(self.stage, self.home / "combo.zip", combined=True)
         doc = json.loads((self.stage / build.FILES[-1]).read_bytes())
-        self.assertEqual(doc["spire"], "1.3.0-dev.8")
+        self.assertEqual(doc["spire"], "1.3.0-dev.9")
+        self.assertEqual(doc["container_sha256"], build.CONTAINER_SHA)
         self.assertEqual(doc["labels_sha256"], build.LABELS_SHA)
         self.assertEqual(doc["equipment_sha256"], build.EQUIPMENT_SHA)
         self.assertEqual(doc["voice_cache_sha256"], build.VOICE_CACHE_SHA)
