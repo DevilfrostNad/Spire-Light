@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"syscall"
 	"testing"
+	"unsafe"
 )
 
 // Use a hidden parent and stop at selection: never modify the desktop
@@ -17,7 +18,7 @@ func TestSteamCommandEdit(t *testing.T) {
 	h.dpi = 96
 	h.instance, _, _ = kernel32.NewProc("GetModuleHandleW").Call(0)
 	class := utf("STATIC")
-	host, _, err := createWin.Call(0, ptr(class), 0, 0x80000000, 0, 0, hubW, hubH, 0, 0, h.instance, 0)
+	host, _, err := createWin.Call(0, uintptr(unsafe.Pointer(class)), 0, 0x80000000, 0, 0, hubW, hubH, 0, 0, h.instance, 0)
 	runtime.KeepAlive(class)
 	if host == 0 {
 		t.Skipf("cannot create hidden parent: %v", err)
@@ -31,7 +32,7 @@ func TestSteamCommandEdit(t *testing.T) {
 	}()
 	h.playtimePage()
 	edit := utf("EDIT")
-	field, _, _ := user32.NewProc("FindWindowExW").Call(host, 0, ptr(edit), 0)
+	field, _, _ := user32.NewProc("FindWindowExW").Call(host, 0, uintptr(unsafe.Pointer(edit)), 0)
 	runtime.KeepAlive(edit)
 	if field == 0 || get(field) != want {
 		t.Fatalf("wrong Steam command in EDIT: %q", get(field))

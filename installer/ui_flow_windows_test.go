@@ -64,7 +64,7 @@ func TestSetupEXE(t *testing.T) {
 	}
 	findWindow := func() uintptr {
 		return waitFor("setup window", 20*time.Second, func() uintptr {
-			h, _, _ := user32.NewProc("FindWindowW").Call(ptr(windowClass), 0)
+			h, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(windowClass)), 0)
 			if h != 0 && owner(h) {
 				return h
 			}
@@ -99,7 +99,7 @@ func TestSetupEXE(t *testing.T) {
 		class := utf("STATIC")
 		var h uintptr
 		for {
-			h, _, _ = nextControl.Call(popup, h, ptr(class), 0)
+			h, _, _ = nextControl.Call(popup, h, uintptr(unsafe.Pointer(class)), 0)
 			runtime.KeepAlive(class)
 			if h == 0 {
 				return
@@ -116,7 +116,7 @@ func TestSetupEXE(t *testing.T) {
 		return waitFor(kind+" "+caption, 65*time.Second, func() uintptr {
 			var h uintptr
 			for {
-				h, _, _ = nextControl.Call(host, h, ptr(class), 0)
+				h, _, _ = nextControl.Call(host, h, uintptr(unsafe.Pointer(class)), 0)
 				runtime.KeepAlive(class)
 				if h == 0 {
 					break
@@ -178,7 +178,7 @@ func TestSetupEXE(t *testing.T) {
 	testOK(t, state.store(""))
 	click("Открыть лаунчер")
 	waitFor("transition to launcher", 15*time.Second, func() uintptr {
-		h, _, _ := user32.NewProc("FindWindowW").Call(ptr(windowClass), 0)
+		h, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(windowClass)), 0)
 		if h != 0 && h != host && owner(h) {
 			return h
 		}

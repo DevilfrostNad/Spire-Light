@@ -27,13 +27,16 @@ var (
 	current       *ui
 )
 
-func utf(s string) *uint16    { p, _ := syscall.UTF16PtrFromString(s); return p }
-func ptr[T any](p *T) uintptr { return uintptr(unsafe.Pointer(p)) }
-func set(h uintptr, s string) { p := utf(s); setText.Call(h, ptr(p)); runtime.KeepAlive(p) }
+func utf(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
+func set(h uintptr, s string) {
+	p := utf(s)
+	setText.Call(h, uintptr(unsafe.Pointer(p)))
+	runtime.KeepAlive(p)
+}
 func get(h uintptr) string {
 	n, _, _ := user32.NewProc("GetWindowTextLengthW").Call(h)
 	b := make([]uint16, n+1)
-	user32.NewProc("GetWindowTextW").Call(h, ptr(&b[0]), n+1)
+	user32.NewProc("GetWindowTextW").Call(h, uintptr(unsafe.Pointer(&b[0])), n+1)
 	return syscall.UTF16ToString(b)
 }
 func toggle(h uintptr, on bool) {
@@ -53,14 +56,14 @@ func visible(h uintptr, b bool) {
 }
 func alert(h uintptr, text string, style uintptr) bool {
 	name, msg := utf("Spire Light"), utf(text)
-	r, _, _ := user32.NewProc("MessageBoxW").Call(h, ptr(msg), ptr(name), style)
+	r, _, _ := user32.NewProc("MessageBoxW").Call(h, uintptr(unsafe.Pointer(msg)), uintptr(unsafe.Pointer(name)), style)
 	runtime.KeepAlive(msg)
 	runtime.KeepAlive(name)
 	return r == 6
 }
 func browse(h uintptr, target string) {
 	p := utf(target)
-	res, _, _ := syscall.NewLazyDLL("shell32.dll").NewProc("ShellExecuteW").Call(h, 0, ptr(p), 0, 0, 1)
+	res, _, _ := syscall.NewLazyDLL("shell32.dll").NewProc("ShellExecuteW").Call(h, 0, uintptr(unsafe.Pointer(p)), 0, 0, 1)
 	runtime.KeepAlive(p)
 	if res <= 32 {
 		alert(h, target, 0x40)
@@ -135,7 +138,7 @@ func (u *ui) font(height int, strong bool) uintptr {
 		return f
 	}
 	p := utf("Segoe UI")
-	f, _, _ := gdi32.NewProc("CreateFontW").Call(-u.px(height), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, ptr(p))
+	f, _, _ := gdi32.NewProc("CreateFontW").Call(-u.px(height), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(p)))
 	runtime.KeepAlive(p)
 	u.fonts[key] = f
 	return f
@@ -144,7 +147,7 @@ func (u *ui) font(height int, strong bool) uintptr {
 func (u *ui) add(page int, kind, text string, style, ex uintptr, x, y, w, h, size int, strong bool) uintptr {
 	id := uintptr(len(u.all) + 101)
 	k, p := utf(kind), utf(text)
-	hnd, _, err := createWin.Call(ex, ptr(k), ptr(p), 0x40000000|style, u.px(x), u.px(y), u.px(w), u.px(h), u.hwnd, id, u.instance, 0)
+	hnd, _, err := createWin.Call(ex, uintptr(unsafe.Pointer(k)), uintptr(unsafe.Pointer(p)), 0x40000000|style, u.px(x), u.px(y), u.px(w), u.px(h), u.hwnd, id, u.instance, 0)
 	runtime.KeepAlive(k)
 	runtime.KeepAlive(p)
 	if hnd == 0 {
@@ -210,12 +213,12 @@ func (u *ui) draw(item *drawItem) {
 	if item.state&4 != 0 {
 		bg, fg = pale, dim
 	}
-	user32.NewProc("FillRect").Call(item.dc, ptr(&item.box), u.brush(bg))
+	user32.NewProc("FillRect").Call(item.dc, uintptr(unsafe.Pointer(&item.box)), u.brush(bg))
 	gdi32.NewProc("SetBkMode").Call(item.dc, 1)
 	gdi32.NewProc("SetTextColor").Call(item.dc, fg)
 	prev, _, _ := gdi32.NewProc("SelectObject").Call(item.dc, u.font(15, true))
 	p := utf(get(h))
-	user32.NewProc("DrawTextW").Call(item.dc, ptr(p), ^uintptr(0), ptr(&item.box), 0x825)
+	user32.NewProc("DrawTextW").Call(item.dc, uintptr(unsafe.Pointer(p)), ^uintptr(0), uintptr(unsafe.Pointer(&item.box)), 0x825)
 	runtime.KeepAlive(p)
 	gdi32.NewProc("SelectObject").Call(item.dc, prev)
 	if item.state&0x10 != 0 {
@@ -224,15 +227,15 @@ func (u *ui) draw(item *drawItem) {
 		b.r -= 3
 		b.t += 3
 		b.b -= 3
-		user32.NewProc("DrawFocusRect").Call(item.dc, ptr(&b))
+		user32.NewProc("DrawFocusRect").Call(item.dc, uintptr(unsafe.Pointer(&b)))
 	}
 }
 
 func (u *ui) paint() {
 	var s paintStruct
-	dc, _, _ := user32.NewProc("BeginPaint").Call(u.hwnd, ptr(&s))
+	dc, _, _ := user32.NewProc("BeginPaint").Call(u.hwnd, uintptr(unsafe.Pointer(&s)))
 	u.paintTo(dc)
-	user32.NewProc("EndPaint").Call(u.hwnd, ptr(&s))
+	user32.NewProc("EndPaint").Call(u.hwnd, uintptr(unsafe.Pointer(&s)))
 }
 
 func (u *ui) paintTo(dc uintptr) {
@@ -242,7 +245,7 @@ func (u *ui) paintTo(dc uintptr) {
 	}
 	fill := func(x, y, w, h int, color uintptr) {
 		b := rect{int32(u.px(x)), int32(u.px(y)), int32(u.px(x + w)), int32(u.px(y + h))}
-		user32.NewProc("FillRect").Call(dc, ptr(&b), u.brush(color))
+		user32.NewProc("FillRect").Call(dc, uintptr(unsafe.Pointer(&b)), u.brush(color))
 	}
 	fill(0, 0, winWidth, winHeight, paper)
 	fill(0, 0, winWidth, 90, navy)
@@ -303,7 +306,7 @@ func dispatch(hwnd, msg, wp, lp uintptr) uintptr {
 			if lp != 0 {
 				// WM_DRAWITEM owns the source structure for this callback.
 				var item drawItem
-				kernel32.NewProc("RtlMoveMemory").Call(ptr(&item), lp, unsafe.Sizeof(item))
+				kernel32.NewProc("RtlMoveMemory").Call(uintptr(unsafe.Pointer(&item)), lp, unsafe.Sizeof(item))
 				u.draw(&item)
 				return 1
 			}
@@ -351,7 +354,7 @@ func (u *ui) window() {
 	dpi, _, _ := gdi32.NewProc("GetDeviceCaps").Call(dc, 88)
 	user32.NewProc("ReleaseDC").Call(0, dc)
 	var work rect
-	user32.NewProc("SystemParametersInfoW").Call(48, 0, ptr(&work), 0)
+	user32.NewProc("SystemParametersInfoW").Call(48, 0, uintptr(unsafe.Pointer(&work)), 0)
 	width, height := int(work.r-work.l), int(work.b-work.t)
 	if width < 400 || height < 400 {
 		width, height = 1280, 720
@@ -365,15 +368,15 @@ func (u *ui) window() {
 	cursor, _, _ := user32.NewProc("LoadCursorW").Call(0, 32512)
 	icon, _, _ := user32.NewProc("LoadIconW").Call(u.instance, 1)
 	c := winClass{style: 3, procedure: mainProc, instance: u.instance, name: windowClass, cursor: cursor, icon: icon}
-	if a, _, e := user32.NewProc("RegisterClassW").Call(ptr(&c)); a == 0 && e != syscall.Errno(1410) {
+	if a, _, e := user32.NewProc("RegisterClassW").Call(uintptr(unsafe.Pointer(&c))); a == 0 && e != syscall.Errno(1410) {
 		panic(e)
 	}
 	const style = 0xca0000 | 0x02000000
 	r := rect{0, 0, int32(u.px(ww)), int32(u.px(wh))}
-	user32.NewProc("AdjustWindowRectEx").Call(ptr(&r), style, 0, 0)
+	user32.NewProc("AdjustWindowRectEx").Call(uintptr(unsafe.Pointer(&r)), style, 0, 0)
 	w, h := int(r.r-r.l), int(r.b-r.t)
 	title := utf("Spire Light   ·   KOTOR I")
-	hwnd, _, e := createWin.Call(0, ptr(windowClass), ptr(title), style, uintptr(int(work.l)+(width-w)/2), uintptr(int(work.t)+(height-h)/2), uintptr(w), uintptr(h), 0, 0, u.instance, 0)
+	hwnd, _, e := createWin.Call(0, uintptr(unsafe.Pointer(windowClass)), uintptr(unsafe.Pointer(title)), style, uintptr(int(work.l)+(width-w)/2), uintptr(int(work.t)+(height-h)/2), uintptr(w), uintptr(h), 0, 0, u.instance, 0)
 	runtime.KeepAlive(title)
 	if hwnd == 0 {
 		panic(e)
@@ -390,10 +393,13 @@ func (u *ui) window() {
 	user32.NewProc("UpdateWindow").Call(hwnd)
 }
 
+// Keep uintptr(unsafe.Pointer(...)) directly inside each syscall Call.
+// Dispatch can re-enter Go and move a goroutine stack. A helper returning
+// uintptr hides the live pointer from the compiler during that callback.
 func (u *ui) loop() {
 	var msg message
 	for {
-		r, _, _ := user32.NewProc("GetMessageW").Call(ptr(&msg), 0, 0, 0)
+		r, _, _ := user32.NewProc("GetMessageW").Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
 		if int32(r) <= 0 {
 			break
 		}
@@ -408,12 +414,12 @@ func (u *ui) loop() {
 			continue
 		}
 		if msg.window == u.hwnd && (msg.id == wmEvent || msg.id == wmTimer && msg.wp == workTimer) {
-			user32.NewProc("DispatchMessageW").Call(ptr(&msg))
+			user32.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&msg)))
 			continue
 		}
-		if dialog, _, _ := user32.NewProc("IsDialogMessageW").Call(u.hwnd, ptr(&msg)); dialog == 0 {
-			user32.NewProc("TranslateMessage").Call(ptr(&msg))
-			user32.NewProc("DispatchMessageW").Call(ptr(&msg))
+		if dialog, _, _ := user32.NewProc("IsDialogMessageW").Call(u.hwnd, uintptr(unsafe.Pointer(&msg))); dialog == 0 {
+			user32.NewProc("TranslateMessage").Call(uintptr(unsafe.Pointer(&msg)))
+			user32.NewProc("DispatchMessageW").Call(uintptr(unsafe.Pointer(&msg)))
 		}
 	}
 	for _, v := range u.brushes {

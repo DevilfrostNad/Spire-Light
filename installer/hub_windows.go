@@ -6,6 +6,7 @@ import (
 	"image/jpeg"
 	"maps"
 	"runtime"
+	"unsafe"
 
 	"spirelight/benchmark"
 	"spirelight/discover"
@@ -137,7 +138,7 @@ func (h *hub) loadArt() {
 func (h *hub) paint(dc uintptr) {
 	fill := func(x, y, w, d int, c uintptr) {
 		b := rect{int32(h.px(x)), int32(h.px(y)), int32(h.px(x + w)), int32(h.px(y + d))}
-		user32.NewProc("FillRect").Call(dc, ptr(&b), h.brush(c))
+		user32.NewProc("FillRect").Call(dc, uintptr(unsafe.Pointer(&b)), h.brush(c))
 	}
 	fill(0, 0, hubW, hubH, canvas)
 	fill(0, 0, rail, hubH, side)
@@ -161,7 +162,7 @@ func (h *hub) paint(dc uintptr) {
 		}{size: 40, w: int32(h.bw), h: -int32(h.bh), planes: 1, bits: 32}
 		gdi32.NewProc("SetStretchBltMode").Call(dc, 4)
 		gdi32.NewProc("SetBrushOrgEx").Call(dc, 0, 0, 0)
-		gdi32.NewProc("StretchDIBits").Call(dc, h.px(rail), 0, h.px(hubW)-h.px(rail), h.px(378), 0, 0, uintptr(h.bw), uintptr(h.bh), ptr(&h.avatar[0]), ptr(&hdr), 0, 0xcc0020)
+		gdi32.NewProc("StretchDIBits").Call(dc, h.px(rail), 0, h.px(hubW)-h.px(rail), h.px(378), 0, 0, uintptr(h.bw), uintptr(h.bh), uintptr(unsafe.Pointer(&h.avatar[0])), uintptr(unsafe.Pointer(&hdr)), 0, 0xcc0020)
 		runtime.KeepAlive(h.avatar)
 		fill(rail, 378, hubW-rail, 2, gold)
 		fill(491, 426, 1, 65, edge)
@@ -221,12 +222,12 @@ func (h *hub) draw(item *drawItem) {
 		bg, fg = canvas, edge
 	}
 	fill := user32.NewProc("FillRect")
-	fill.Call(item.dc, ptr(&b), h.brush(bg))
+	fill.Call(item.dc, uintptr(unsafe.Pointer(&b)), h.brush(bg))
 	if typ == "nav" {
 		if fg == gold {
 			line := b
 			line.r = line.l + int32(h.px(3))
-			fill.Call(item.dc, ptr(&line), h.brush(gold))
+			fill.Call(item.dc, uintptr(unsafe.Pointer(&line)), h.brush(gold))
 		}
 		b.l += int32(h.px(16))
 	}
@@ -234,7 +235,7 @@ func (h *hub) draw(item *drawItem) {
 	gdi32.NewProc("SetTextColor").Call(item.dc, fg)
 	prev, _, _ := gdi32.NewProc("SelectObject").Call(item.dc, h.font(size, strong))
 	p := utf(get(btn))
-	user32.NewProc("DrawTextW").Call(item.dc, ptr(p), ^uintptr(0), ptr(&b), flags)
+	user32.NewProc("DrawTextW").Call(item.dc, uintptr(unsafe.Pointer(p)), ^uintptr(0), uintptr(unsafe.Pointer(&b)), flags)
 	runtime.KeepAlive(p)
 	gdi32.NewProc("SelectObject").Call(item.dc, prev)
 	if item.state&16 != 0 {
@@ -243,7 +244,7 @@ func (h *hub) draw(item *drawItem) {
 		b.r -= 3
 		b.t += 3
 		b.b -= 3
-		user32.NewProc("DrawFocusRect").Call(item.dc, ptr(&b))
+		user32.NewProc("DrawFocusRect").Call(item.dc, uintptr(unsafe.Pointer(&b)))
 	}
 }
 func (h *hub) txt(page int, key, text string, x, y, w, height, size int, color uintptr, strong bool) uintptr {

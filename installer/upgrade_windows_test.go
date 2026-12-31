@@ -47,7 +47,7 @@ func smokeHandoff(t *testing.T, ctx context.Context, exe, local, root string, ol
 	k := syscall.NewLazyDLL("kernel32.dll")
 	const queryLimitedInformation = 0x1000
 	for end := time.Now().Add(25 * time.Second); time.Now().Before(end); time.Sleep(150 * time.Millisecond) {
-		hwnd, _, _ := user32.NewProc("FindWindowW").Call(ptr(windowClass), 0)
+		hwnd, _, _ := user32.NewProc("FindWindowW").Call(uintptr(unsafe.Pointer(windowClass)), 0)
 		if hwnd == 0 {
 			continue
 		}
