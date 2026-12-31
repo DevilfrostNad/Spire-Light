@@ -16,8 +16,8 @@ BODIES = {"m": "pmbbl", "f": "pfbbl"}
 PLANTS = ("on", "collision", "off")
 
 
-def commands():
-    samples = "; ".join(f"dump m{i:03}" for i in range(FRAMES))
+def commands(*, frames=FRAMES):
+    samples = "; ".join(f"dump m{i:03}" for i in range(frames))
     return ("wait world; tick 375; camera 164.4 137.4 2.67 117 -9 63; wait 2500ms; wait 64f; "
             f"dump start; roll gait 60fps; tick run; {samples}; cut; dump finish; quit")
 
@@ -45,7 +45,7 @@ def measure(feet):
     return [1000 * v for v in [drop, *feet["moved"]]]
 
 
-def check_run(rows, mode, body, plant):
+def check_run(rows, mode, body, plant, *, frames=FRAMES):
     require(plant in PLANTS, "Unknown foot correction mode.")
     poses, timeline, movement = [], {}, []
     prev = None
@@ -76,7 +76,7 @@ def check_run(rows, mode, body, plant):
             require(feet is None, "Unexpected correction when disabled.")
         else:
             movement.append(measure(feet))
-    require(len(poses) == FRAMES, "Expected 210 frames.")
+    require(len(poses) == frames, f"Expected {frames} frames.")
     phases = [(k, len(list(g))) for k, g in itertools.groupby(poses)]
     back, duration = ("BOTH_WALKBACK1", 71) if mode == "ja" else ("BOTH_WALK1", 60)
     require(phases[0][1] <= 3 and [k for k, _ in phases] == ["BOTH_STAND1", "BOTH_WALK1", "BOTH_RUN1",
@@ -98,10 +98,10 @@ def check_run(rows, mode, body, plant):
     return timeline, summary
 
 
-def snapshots(folder):
+def snapshots(folder, *, frames=FRAMES):
     meta = json.loads((folder / "manifest.json").read_bytes())
-    require(meta["headless"] is True and meta["script"] == commands(), "Wrong capture recipe.")
-    for i in range(FRAMES):
+    require(meta["headless"] is True and meta["script"] == commands(frames=frames), "Wrong capture recipe.")
+    for i in range(frames):
         yield json.loads((folder / f"m{i:03}.json").read_bytes())
 
 
