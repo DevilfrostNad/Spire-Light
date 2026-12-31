@@ -137,7 +137,7 @@ type asset struct {
 	Size                 int64
 }
 
-func preparePack(ctx context.Context, pack, work string) (bool, error) {
+func preparePack(ctx context.Context, pack, work string, uniform Uniform) (bool, error) {
 	if pack == "" {
 		return false, nil
 	}
@@ -156,13 +156,34 @@ func preparePack(ctx context.Context, pack, work string) (bool, error) {
 	files := map[string]asset{}
 	for _, f := range m.Files {
 		name := strings.ToLower(f.Name)
-		if !portraitFile.MatchString(name) {
-			continue
+		if uniform == NoUniform {
+			if !IsPortraitAsset(name) {
+				continue
+			}
+		} else {
+			if strings.HasPrefix(name, "n_traskh") {
+				return false, errors.New("В комплекте формы обнаружена замена головы.")
+			}
+			if !uniform.accepts(name) {
+				continue
+			}
+			if f.Source != "jc" {
+				return false, errors.New("Неизвестный источник формы.")
+			}
 		}
 		if _, ok := files[name]; ok || f.Source == "" || f.Size <= 0 || f.Size > 256<<20 || len(f.SHA256) != 64 {
 			return false, fmt.Errorf("Неверная запись в манифесте. %s", f.Name)
 		}
 		files[name] = f
+	}
+	if uniform != NoUniform {
+		body := uniform.body()
+		if files[body+".mdl"].Name == "" || files[body+".mdx"].Name == "" {
+			return false, errors.New("В комплекте нет выбранной модели формы Республики.")
+		}
+		if uniform == FemaleUniform && files["n_repsold_f01.tpc"].Name == "" && files["n_repsold_f01.tga"].Name == "" {
+			return false, errors.New("Нет текстуры женской формы Республики.")
+		}
 	}
 	if len(files) == 0 {
 		return false, nil

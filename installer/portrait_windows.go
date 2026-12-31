@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"spirelight/compare"
 )
 
 func (h *hub) portraitPage() {
@@ -58,8 +60,27 @@ func (h *hub) refreshPortrait() {
 }
 
 func (h *hub) capturePortrait() {
-	h.work("Готовим сравнение Траска…", true, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
-		file, err := s.comparePortrait(ctx, report)
+	h.captureModel(compare.NoUniform)
+}
+
+func (h *hub) uniformPage() {
+	h.head(uniforms, "Форма Республики", "JCarter426    ·    Republic Soldier Fix    /    Сравнение с KOTOR I")
+	h.txt(uniforms, "uniformStatus", "", 264, 153, 686, 30, 18, ice, true)
+	h.sub(uniforms, "Траск Ульго", 207)
+	h.line(uniforms, "", "Мужская форма с исправлениями наложения текстуры.", 239)
+	h.sub(uniforms, "Солдат Республики", 288)
+	h.line(uniforms, "", "Женская модель и текстура из одного комплекта.", 320)
+	h.line(uniforms, "", "Сравнение работает и с выключенным модом. Сохранения и профиль не меняются.", 377)
+	h.line(uniforms, "", "KJK запустится трижды. Локальный отчёт откроется в браузере.", 409)
+	h.line(uniforms, "", "Сравните воротник, наплечники и пояс. Папка отчётов — User\\Comparisons.", 441)
+	h.btn(uniforms, "", "К каталогу", 264, 491, 172, 42, "", func() { h.show(catalog) })
+	h.btn(uniforms, "compareMale", "Мужская форма", 448, 491, 245, 42, "accent", func() { h.captureModel(compare.MaleUniform) })
+	h.btn(uniforms, "compareFemale", "Женская форма", 705, 491, 245, 42, "accent", func() { h.captureModel(compare.FemaleUniform) })
+}
+
+func (h *hub) captureModel(uniform compare.Uniform) {
+	h.work("Готовим сравнение моделей…", true, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
+		file, err := s.runPortrait(ctx, uniform, report)
 		return func() {
 			h.message("Сравнение готово. Перетащите разделитель.")
 			browse(h.hwnd, file)

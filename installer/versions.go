@@ -24,7 +24,7 @@ const archiveDir = "User/Downloads"
 type catalogItem struct{ key, id, title, detail, author string }
 
 var offerings = []catalogItem{
-	{"jc", "sl-jc-uniform", "Форма Республики", "JCarter426  ·  CC BY-NC 4.0  ·  Модели и текстура формы", "https://github.com/JCarter426/KOTOR1-Republic-Soldier/releases"},
+	{"jc", uniformID, "Форма Республики", "JCarter426  ·  CC BY-NC 4.0  ·  Модели и текстура формы", "https://github.com/JCarter426/KOTOR1-Republic-Soldier/releases"},
 	{"panels", "sl-panels", "Эндар Спайр  /  Мягкая подсветка", "Spire Light  ·  Приглушённое свечение панелей в обоих отсеках", releases},
 	{"hills", "sl-hills", "Дантуин  /  Дальние холмы", "Spire Light  ·  Более прозрачная дымка вокруг Анклава", releases},
 }

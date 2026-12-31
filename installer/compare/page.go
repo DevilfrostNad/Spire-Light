@@ -89,7 +89,10 @@ func (m materials) report() string {
 // Only static labels and newly encoded, base64 PNGs reach the page.
 func (cfg Config) page(before, after shot, pack bool) []byte {
 	var changes, info []string
-	if pack {
+	if cfg.Uniform != NoUniform && pack {
+		changes = append(changes, "Форма Республики · JCarter426")
+		info = append(info, "В обоих кадрах одна и та же голова. Сглаживание и детализация модели отключены. Профиль модов не используется.")
+	} else if pack {
 		changes = append(changes, "Комплект персонажей")
 	}
 	if cfg.People {
@@ -125,7 +128,18 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	} else {
 		info = append(info, "На обоих кадрах объединение прозрачных слоёв выключено.")
 	}
+	title, top, bottom := "Траск Ульго", "Лицо ×2", "Воротник ×2"
+	switch cfg.Uniform {
+	case MaleUniform:
+		title = "Траск Ульго · мужская форма"
+	case FemaleUniform:
+		title = "Солдат Республики · женская форма"
+	}
+	if cfg.Uniform != NoUniform {
+		top, bottom = "Плечи ×2", "Пояс и обувь ×2"
+	}
 	return []byte(strings.NewReplacer(
+		"{{title}}", title, "{{top}}", top, "{{bottom}}", bottom,
 		"{{before}}", base64.StdEncoding.EncodeToString(before.png),
 		"{{count}}", strconv.Itoa(changedPixels(before.pixels, after.pixels)),
 		"{{after}}", base64.StdEncoding.EncodeToString(after.png),

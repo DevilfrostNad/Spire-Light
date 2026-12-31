@@ -21,12 +21,13 @@ import (
 )
 
 // All paths are absolute. The launcher verifies Exe before calling Run.
-// Root is Spire Light's install folder. Pack names the enabled character
-// pack or is empty for geometry or material tests. Settings is never modified.
+// Root is Spire Light's install folder. Pack selects a character pack, a
+// verified catalog uniform or nothing. Settings is never modified.
 type Config struct {
 	Root, Exe, K1, K2, Pack              string
 	Settings                             map[string]string
 	Geometry, People, Portraits          bool
+	Uniform                              Uniform
 	MergeTransparency, GuardTransparency bool
 	LightmapGuard, RoomGuard             bool
 	Edges                                discover.EdgeFilters
@@ -69,11 +70,16 @@ enabled = true
 // position in a script-free run, then use an absolute console camera for
 // both shots. KJK PARITY-FIXES.md gives head_g's height as 1.63 metres.
 // Game coordinates: positive yaw from +X, negative pitch looks down.
-func portraitScript(anchor state) string {
+func portraitScript(anchor state, uniform Uniform) string {
+	distance, height := 1.05, 1.63
+	if uniform != NoUniform {
+		// Frame the full body from helmet height through both boots.
+		distance, height = 3.75, 1.13
+	}
 	yaw := anchor.view[1] + 15
 	rad := yaw * math.Pi / 180
 	return settle + fmt.Sprintf("camera %.6f %.6f %.6f %.6f -4 36; wait 1500ms; wait 60f; dump start; screenshot portrait; dump end; quit",
-		anchor.soles[0]+1.05*math.Cos(rad), anchor.soles[1]+1.05*math.Sin(rad), anchor.soles[2]+1.63, yaw+180)
+		anchor.soles[0]+distance*math.Cos(rad), anchor.soles[1]+distance*math.Sin(rad), anchor.soles[2]+height, yaw+180)
 }
 
 // Run returns the absolute path to a standalone HTML comparison. Only
@@ -96,7 +102,10 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	progress(0, "Проверка моделей Траска")
+	if cfg.Uniform > FemaleUniform {
+		return "", errors.New("Неизвестный вариант формы.")
+	}
+	progress(0, "Проверка моделей")
 	out, err := cfg.validate()
 	if err != nil {
 		return "", err
@@ -116,7 +125,10 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 			return "", err
 		}
 	}
-	pack, err := preparePack(ctx, cfg.Pack, after)
+	if cfg.Uniform != NoUniform && (cfg.Pack == "" || cfg.Geometry || cfg.People || cfg.Portraits) {
+		return "", errors.New("Сравнивайте форму из каталога отдельно от других изменений внешности.")
+	}
+	pack, err := preparePack(ctx, cfg.Pack, after, cfg.Uniform)
 	if err != nil {
 		return "", err
 	}
@@ -132,13 +144,13 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if err != nil {
 		return "", err
 	}
-	script := portraitScript(anchor.state)
+	script := portraitScript(anchor.state, cfg.Uniform)
 	progress(35, "Эндар Спайр · исходная внешность")
 	left, err := cfg.capture(ctx, before, settings, false, false, script)
 	if err != nil {
 		return "", err
 	}
-	progress(65, "Эндар Спайр · внешность со Spire Light")
+	progress(65, "Эндар Спайр · модель с изменениями")
 	right, err := cfg.capture(ctx, after, settings, pack, true, script)
 	if err != nil {
 		return "", err
@@ -165,7 +177,11 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if _, err = check(out, true); err != nil {
 		return "", err
 	}
-	folder, err := os.MkdirTemp(out, "Trask-"+time.Now().Format("20060102-150405")+"-")
+	prefix := "Trask-"
+	if cfg.Uniform != NoUniform {
+		prefix = cfg.Uniform.body() + "-"
+	}
+	folder, err := os.MkdirTemp(out, prefix+time.Now().Format("20060102-150405")+"-")
 	if err != nil {
 		return "", err
 	}
@@ -295,7 +311,7 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 	// --walk prevents the opening conversation from replacing the camera.
 	// --moves fixes the controlled model's heading even without a keyboard.
 	folder, logs, err := cfg.runScene(ctx, work, settings, pack, after, "--stage", module,
-		"--body", "n_repsold", "--head", "n_traskh", "--walk", "--moves", "12s yaw 0",
+		"--body", cfg.Uniform.body(), "--head", cfg.Uniform.head(), "--walk", "--moves", "12s yaw 0",
 		"--headless", "--size", size, "--cmds", script)
 	if err != nil {
 		return result, err
@@ -324,11 +340,11 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 		}
 	}
 	if script == probe {
-		frame, err := readState(filepath.Join(folder, "start.json"))
+		frame, err := readState(filepath.Join(folder, "start.json"), cfg.Uniform.body())
 		result.state = frame.state
 		return result, err
 	}
-	if err := result.load(folder); err != nil {
+	if err := result.load(folder, cfg.Uniform.body()); err != nil {
 		return shot{}, err
 	}
 	return result, nil

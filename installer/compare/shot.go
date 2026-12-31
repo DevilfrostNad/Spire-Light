@@ -27,7 +27,7 @@ type portraitFrame struct {
 
 // Calibration has a different camera. Check the same subject and pose in
 // all three passes, and compare light counts only for the two fixed shots.
-func readState(path string) (portraitFrame, error) {
+func readState(path, body string) (portraitFrame, error) {
 	var dump struct {
 		Frame int
 		Facts struct {
@@ -68,7 +68,7 @@ func readState(path string) (portraitFrame, error) {
 	d := dump.Facts
 	if dump.Frame <= 0 || !strings.EqualFold(d.Sim.Module, module) || d.Sim.Tick != 375 ||
 		len(d.Sim.Hash) != 64 || len(d.Play.Soles) != 3 || len(d.Play.View) != 3 ||
-		d.Scene.Name != "play n_repsold in end_m01aa" || d.RTWP.Mode != "kjk.kotor.classic_rtwp" || d.RTWP.Me.Rig != "OdysseyNative" {
+		d.Scene.Name != "play "+body+" in "+module || d.RTWP.Mode != "kjk.kotor.classic_rtwp" || d.RTWP.Me.Rig != "OdysseyNative" {
 		return portraitFrame{}, errors.New("KJK не подтвердил сцену «Эндар Спайр» в нужный момент.")
 	}
 	if _, err := hex.DecodeString(d.Sim.Hash); err != nil {
@@ -83,7 +83,7 @@ func readState(path string) (portraitFrame, error) {
 	result.hash = d.Sim.Hash
 	for i := range result.soles {
 		if d.Play.Soles[i] == nil || d.Play.View[i] == nil {
-			return portraitFrame{}, errors.New("Не удалось определить положение Траска.")
+			return portraitFrame{}, errors.New("Не удалось определить положение модели.")
 		}
 		result.soles[i], result.view[i] = *d.Play.Soles[i], *d.Play.View[i]
 	}
@@ -95,13 +95,13 @@ func readState(path string) (portraitFrame, error) {
 		if found || c.ID == nil || *c.ID != 0 || c.Who != "player 0" || !c.Alive ||
 			c.Legs != "BOTH_STAND1" || c.Torso != "BOTH_STAND1" ||
 			c.Pitch == nil || c.Yaw == nil || c.Facing == nil {
-			return portraitFrame{}, errors.New("KJK не подтвердил позу Траска.")
+			return portraitFrame{}, errors.New("KJK не подтвердил позу модели.")
 		}
 		result.pose = [3]float64{*c.Pitch, *c.Yaw, *c.Facing}
 		found = true
 	}
 	if !found {
-		return portraitFrame{}, errors.New("Траск отсутствует в данных кадра.")
+		return portraitFrame{}, errors.New("Персонаж отсутствует в данных кадра.")
 	}
 	return result, nil
 }
@@ -131,12 +131,12 @@ func changedPixels(a, b []byte) int {
 	return changed
 }
 
-func (s *shot) load(dir string) error {
-	start, err := readState(filepath.Join(dir, "start.json"))
+func (s *shot) load(dir, body string) error {
+	start, err := readState(filepath.Join(dir, "start.json"), body)
 	if err != nil {
 		return err
 	}
-	end, err := readState(filepath.Join(dir, "end.json"))
+	end, err := readState(filepath.Join(dir, "end.json"), body)
 	if err != nil {
 		return err
 	}

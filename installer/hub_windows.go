@@ -52,6 +52,7 @@ const (
 	movement
 	photos
 	modProfiles
+	uniforms
 )
 
 type hub struct {
@@ -192,7 +193,7 @@ func (h *hub) draw(item *drawItem) {
 		if section == downloads {
 			section = localize
 		}
-		if section == models || section == catalog || section == nexus || section == restoration || section == portraits || section == modProfiles {
+		if section == models || section == catalog || section == nexus || section == restoration || section == portraits || section == modProfiles || section == uniforms {
 			section = addons
 		}
 		if section == h.nav[btn] {
@@ -321,6 +322,7 @@ func (h *hub) layout() {
 	h.nexusPage()
 	h.restorationPage()
 	h.portraitPage()
+	h.uniformPage()
 	h.playtimePage()
 	h.detailPage()
 }

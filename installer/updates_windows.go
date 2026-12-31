@@ -66,9 +66,10 @@ func (h *hub) catalogPage() {
 		h.btn(catalog, "", "Источник  ↗", 785, y+47, 165, 30, "ghost", func() { browse(h.hwnd, it.author) })
 	}
 	h.txt(catalog, "", "Подсветка панелей активна с материалами Full. На «Лёгкой» она приостановлена.", 264, 455, 690, 25, 15, soft, false)
-	h.btn(catalog, "", "К модам", 264, 491, 174, 42, "", func() { h.show(addons) })
-	h.btn(catalog, "", "Проверить версии", 450, 491, 241, 42, "", func() { h.lookup(false) })
-	h.btn(catalog, "", "Nexus Mods", 703, 491, 247, 42, "accent", func() { h.show(nexus) })
+	h.btn(catalog, "", "К модам", 264, 491, 121, 42, "", func() { h.show(addons) })
+	h.btn(catalog, "", "Сравнить форму", 395, 491, 180, 42, "", func() { h.show(uniforms) })
+	h.btn(catalog, "", "Проверить версии", 585, 491, 198, 42, "", func() { h.lookup(false) })
+	h.btn(catalog, "", "Nexus Mods", 793, 491, 157, 42, "accent", func() { h.show(nexus) })
 }
 func (h *hub) downloadsPage() {
 	h.head(downloads, "Русский текст и озвучка", "KotOR Russian Project   /   Mechanics VoiceOver    ·    Яндекс Диск авторов")
@@ -89,7 +90,7 @@ func (h *hub) downloadsPage() {
 
 func (h *hub) refreshUpdates() {
 	r, p := h.versions, h.s.p
-	if !h.demo && !h.busy && (h.page == catalog || h.page == updates) {
+	if !h.demo && !h.busy && (h.page == catalog || h.page == updates || h.page == uniforms) {
 		r.local, _ = mods.Catalog(h.root)
 		h.versions.local = r.local
 	}
@@ -184,6 +185,13 @@ func (h *hub) refreshUpdates() {
 		h.put("edition"+a.key, line)
 		h.put("get"+a.key, action)
 	}
+	var canCompare uintptr
+	if _, ok := r.local[uniformID]; ok {
+		canCompare = 1
+	}
+	enableWin.Call(h.fields["compareMale"], canCompare)
+	enableWin.Call(h.fields["compareFemale"], canCompare)
+	h.put("uniformStatus", choose(canCompare == 1, "Форма установлена. Выберите модель для сравнения.", "Сначала скачайте «Форму Республики» в каталоге модов."))
 	h.put("component5", fmt.Sprintf("Установлено %d   ·   проверено %d из %d   ·   новых %d", len(r.local), len(r.packages), len(offerings), newer))
 	if !h.checking {
 		h.put("updateLine", r.summary(p))

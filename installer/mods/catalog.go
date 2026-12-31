@@ -31,6 +31,25 @@ func Catalog(root string) (map[string]Entry, error) {
 	return out, nil
 }
 
+// VerifiedCatalogPath checks a managed item even if it is currently off.
+// It does not activate the item or change the player's load order.
+func VerifiedCatalogPath(root, id string) (string, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	dir, c, n, err := lookup(root, id)
+	if err != nil {
+		return "", err
+	}
+	item := c.Items[n]
+	if !item.Managed {
+		return "", errors.New("Для сравнения нужна копия мода из каталога.")
+	}
+	if err := verify(dir, item); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, item.ID), nil
+}
+
 // InstallCatalog validates the downloaded payload independently from the
 // transport. Roll the folder back if committing the index fails.
 func InstallCatalog(root, source, id, version string, update bool) error {

@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Траск Ульго · Spire Light</title>
+<title>{{title}} · Spire Light</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#e8f0fa;background:radial-gradient(ellipse at 30% 0,#172d44,#081320 70%);font:16px/1.5 "Segoe UI",sans-serif;min-height:100vh}
 main{width:min(94vw,1280px,142vh);margin:auto;padding:3vh 0}
@@ -31,7 +31,7 @@ footer{align-items:flex-start;font-size:.95rem}footer div+div{text-align:right}
 </style>
 <main>
 <header>
-<div><strong>✦ Spire Light · Эндар Спайр</strong><h1>Траск Ульго</h1></div>
+<div><strong>✦ Spire Light · Эндар Спайр</strong><h1>{{title}}</h1></div>
 <nav aria-label="Режим сравнения">
 <button value="100">До</button><button value="50" aria-pressed="true">50 / 50</button><button value="0">После</button>
 </nav>
@@ -39,14 +39,14 @@ footer{align-items:flex-start;font-size:.95rem}footer div+div{text-align:right}
 <div class="tools">
 <label>Область <select id="zoom">
 <option value="full">Весь кадр</option>
-<option value="face">Лицо ×2</option>
-<option value="collar">Воротник ×2</option>
+<option value="face">{{top}}</option>
+<option value="collar">{{bottom}}</option>
 </select></label>
 <button id="bright" aria-pressed="false">Светлее ×1,8</button>
 <small>Только для просмотра обоих кадров</small>
 </div>
 <figure>
-<img src="data:image/png;base64,{{after}}" alt="Внешность со Spire Light">
+<img src="data:image/png;base64,{{after}}" alt="Модель с изменениями">
 <div id="before"><img src="data:image/png;base64,{{before}}" alt="Исходная внешность"></div>
 <i aria-hidden="true"></i>
 <input type="range" min="0" max="100" value="50" aria-label="Доля исходного кадра">

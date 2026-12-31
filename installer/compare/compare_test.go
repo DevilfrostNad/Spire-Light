@@ -248,6 +248,110 @@ func withPack(t *testing.T, c *Config, names ...string) {
 	file(t, filepath.Join(c.Pack, "mod.toml"), []byte("must not be copied"))
 }
 
+func TestFemaleUniform(t *testing.T) {
+	c := fixture(t, "pack")
+	c.Uniform = FemaleUniform
+	want := []string{"n_repsold_f.mdl", "n_repsold_f.mdx", "n_repsold_f01.tpc"}
+	withPack(t, &c, append(slices.Clone(want), "n_repsold.mdl", "n_repsold.mdx", "n_repsold01.tga")...)
+	meta := filepath.Join(c.Pack, "spire-manifest.json")
+	data, err := os.ReadFile(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file(t, meta, bytes.ReplaceAll(data, []byte(`"source":"test"`), []byte(`"source":"jc"`)))
+	work := t.TempDir()
+	ok, err := preparePack(context.Background(), c.Pack, work, c.Uniform)
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	files, err := os.ReadDir(filepath.Join(work, "assets", "Override"))
+	if err != nil || len(files) != len(want) {
+		t.Fatal(files, err)
+	}
+	for _, f := range files {
+		if !slices.Contains(want, f.Name()) {
+			t.Fatal(f.Name())
+		}
+	}
+	if c.Uniform.head() != "pfha01" || c.Uniform.body() != "n_repsold_f" || MaleUniform.body() != "n_repsold" || MaleUniform.head() != "n_traskh" {
+		t.Fatal("unexpected soldier model")
+	}
+	for _, u := range []Uniform{MaleUniform, FemaleUniform} {
+		cmd := portraitScript(state{soles: [3]float64{3, 2, 1}}, u)
+		if !strings.Contains(cmd, "camera 6.622222 2.970571 2.130000 195.000000 -4 36;") {
+			t.Fatal(cmd)
+		}
+	}
+	page := string(c.page(shot{}, shot{}, true))
+	if !strings.Contains(page, "женская форма") || strings.Contains(page, "Траск") || strings.Contains(page, "{{") {
+		t.Fatal("wrong report")
+	}
+	// A model without its texture cannot stand in for the female kit.
+	raw, err := os.ReadFile(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file(t, meta, bytes.ReplaceAll(raw, []byte("n_repsold_f01.tpc"), []byte("other.tpc")))
+	if ok, err := preparePack(context.Background(), c.Pack, t.TempDir(), c.Uniform); ok || err == nil {
+		t.Fatal("missing texture accepted")
+	}
+	c.Uniform = Uniform(255)
+	if _, err := Run(context.Background(), c, nil); err == nil {
+		t.Fatal("unknown selection accepted")
+	}
+}
+
+func TestUniformOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		extra        string
+		want         bool
+	}{
+		{"male", "jc", "n_repsold_f01.tpc", true},
+		{"other author", "test", "", false},
+		{"head", "jc", "n_traskh.tga", false},
+		{"no model", "jc", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := fixture(t, "pack")
+			c.Uniform = MaleUniform
+			names := []string{"n_repsold.mdl", "n_repsold.mdx"}
+			if tc.extra != "" {
+				names = append(names, tc.extra)
+			}
+			if tc.name == "no model" {
+				names = []string{"n_repsold01.tga"}
+			}
+			withPack(t, &c, names...)
+			meta := filepath.Join(c.Pack, "spire-manifest.json")
+			data, err := os.ReadFile(meta)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file(t, meta, bytes.ReplaceAll(data, []byte(`"source":"test"`), []byte(`"source":"`+tc.source+`"`)))
+			work := t.TempDir()
+			ok, err := preparePack(context.Background(), c.Pack, work, c.Uniform)
+			if ok != tc.want || (err == nil) != tc.want {
+				t.Fatal(ok, err)
+			}
+			if !ok {
+				return
+			}
+			items, err := os.ReadDir(filepath.Join(work, "assets", "Override"))
+			if err != nil || len(items) != 2 || items[0].Name() != "n_repsold.mdl" || items[1].Name() != "n_repsold.mdx" {
+				t.Fatal(items, err)
+			}
+			if !bytes.Contains(c.page(shot{}, shot{}, true), []byte("JCarter426")) {
+				t.Fatal("missing uniform attribution")
+			}
+			c.People = true
+			if _, err := Run(context.Background(), c, nil); err == nil || !strings.Contains(err.Error(), "отдельно") {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestTransparencyMatchesInBothFrames(t *testing.T) {
 	t.Setenv("KJK_LEGACY_BLEND_MERGE", "stale")
 	for merge, flag := range map[bool]string{true: "1", false: "0"} {

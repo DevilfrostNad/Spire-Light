@@ -27,13 +27,29 @@ func TestManagedCatalogUpdate(t *testing.T) {
 	if v := current["sl-hills"]; v.Version != "1.1.0" || v.Enabled {
 		t.Fatal(v)
 	}
+	path, e := VerifiedCatalogPath(root, "sl-hills")
+	check(t, e)
+	if path != filepath.Join(root, "User/Addons/sl-hills") {
+		t.Fatal(path)
+	}
+	current, e = Catalog(root)
+	check(t, e)
+	if current["sl-hills"].Enabled {
+		t.Fatal("check enabled mod")
+	}
+	_, e = VerifiedCatalogPath(root, "missing")
+	rejected(t, e)
 	check(t, SetEnabled(root, "sl-hills", true))
 	check(t, os.WriteFile(filepath.Join(root, "User/Addons/sl-hills/looks/a.toml"), []byte("# edited"), 0600))
+	_, e = VerifiedCatalogPath(root, "sl-hills")
+	rejected(t, e)
 	put("1.2.0")
 	rejected(t, InstallCatalog(root, input, "sl-hills", "1.2.0", true))
 	manual := t.TempDir()
 	_, e = Import(manual, input)
 	check(t, e)
+	_, e = VerifiedCatalogPath(manual, "sl-hills")
+	rejected(t, e)
 	put("2.0.0")
 	rejected(t, InstallCatalog(manual, input, "sl-hills", "2.0.0", true))
 	current, e = Catalog(manual)
