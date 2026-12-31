@@ -25,7 +25,10 @@ EDGES_SHA = "82e54030ba7935d5fdbb16c996642c01ee9bd8a457855ae24d03359c3965c838"
 SPIRE = "1.3.0-dev.1"
 PREVIOUS_COMBINED = "1.3.0-dev.2"
 CONTROLS_VERSION = "1.3.0-dev.3"
-COMBINED = "1.3.0-dev.4"
+GUARD_VERSION = "1.3.0-dev.4"
+COMBINED = "1.3.0-dev.5"
+PROGRESS = ROOT / "experimental" / "setup" / "Spire-Light-Import-K1.patch"
+PROGRESS_SHA = "712b684ec7255b63c657aba8983b5cf0c31d5683d2fd9ba4c73b07e386257016"
 GUARD = ROOT / "experimental" / "transparency" / "Spire-Light-Guard-K1.patch"
 GUARD_SHA = "5cd9c8edeff8bea04328e98091d326dc0ddd90be2a566959a7826458a8dbe637"
 PHOTO = ROOT / "experimental" / "photo" / "Spire-Light-Photo-K1.patch"
@@ -79,6 +82,7 @@ def checkout_combined(source):
     apply_checked(source, CONTROLS, CONTROLS_SHA, "camera controls")
     apply_checked(source, SPEECH, SPEECH_SHA, "speech and eyelids")
     apply_checked(source, GUARD, GUARD_SHA, "layer guard")
+    apply_checked(source, PROGRESS, PROGRESS_SHA, "import progress")
 
 
 def apply_portraits(source):
@@ -141,7 +145,8 @@ def pack(stage, archive, *, combined=False):
         require(SPIRE == "1.3.0-dev.1" and "checks" not in FEATURES[-1].split(","),
                 "Refusing to label a test build as a combined player")
         manifest.update(spire=COMBINED, photo_sha256=PHOTO_SHA, controls_sha256=CONTROLS_SHA,
-                        speech_sha256=SPEECH_SHA, guard_sha256=GUARD_SHA)
+                        speech_sha256=SPEECH_SHA, guard_sha256=GUARD_SHA,
+                        progress_sha256=PROGRESS_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:

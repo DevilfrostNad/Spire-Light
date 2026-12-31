@@ -390,7 +390,7 @@ func TestEnginePatchVersions(t *testing.T) {
 }
 
 func TestCombinedPatches(t *testing.T) {
-	for _, version := range []string{combinedVersion, controlsVersion, guardVersion} {
+	for _, version := range []string{combinedVersion, controlsVersion, guardVersion, progressVersion} {
 		t.Run(version, func(t *testing.T) { checkCombinedPatches(t, version) })
 	}
 }
@@ -409,13 +409,19 @@ func checkCombinedPatches(t *testing.T, version string) {
 		{"edges_sha256", ""}, {"portraits_sha256", patch}, {"detail_sha256", patch},
 		{"spire", edgeVersion}, {"spire", testLens}, {"extra", "true"},
 	}
-	if version == guardVersion {
+	if version == progressVersion {
+		doc["progress_sha256"] = progressPatch
+		cases = append(cases, change{"progress_sha256", ""}, change{"progress_sha256", guardPatch}, change{"spire", guardVersion})
+	} else {
+		cases = append(cases, change{"progress_sha256", progressPatch}, change{"spire", progressVersion})
+	}
+	if version == guardVersion || version == progressVersion {
 		doc["guard_sha256"] = guardPatch
 		cases = append(cases, change{"guard_sha256", ""}, change{"guard_sha256", controlsPatch}, change{"spire", controlsVersion})
 	} else {
 		cases = append(cases, change{"guard_sha256", guardPatch}, change{"spire", guardVersion})
 	}
-	if version == controlsVersion || version == guardVersion {
+	if version == controlsVersion || version == guardVersion || version == progressVersion {
 		doc["controls_sha256"] = controlsPatch
 		cases = append(cases, change{"controls_sha256", ""}, change{"controls_sha256", photoPatch}, change{"spire", combinedVersion})
 	} else {

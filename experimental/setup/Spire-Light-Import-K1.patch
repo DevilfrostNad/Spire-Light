@@ -1,0 +1,204 @@
+--- a/crates/vfs/src/fingerprint.rs
++++ b/crates/vfs/src/fingerprint.rs
+@@ -884,9 +884,19 @@
+ 
+ /// Fingerprints one install. `cache` is the cache file to read and rewrite,
+ /// or `None` to hash every file.
+ pub fn fingerprint(game: Game, index: &DirIndex, cache: Option<&Path>) -> io::Result<Fingerprint> {
+-    compute(game, index, cache, Scope::All, &mut |_, _| {})
++    fingerprint_with_progress(game, index, cache, &mut |_, _| {})
++}
++
++/// As fingerprint, reporting bytes checked and total bytes outside the cache.
++pub fn fingerprint_with_progress(
++    game: Game,
++    index: &DirIndex,
++    cache: Option<&Path>,
++    progress: &mut dyn FnMut(u64, u64),
++) -> io::Result<Fingerprint> {
++    compute(game, index, cache, Scope::All, progress)
+         .map(|print| print.expect("hashing never gives up"))
+ }
+ 
+ /// The fingerprint of the world groups alone (`world_group`), all a join
+--- a/crates/game/src/import_verbs.rs
++++ b/crates/game/src/import_verbs.rs
+@@ -287,15 +287,26 @@
+     installer: &Installer,
+     force: bool,
+     say: &mut dyn FnMut(String),
+ ) -> Result<Prepared, String> {
++    prepare_with_progress(installer, force, say, &mut |_, _| {})
++}
++
++/// First-run setup also shows progress while reading uncached files.
++pub(crate) fn prepare_with_progress(
++    installer: &Installer,
++    force: bool,
++    say: &mut dyn FnMut(String),
++    progress: &mut dyn FnMut(u64, u64),
++) -> Result<Prepared, String> {
+     let game = installer.game;
+     let store = crate::store_verbs::opened()?;
+     let started = Instant::now();
+-    let print = vfs::fingerprint::fingerprint(
++    let print = vfs::fingerprint::fingerprint_with_progress(
+         game,
+         installer.index(),
+         Some(&crate::fingerprint_cache(game)),
++        progress,
+     )
+     .map_err(|e| e.to_string())?;
+     say(format!(
+         "fingerprint {}… of {} files ({} hashed, {} from the cache) in {:.1} s",
+--- a/crates/game/src/setup.rs
++++ b/crates/game/src/setup.rs
+@@ -166,8 +166,9 @@
+ /// What the import's thread sends: a step begun, a step's detail, the end.
+ enum Step {
+     Begin(String),
+     Detail(String),
++    Checking(u8),
+     Done(Result<(), String>),
+ }
+ 
+ #[derive(Resource)]
+@@ -177,8 +178,9 @@
+     /// The game whose folder is being typed.
+     editing: Option<Game>,
+     /// The import's steps so far, and whether each is a detail.
+     lines: Vec<(String, bool)>,
++    checking: Option<u8>,
+     job: Option<Mutex<Receiver<Step>>>,
+     /// The focused button's place in `acts`.
+     focus: usize,
+     /// The screen is built again this frame.
+@@ -193,8 +195,9 @@
+             discovery,
+             phase: Phase::Choosing,
+             editing: None,
+             lines: Vec::new(),
++            checking: None,
+             job: None,
+             focus: 0,
+             dirty: true,
+             pending: Vec::new(),
+@@ -382,8 +385,12 @@
+                     ..default()
+                 })
+                 .with_children(|page| {
+                     page.spawn(text("kjk", 40.0, TEXT));
++                    if matches!(setup.phase, Phase::Importing | Phase::Ready(_)) {
++                        footer(page, setup);
++                        return;
++                    }
+                     page.spawn(text(
+                         "kjk needs your own copies of KOTOR and KOTOR II. Jedi Academy is optional (for real-time combat). kjk never changes their files.",
+                         17.0,
+                         DIM,
+@@ -495,14 +502,14 @@
+             let note = if setup.required_found() {
+                 if setup.discovery.get(Game::JediAcademy).is_some() {
+                     format!(
+                         "Every game is found. Next, KOTOR's shared data is read once into {store} \
+-                         (a few seconds; later starts skip it)."
++                         (this may take a few minutes on first launch)."
+                     )
+                 } else {
+                     format!(
+                         "Required games are found (playing Classic KOTOR without Jedi Academy). \
+-                         Next, KOTOR's shared data is read once into {store} (a few seconds; later starts skip it)."
++                         Next, KOTOR's shared data is read once into {store} (this may take a few minutes on first launch)."
+                     )
+                 }
+             } else {
+                 "Locate each required game that was not found. Steam and GOG installs are found by \
+@@ -549,13 +556,34 @@
+                         log.spawn(text(line.clone(), 16.0, TEXT));
+                     }
+                 }
+             });
+-            let (line, colour) = match setup.phase {
+-                Phase::Ready(_) => ("Ready. Starting the game...", FOUND),
+-                _ => ("Importing...", ACCENT),
+-            };
+-            page.spawn(text(line, 18.0, colour));
++            if matches!(setup.phase, Phase::Ready(_)) {
++                page.spawn(text("Ready. Starting the game...", 18.0, FOUND));
++            } else if let Some(value) = setup.checking {
++                page.spawn(text(format!("Checking KOTOR files   {value}%"), 18.0, ACCENT));
++                page.spawn((
++                    Node { width: percent(100), height: px(8), ..default() },
++                    BackgroundColor(PANEL),
++                ))
++                .with_children(|bar| {
++                    bar.spawn((
++                        Node {
++                            width: percent(f32::from(value)),
++                            height: percent(100),
++                            ..default()
++                        },
++                        BackgroundColor(ACCENT),
++                    ));
++                });
++                page.spawn(text(
++                    "Progress counts bytes read from uncached files. Templates and voices follow.",
++                    14.0,
++                    DIM,
++                ));
++            } else {
++                page.spawn(text("Preparing game data...", 18.0, ACCENT));
++            }
+         }
+     }
+ }
+ 
+@@ -711,8 +739,9 @@
+                     let _ = sender.send(Step::Done(result));
+                 });
+                 setup.job = Some(Mutex::new(receiver));
+                 setup.lines.clear();
++                setup.checking = None;
+                 setup.phase = Phase::Importing;
+                 setup.dirty = true;
+             }
+             Act::Quit => {
+@@ -754,9 +783,11 @@
+         .try_iter()
+         .collect();
+     for step in steps {
+         setup.dirty = true;
++        setup.checking = None;
+         match step {
++            Step::Checking(value) => setup.checking = Some(value),
+             Step::Begin(line) => setup.lines.push((line, false)),
+             Step::Detail(line) => setup.lines.push((line, true)),
+             Step::Done(Ok(())) => {
+                 setup.job = None;
+@@ -796,9 +827,25 @@
+     detail(format!("{} files", k2.index.len()));
+     begin("Reading KOTOR's files and its templates and voices (the first time takes longest)");
+     let anims = Arc::new(sim::motion::AnimTable::stand_in());
+     let installer = crate::lifecycle::Installer::without_import(&discovery, Game::Kotor1, anims)?;
+-    crate::import_verbs::prepare(&installer, false, &mut |line| detail(line))?;
++    // Bound UI rebuilds to one per percentage point, even on large installs.
++    let mut previous = None;
++    let mut progress = |done: u64, total: u64| {
++        if total > 0 {
++            let percent = (u128::from(done.min(total)) * 100 / u128::from(total)) as u8;
++            if previous != Some(percent) {
++                previous = Some(percent);
++                let _ = sender.send(Step::Checking(percent));
++            }
++        }
++    };
++    crate::import_verbs::prepare_with_progress(
++        &installer,
++        false,
++        &mut |line| detail(line),
++        &mut progress,
++    )?;
+     Ok(())
+ }
+ 
+ /// The buttons painted for the focus and the pointer.

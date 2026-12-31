@@ -130,8 +130,12 @@ class Embed(unittest.TestCase):
         self.cli("--engine", archive, "--sha256", prepare.engine.sha(archive))
         name = "SPIRE-ENGINE.json"
         doc = json.loads((self.stage / name).read_bytes())
-        self.assertEqual(doc["spire"], "1.3.0-dev.4")
-        controls = dict(doc, spire="1.3.0-dev.3")
+        self.assertEqual(doc["spire"], "1.3.0-dev.5")
+        guard = dict(doc, spire="1.3.0-dev.4")
+        del guard["progress_sha256"]
+        old = self.rewritten(name, json.dumps(guard))
+        self.cli("--engine", old, "--sha256", prepare.engine.sha(old))
+        controls = dict(guard, spire="1.3.0-dev.3")
         del controls["guard_sha256"]
         old = self.rewritten(name, json.dumps(controls))
         self.cli("--engine", old, "--sha256", prepare.engine.sha(old))
@@ -139,12 +143,13 @@ class Embed(unittest.TestCase):
         del prior["controls_sha256"]
         old = self.rewritten(name, json.dumps(prior))
         self.cli("--engine", old, "--sha256", prepare.engine.sha(old))
-        for mixed in (dict(doc, spire=prior["spire"]), dict(prior, spire=doc["spire"]),
+        for mixed in (dict(doc, spire=guard["spire"]), dict(guard, spire=doc["spire"]),
+                      dict(doc, spire=prior["spire"]), dict(prior, spire=doc["spire"]),
                       dict(doc, spire=controls["spire"]), dict(controls, spire=doc["spire"])):
             bad = self.rewritten(name, json.dumps(mixed))
             with self.assertRaisesRegex(ValueError, "metadata"):
                 self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
-        for key in ("photo_sha256", "controls_sha256", "guard_sha256", "speech_sha256", "edges_sha256", "spire"):
+        for key in ("photo_sha256", "controls_sha256", "guard_sha256", "progress_sha256", "speech_sha256", "edges_sha256", "spire"):
             for changed in ({k: v for k, v in doc.items() if k != key}, {**doc, key: "invalid"}):
                 bad = self.rewritten(name, json.dumps(changed))
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "metadata"):

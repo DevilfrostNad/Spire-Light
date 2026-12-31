@@ -14,6 +14,8 @@ const (
 	combinedVersion = "1.3.0-dev.2"
 	controlsVersion = "1.3.0-dev.3"
 	guardVersion    = "1.3.0-dev.4"
+	progressVersion = "1.3.0-dev.5"
+	progressPatch   = "712b684ec7255b63c657aba8983b5cf0c31d5683d2fd9ba4c73b07e386257016"
 	guardPatch      = "5cd9c8edeff8bea04328e98091d326dc0ddd90be2a566959a7826458a8dbe637"
 	controlsPatch   = "05ef73284b7555ea4e04c5b7167845d0ccaf05538e39cfb06065812f32ec0e14"
 	photoPatch      = "ef894ad0ee0dec38ee1cb4c42a12104a1845d7e5c5f7d2da13a9ebe674077d23"
@@ -50,7 +52,11 @@ func installedVariant(root string, i installation) string {
 }
 
 func combinedPlayer(version string) bool {
-	return version == combinedVersion || version == controlsVersion || version == guardVersion
+	return version == combinedVersion || version == controlsVersion || guardedPlayer(version)
+}
+
+func guardedPlayer(version string) bool {
+	return version == guardVersion || version == progressVersion
 }
 
 // Check the complete patch set for each version, including during capability
@@ -74,6 +80,9 @@ func playerSchema(data []byte, sha string, allowExperiments bool) string {
 		want["edges_sha256"] = edgePatch
 	case edgeVersion:
 		want["edges_sha256"] = edgePatch
+	case progressVersion:
+		want["progress_sha256"] = progressPatch
+		fallthrough
 	case guardVersion:
 		want["guard_sha256"] = guardPatch
 		fallthrough

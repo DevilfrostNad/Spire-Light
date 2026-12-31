@@ -23,14 +23,17 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 	m["edges_sha256"] = edgePatch
 	t.Setenv("KJK_SPIRE_SPEECH", "stale")
 	t.Setenv("KJK_SPIRE_LIDS", "stale")
-	for _, version := range []string{edgeVersion, testLens, testSpeech, testSpeech + "x", combinedVersion, controlsVersion, guardVersion} {
-		if version == guardVersion {
+	for _, version := range []string{edgeVersion, testLens, testSpeech, testSpeech + "x", combinedVersion, controlsVersion, guardVersion, progressVersion} {
+		if version == progressVersion {
+			m["progress_sha256"] = progressPatch
+		}
+		if version == guardVersion || version == progressVersion {
 			m["guard_sha256"] = guardPatch
 		}
-		if version == controlsVersion || version == guardVersion {
+		if version == controlsVersion || version == guardVersion || version == progressVersion {
 			m["controls_sha256"] = controlsPatch
 		}
-		if version == controlsVersion || version == combinedVersion || version == guardVersion {
+		if version == controlsVersion || version == combinedVersion || version == guardVersion || version == progressVersion {
 			m["photo_sha256"] = photoPatch
 			m["speech_sha256"] = speechPatch
 		}
@@ -42,10 +45,10 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 		testOK(t, err)
 		s, err := loadSession(setup.root, i)
 		testOK(t, err)
-		if s.guardSupport != (version == guardVersion) {
+		if s.guardSupport != (version == guardVersion || version == progressVersion) {
 			t.Fatal("layer guard", version)
 		}
-		if s.lensSupport != (version == testLens || version == combinedVersion || version == controlsVersion || version == guardVersion) || s.speechSupport != (version == testSpeech || version == combinedVersion || version == controlsVersion || version == guardVersion) {
+		if s.lensSupport != (version == testLens || version == combinedVersion || version == controlsVersion || version == guardVersion || version == progressVersion) || s.speechSupport != (version == testSpeech || version == combinedVersion || version == controlsVersion || version == guardVersion || version == progressVersion) {
 			t.Fatal("wrong variant", version)
 		}
 		for bits := 0; bits < 4; bits++ {
