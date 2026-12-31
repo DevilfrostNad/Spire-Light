@@ -11,10 +11,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"spirelight/discover"
 	"spirelight/mods"
 )
 
@@ -40,6 +42,23 @@ func TestPackagedK1(t *testing.T) {
 	}
 	if !filepath.IsAbs(o.K1) || !filepath.IsAbs(o.K2) || (ja != "" && !filepath.IsAbs(ja)) {
 		t.Fatal("use absolute paths in SPIRE_TEST_K1, SPIRE_TEST_K2 and optional SPIRE_TEST_JA")
+	}
+	useOverride := os.Getenv("SPIRE_TEST_ALT_OVERRIDE") == "1"
+	if useOverride && alt == "" {
+		t.Fatal("SPIRE_TEST_ALT_OVERRIDE requires an explicit alternate K1")
+	}
+	var expectedLine []byte
+	if idx := os.Getenv("SPIRE_TEST_TRASK_ROW"); idx != "" {
+		n, err := strconv.ParseUint(idx, 10, 32)
+		if alt == "" || err != nil {
+			t.Fatal("SPIRE_TEST_TRASK_ROW requires an alternate game and a numeric row")
+		}
+		original, err := discover.K1DataRoot(o.K1, o.K2)
+		testOK(t, err)
+		other, err := discover.K1DataRoot(alt, o.K2)
+		testOK(t, err)
+		expectedLine, err = traskProbe(filepath.Join(original, "dialog.tlk"), filepath.Join(other, "dialog.tlk"), uint32(n))
+		testOK(t, err)
 	}
 	packs := os.Getenv("SPIRE_TEST_LOCAL_PACKS") == "1"
 	guard := os.Getenv("SPIRE_TEST_LAYER_GUARD") == "1"
@@ -85,7 +104,10 @@ func TestPackagedK1(t *testing.T) {
 				// language. A control run can use the original English game.
 				info, err := localization(alt, o.K2)
 				testOK(t, err)
-				s.p.RussianK1, s.p.Russian, s.p.UseOverride = alt, true, false
+				if useOverride && !info.Overrides {
+					t.Fatal("missing alternate Override files")
+				}
+				s.p.RussianK1, s.p.Russian, s.p.UseOverride = alt, true, useOverride
 				signature, err = languageSignature(s)
 				testOK(t, err)
 				t.Logf("alternate K1, samples=%d Cyrillic=%t UTF8=%t voice files=%t", info.Samples, info.Cyrillic, info.UTF8, info.Voice)
@@ -143,7 +165,7 @@ func TestPackagedK1(t *testing.T) {
 			cmd := s.command(ctx, "--profile", filepath.Join(root, runPath), "play", "--stage", "end_m01aa",
 				"--made", "soldier:po_pmhb5:SpireTest", "--moves", "35s yaw 0; 100ms reply 1; 22s yaw 0",
 				"--headless", "--size", "1280x720", "--cmds", script)
-			if alt != "" && (!s.p.Russian || s.p.UseOverride || s.p.K1R || s.effective().K1 != alt ||
+			if alt != "" && (!s.p.Russian || s.p.UseOverride != useOverride || s.p.K1R || s.effective().K1 != alt ||
 				s.settings["install.k1"] != alt || !slices.Contains(cmd.Env, "KJK_KOTOR1="+alt)) {
 				t.Fatal("alternate K1 selection lost after profile reload")
 			}
@@ -191,7 +213,7 @@ func TestPackagedK1(t *testing.T) {
 			if len(logs) != 1 {
 				t.Fatal("missing or ambiguous dialogue capture")
 			}
-			checkPackagedConversation(t, filepath.Dir(logs[0]), mode, aa)
+			checkPackagedConversation(t, filepath.Dir(logs[0]), mode, aa, expectedLine)
 			log, err := os.ReadFile(filepath.Join(filepath.Dir(logs[0]), "kjk.log"))
 			testOK(t, err)
 			if packs && !bytes.Contains(log, []byte("The profile has 4 mods.")) {
@@ -251,7 +273,7 @@ func TestLiveModeEvidence(t *testing.T) {
 	}
 }
 
-func checkPackagedConversation(t *testing.T, dir, mode, aa string) {
+func checkPackagedConversation(t *testing.T, dir, mode, aa string, expectedLine []byte) {
 	t.Helper()
 	var frozen string
 	var envelope float64
@@ -284,11 +306,11 @@ func checkPackagedConversation(t *testing.T, dir, mode, aa string) {
 					Hints  []string
 				}
 				Dialogue struct {
-					Dialog string
-					Entry  int
-					Voiced bool
-					Mouth  struct{ Coarticulation, Bound, Posed bool }
-					Voice  *struct{ Envelope *float64 } `json:"speech_sample"`
+					Dialog, Said string
+					Entry        int
+					Voiced       bool
+					Mouth        struct{ Coarticulation, Bound, Posed bool }
+					Voice        *struct{ Envelope *float64 } `json:"speech_sample"`
 				}
 			}
 		}
@@ -333,6 +355,9 @@ func checkPackagedConversation(t *testing.T, dir, mode, aa string) {
 		if d.Dialog != "end_trask01" || d.Entry != 57 || !d.Voiced || !d.Mouth.Coarticulation || !d.Mouth.Bound || !d.Mouth.Posed ||
 			d.Voice == nil || d.Voice.Envelope == nil || *d.Voice.Envelope <= 0 || *d.Voice.Envelope > 1 {
 			t.Fatalf("%s: unexpected lip or voice state", stage)
+		}
+		if expectedLine != nil && !matchesTalkRow(d.Said, expectedLine) {
+			t.Fatalf("%s: wrong alternate dialogue line", stage)
 		}
 		if stage == "speech" {
 			frozen = f.Sim.Hash

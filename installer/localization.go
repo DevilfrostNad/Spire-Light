@@ -20,6 +20,8 @@ const russianProject = "https://rgmvo.ru/game/star-wars-knights-of-the-old-repub
 type languageInfo struct {
 	Cyrillic, UTF8, Voice, Movies, Overrides bool
 	Samples                                  int
+	Fonts                                    bool
+	SampleLimited                            bool
 }
 
 func inspectTLK(path string) (languageInfo, error) {
@@ -45,7 +47,11 @@ func inspectTLK(path string) (languageInfo, error) {
 	}
 	var row [40]byte
 	var ascii, high, utf int
-	var buf [4096]byte
+	// Keep the previous total read bound, but never cut a line midway.
+	// KJK counts every byte of the first 4000 nonempty strings.
+	const sampleLines = 4000
+	remaining := int64(sampleLines * 4096)
+	buf := make([]byte, 4096)
 	// Validate the full index even after the language sample is complete.
 	// Keep sequential row reads independent of the sampled strings.
 	rows := bufio.NewReaderSize(io.NewSectionReader(f, 20, 40*count), 40*1024)
@@ -60,10 +66,18 @@ func inspectTLK(path string) (languageInfo, error) {
 		if off > st.Size() || size > st.Size()-off {
 			return info, fmt.Errorf("Запись %d выходит за границы dialog.tlk. Проверьте целостность выбранной копии игры.", j)
 		}
-		if size == 0 || info.Samples >= 4000 {
+		if size == 0 || info.Samples >= sampleLines || info.SampleLimited {
 			continue
 		}
-		b := buf[:min(size, int64(len(buf)))]
+		if size > remaining {
+			info.SampleLimited = true
+			continue
+		}
+		remaining -= size
+		if size > int64(len(buf)) {
+			buf = make([]byte, size)
+		}
+		b := buf[:size]
 		if _, err := f.ReadAt(b, off); err != nil {
 			return info, fail
 		}
@@ -82,6 +96,9 @@ func inspectTLK(path string) (languageInfo, error) {
 			}
 		}
 		info.Samples++
+	}
+	if info.SampleLimited {
+		return info, nil
 	}
 	if info.Samples == 0 {
 		return info, fail
@@ -103,8 +120,53 @@ func localization(path, k2 string) (languageInfo, error) {
 	info.Voice = hasMedia(filepath.Join(dir, "streamwaves"), 2, ".wav", ".mp3")
 	info.Movies = hasMedia(filepath.Join(dir, "Movies"), 0, ".bik")
 	info.Overrides = hasMedia(filepath.Join(dir, "Override"), 0, ".tga", ".tpc", ".txi", ".dlg", ".wav")
+	if info.Cyrillic && info.Overrides {
+		info.Fonts = hasDialogueFont(filepath.Join(dir, "Override"))
+	}
 	return info, nil
 }
+
+// Only report loose font resources. Their names do not prove which alphabet
+// is drawn, and a translation can also supply fonts inside its game archives.
+func hasDialogueFont(dir string) bool {
+	st, err := os.Lstat(dir)
+	if err != nil || !st.IsDir() || reparse(st) {
+		return false
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range files {
+		name := strings.ToLower(entry.Name())
+		ext := filepath.Ext(name)
+		if ext != ".tga" && ext != ".tpc" {
+			continue
+		}
+		switch strings.TrimSuffix(name, ext) {
+		case "dialogfont10x10", "dialogfont10x10a", "dialogfont10x10b",
+			"dialogfont12x16", "dialogfont16x16", "dialogfont16x16a", "dialogfont16x16b",
+			"dialogfont32x32", "fnt_d10x10b", "fnt_d16x16", "fnt_d16x16a", "fnt_d16x16b", "fnt_dialog16x16":
+			if info, err := entry.Info(); err == nil && info.Mode().IsRegular() && !reparse(info) && info.Size() > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+const languageFolderHelp = "Для перевода выбери отдельную копию KOTOR I с таблицей dialog.tlk."
+
+func (i languageInfo) fontHint() string {
+	if !i.Cyrillic {
+		return languageFolderHelp
+	}
+	if i.Fonts {
+		return "В Override есть файлы шрифтов. Вместе с ними включаются и другие замены."
+	}
+	return "Шрифтов диалога в Override не видно. Они могут быть в архивах игры."
+}
+
 func hasMedia(dir string, depth int, suffixes ...string) bool {
 	files, err := os.ReadDir(dir)
 	if err != nil {
@@ -130,7 +192,9 @@ func hasMedia(dir string, depth int, suffixes ...string) bool {
 }
 func (i languageInfo) summary() string {
 	text := "Кириллица не обнаружена"
-	if i.Cyrillic {
+	if i.SampleLimited {
+		text = "Язык не определён · слишком большой объём текста"
+	} else if i.Cyrillic {
 		text = "Кириллица · Windows-1251"
 	} else if i.UTF8 {
 		text = "Похоже на UTF-8. KJK ожидает Windows-1251"

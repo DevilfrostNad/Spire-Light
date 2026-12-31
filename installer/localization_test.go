@@ -11,6 +11,83 @@ import (
 	"spirelight/discover"
 )
 
+func TestTranslationFontEvidence(t *testing.T) {
+	_, o := testInstaller(t)
+	root := restorationCopy(t)
+	putTest(t, filepath.Join(root, "dialog.tlk"), string(syntheticTalk([]byte{0xcf, 0xe0, 0xf0})))
+	over := filepath.Join(root, "Override")
+	putTest(t, filepath.Join(over, "dialogfont16x16.txi"), "numchars 256")
+	putTest(t, filepath.Join(over, "prefixdialogfont16x16.tga"), "unrelated")
+	putTest(t, filepath.Join(over, "dialogfont16x16b.tga"), "")
+	putTest(t, filepath.Join(over, "sub", "dialogfont10x10.tga"), "nested")
+	testOK(t, os.Mkdir(filepath.Join(over, "dialogfont32x32.tpc"), 0700))
+	info, err := localization(root, o.K2)
+	testOK(t, err)
+	if !info.Cyrillic || !info.Overrides || info.Fonts || !strings.Contains(info.fontHint(), "в архивах") {
+		t.Fatal(info)
+	}
+	for _, name := range []string{"DialogFont16x16B.TGA", "FNT_D16X16.TPC"} {
+		path := filepath.Join(over, name)
+		putTest(t, path, "fixture")
+		info, err = localization(root, o.K2)
+		testOK(t, err)
+		if !info.Fonts || !strings.Contains(info.fontHint(), "другие замены") {
+			t.Fatal(info)
+		}
+		testOK(t, os.Remove(path))
+	}
+	if (languageInfo{Fonts: true}).fontHint() != languageFolderHelp {
+		t.Fatal("unrelated alphabet")
+	}
+}
+
+func TestCompleteTalkSample(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "dialog.tlk")
+	for _, tc := range []struct {
+		text           string
+		cyrillic, utf8 bool
+	}{
+		{strings.Repeat("X", 4096) + strings.Repeat("\xcf", 4097), true, false},
+		{strings.Repeat("\xcf", 4096) + strings.Repeat("X", 4097), false, false},
+		{strings.Repeat(" ", 4095) + "Язык", false, true},
+	} {
+		putTest(t, file, string(syntheticTalk([]byte(tc.text))))
+		got, err := inspectTLK(file)
+		testOK(t, err)
+		if got.Samples != 1 || got.SampleLimited || got.Cyrillic != tc.cyrillic || got.UTF8 != tc.utf8 {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestTalkSampleLimitStillChecksLastRow(t *testing.T) {
+	// Repeated offsets are valid. Even a small file can request large reads.
+	const rows = 4001
+	data := make([]byte, 20+40*rows)
+	copy(data, "TLK V3.0")
+	u := binary.LittleEndian.PutUint32
+	u(data[12:], rows)
+	u(data[16:], uint32(len(data)))
+	for i := range rows {
+		at := 20 + 40*i
+		u(data[at:], 1)
+		u(data[at+32:], 4097)
+	}
+	data = append(data, strings.Repeat("\xcf", 4097)...)
+	file := filepath.Join(t.TempDir(), "dialog.tlk")
+	putTest(t, file, string(data))
+	got, err := inspectTLK(file)
+	testOK(t, err)
+	if !got.SampleLimited || got.Cyrillic || got.UTF8 || got.Samples != 3999 || !strings.Contains(got.summary(), "Язык не определён") {
+		t.Fatal(got)
+	}
+	u(data[20+40*(rows-1)+32:], 4098)
+	putTest(t, file, string(data))
+	if _, err := inspectTLK(file); err == nil || !strings.Contains(err.Error(), "4000") {
+		t.Fatal(err)
+	}
+}
+
 func TestTLKIndexBeyondLanguageSample(t *testing.T) {
 	const count = 4002
 	data := make([]byte, 20+40*count)

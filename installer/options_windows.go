@@ -244,8 +244,8 @@ func (h *hub) languagePage() {
 	h.btn(localize, "original", "Основная папка KOTOR I", 264, 302, 334, 46, "", func() { h.change(func(s *session) { s.p.K1R = false; s.p.Russian = false }) })
 	h.btn(localize, "russian", "Папка с переводом", 610, 302, 340, 46, "", func() { h.checkLanguage(fallback(h.s.p.RussianK1, h.s.base.K1), true) })
 	h.pair(localize, "override", "Подключить Override перевода, включая другие замены", 264, 368, 686, func() { h.change(func(s *session) { s.p.UseOverride = !s.p.UseOverride }) })
-	h.line(localize, "", "Установите перевод от авторов в отдельную копию KOTOR I. Выберите её", 434)
-	h.line(localize, "", "папку здесь. Для режима с переводом нужны файлы игры, включая dialog.tlk.", 461)
+	h.line(localize, "fontHint", languageFolderHelp, 434)
+	h.line(localize, "", "Если вместо русских букв видны другие знаки, проверь шрифты перевода.", 461)
 	h.line(localize, "", "Лаунчер не запускает сторонние установщики. Меню KJK может быть на английском.", 502)
 }
 func (h *hub) checkLanguage(path string, activate bool) {
@@ -258,7 +258,6 @@ func (h *hub) checkLanguage(path string, activate bool) {
 			return nil, err
 		}
 		return func() {
-			h.put("langInfo", info.summary())
 			if !info.Cyrillic {
 				if !alert(h.hwnd, "Русский текст Windows-1251 не распознан. Если это отдельная озвучка, можно продолжить. Подключить эту папку?", 0x124) {
 					h.message("Выбор папки не изменён")
@@ -276,10 +275,12 @@ func (h *hub) checkLanguage(path string, activate bool) {
 					next.p.K1R = false
 					next.p.Russian = true
 				}
-				if info.Overrides && !strings.EqualFold(path, s.p.RussianK1) {
-					next.p.UseOverride = false
-				}
 			})
+			if !strings.EqualFold(path, h.s.p.RussianK1) {
+				return
+			}
+			h.put("langInfo", info.summary())
+			h.put("fontHint", info.fontHint())
 			if h.s.p.K1R || !h.s.p.Russian {
 				h.message("Для запуска выберите «Папка с переводом»")
 			}
