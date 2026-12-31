@@ -1,6 +1,7 @@
 """Synthetic coverage for the campaign render checks. No game files needed."""
 import json
 from pathlib import Path
+import shutil
 import struct
 import tempfile
 import unittest
@@ -169,6 +170,30 @@ class Loads(unittest.TestCase):
                 self.assertRaises(ValueError, c.compare, root, saves, {"k1-01"})
                 (p / name).write_bytes(old)
             self.assertRaises(ValueError, c.compare, root, saves)
+            # Keep the first capture. A second attempt is eligible only after a
+            # complete first run with pending shaders and no other failure.
+            retry = root / ("retry-" + p.name)
+            shutil.copytree(p, retry)
+            for stage in ("loaded", "settled"):
+                target = p / (stage + ".json")
+                old = target.read_bytes()
+                d = json.loads(old)
+                d["facts"]["pipelines"]["waiting"] = 1
+                target.write_text(json.dumps(d))
+                self.assertRaises(c.WarmingUp, c.check, p, saves, "k1-01", "ja")
+                self.assertRaises(ValueError, c.compare, root, saves, {"k1-01"})
+                rows = c.compare(root, saves, {"k1-01"}, retry_warmup=True)
+                self.assertNotIn("retried", rows[0])
+                self.assertIs(rows[1]["retried"], True)
+                other = retry / target.name
+                other.write_text(json.dumps(d))
+                self.assertRaises(ValueError, c.compare, root, saves, {"k1-01"}, retry_warmup=True)
+                other.write_bytes(old)
+                d["facts"]["pipelines"]["failed"] = 1
+                target.write_text(json.dumps(d))
+                self.assertRaises(ValueError, c.compare, root, saves, {"k1-01"}, retry_warmup=True)
+                target.write_bytes(old)
+            self.assertNotIn("retried", c.compare(root, saves, {"k1-01"}, retry_warmup=True)[1])
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tomllib
 
-from check_loads import DETAIL, MODES, SLOTS, check, local, script
+from check_loads import DETAIL, MODES, SLOTS, WarmingUp, check, local, script
 from run_chain import ROOT, require
 
 
@@ -161,7 +161,9 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--guarded", action="store_true", help="use TAA and four checked shaders")
     variant.add_argument("--tone", action="store_true", help="compare the Undercity lighting instead")
+    parser.add_argument("--retry-warmup", action="store_true", help="repeat a slot once if shaders are still compiling")
     args = parser.parse_args()
+    require(not (args.tone and args.retry_warmup), "Use a fresh tone series for lighting comparisons.")
     require(not args.out.is_symlink(), "Use a new folder.")
     out, chain = args.out.resolve(), args.chain.resolve()
     if args.tone or args.guarded:
@@ -176,7 +178,15 @@ def main():
     for slot in sorted(SLOTS):
         for mode in MODES:
             root = out / f"stage-base-{mode}-{slot[-2:]}"
-            row = capture(paths, chain / "saves", root, slot, mode, guarded=args.guarded)
+            try:
+                row = capture(paths, chain / "saves", root, slot, mode, guarded=args.guarded)
+            except WarmingUp as exc:
+                if not args.retry_warmup:
+                    raise
+                print(f"{root.name}: {exc}. Retrying once.", file=sys.stderr, flush=True)
+                row = capture(paths, chain / "saves", out / ("retry-" + root.name),
+                              slot, mode, guarded=args.guarded)
+                row["retried"] = True
             print(json.dumps(dict(row, guarded=args.guarded)), flush=True)
 
 

@@ -68,7 +68,11 @@ def png(data, size="1280x720"):
     raise ValueError("Missing PNG end.")
 
 
-def state(facts, module, mode):
+class WarmingUp(ValueError):
+    """Only pipelines that are still compiling can qualify for a fresh attempt."""
+
+
+def state(facts, module, mode, *, pending=None):
     combat, locomotion, rig = MODES[mode]
     rtwp, sim, scene = facts["rtwp"], facts["sim"], facts["scene"]
     me, pipelines = rtwp["me"], facts["pipelines"]
@@ -80,8 +84,13 @@ def state(facts, module, mode):
             "Wrong combat mode, locomotion or rig.")
     require(me["hp"] > 0 and rtwp["paused"] is False and facts["cheats"]["used"] is False,
             "Expected a living character in normal play.")
-    require(pipelines["total"] > 0 and pipelines["failed"] == pipelines["waiting"] == 0,
-            "Rendering pipelines failed or still pending.")
+    require(pipelines["total"] > 0 and pipelines["failed"] == 0 and
+            type(pipelines["waiting"]) is int and 0 <= pipelines["waiting"] <= pipelines["total"],
+            "Rendering pipelines failed or have invalid counters.")
+    if pending is None:
+        require(pipelines["waiting"] == 0, "Rendering pipelines still pending.")
+    else:
+        pending.append(pipelines["waiting"])
     require(all(isinstance(scene[key], list) for key in ISSUES), "Incomplete geometry report.")
     return {key: len(scene[key]) for key in ISSUES}
 
@@ -109,23 +118,34 @@ def check(root, saves, slot, mode, size="1280x720", tone=False):
     before, after = [json.loads(local(root, tag + ".json"))["facts"] for tag in ("loaded", "settled")]
     target = destination(before, module, slot)
     require(destination(after, module, slot) == target, "Location changed during capture.")
-    first, last = state(before, target, mode), state(after, target, mode)
+    pending = []
+    first = state(before, target, mode, pending=pending)
+    last = state(after, target, mode, pending=pending)
     ticks = after["sim"]["tick"] - before["sim"]["tick"]
     require(ticks > 0 and before["sim"]["hash"] != after["sim"]["hash"], "World did not advance.")
     frame = local(root, "scene.png")
     png(frame, size)
+    if any(pending):
+        raise WarmingUp(f"Pending pipelines at first and last sample: {pending}")
     return dict(slot=slot, mode=mode, origin=module, module=target, ticks=ticks,
                 frame_sha256=hashlib.sha256(frame).hexdigest(),
                 issues={k: max(first[k], last[k]) for k in ISSUES}, **amounts)
 
 
-def compare(scenes, saves, slots=SLOTS):
+def compare(scenes, saves, slots=SLOTS, *, retry_warmup=False):
     rows = []
     for slot in sorted(slots):
         for mode in MODES:
             name = f"stage-base-{mode}-{slot[-2:]}"
             try:
-                rows.append(check(scenes / name, saves, slot, mode))
+                try:
+                    row = check(scenes / name, saves, slot, mode)
+                except WarmingUp:
+                    if not retry_warmup:
+                        raise
+                    row = check(scenes / ("retry-" + name), saves, slot, mode)
+                    row["retried"] = True
+                rows.append(row)
             except (OSError, KeyError, TypeError, ValueError) as exc:
                 raise ValueError(f"{name} failed. {exc}") from exc
     return rows
@@ -135,8 +155,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--scenes", type=Path, required=True)
     parser.add_argument("--saves", type=Path, required=True, help="chain test saves only")
+    parser.add_argument("--retry-warmup", action="store_true", help="accept a checked second attempt after shader compilation")
     args = parser.parse_args()
-    print(json.dumps(compare(args.scenes.resolve(), args.saves.resolve()), indent=2))
+    print(json.dumps(compare(args.scenes.resolve(), args.saves.resolve(), retry_warmup=args.retry_warmup), indent=2))
 
 
 if __name__ == "__main__":
