@@ -94,8 +94,9 @@ func validPreset(name string) bool { return name == "balanced" || name == "lite"
 
 // A remembered preference must not alter AA, lighting or a legacy player.
 func (s session) layerGuard() bool {
+	aa := s.settings["display.msaa"]
 	return s.guardSupport && s.base.Enhanced && s.p.GuardTransparency && !s.p.MergeTransparency &&
-		s.enhancedLight() && s.settings["display.msaa"] == "taa"
+		s.enhancedLight() && (aa == "taa" || aa == "fsr_quality")
 }
 
 func (s *session) cycleBlend() {

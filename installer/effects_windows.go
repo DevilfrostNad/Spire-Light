@@ -74,10 +74,11 @@ func (h *hub) refreshEffects() {
 		"Для защиты теней выберите подсветку 35 % или 70 % в тёмных зонах.",
 		"Защита теней ограничивает подсветку тёмных поверхностей, сохраняя свет на лицах."))
 	if h.s.guardSupport && h.s.p.GuardTransparency && !h.s.p.MergeTransparency {
-		h.put("blendMode", "С защитой")
-		h.put("particleStatus", choose(h.s.layerGuard(),
-			"Защита от цветных вспышек в TAA. Слои рисуются раздельно. Возможна потеря FPS.",
-			"Защита на паузе. Выберите TAA и улучшенное освещение. Слои идут раздельно."))
+		active := h.s.layerGuard()
+		h.put("blendMode", choose(active, "С защитой", "На паузе"))
+		h.put("particleStatus", choose(active,
+			"Защита от цветных вспышек включена. Слои раздельны. Возможна потеря FPS.",
+			"Защита на паузе. Нужны улучшенное освещение и TAA или FSR «Качество»."))
 		return
 	}
 	h.put("blendMode", choose(h.s.p.MergeTransparency, "Вместе", "Раздельно"))

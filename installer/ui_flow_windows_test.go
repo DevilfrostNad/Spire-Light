@@ -249,6 +249,17 @@ func TestSetupEXE(t *testing.T) {
 	click("Эффекты")
 	click("Раздельно")
 	if state.guardSupport {
+		button("С защитой")
+		click("Масштаб и кадры")
+		click("FSR · Баланс")
+		click("К эффектам")
+		button("На паузе")
+		control("STATIC", "Защита на паузе. Нужны улучшенное освещение и TAA или FSR «Качество».")
+		click("Масштаб и кадры")
+		click("FSR · Качество")
+		click("К эффектам")
+		button("С защитой")
+		control("STATIC", "Защита от цветных вспышек включена. Слои раздельны. Возможна потеря FPS.")
 		click("С защитой")
 	}
 	button("Вместе")

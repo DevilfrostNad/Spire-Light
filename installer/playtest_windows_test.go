@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,6 +36,10 @@ func TestPackagedK1(t *testing.T) {
 		t.Fatal("use absolute paths in SPIRE_TEST_K1, SPIRE_TEST_K2 and optional SPIRE_TEST_JA")
 	}
 	guard := os.Getenv("SPIRE_TEST_LAYER_GUARD") == "1"
+	aa := "taa"
+	if os.Getenv("SPIRE_TEST_FSR_QUALITY") == "1" {
+		aa = "fsr_quality"
+	}
 	for _, mode := range []string{"classic", "ja"} {
 		t.Run(mode, func(t *testing.T) {
 			if mode == "ja" && ja == "" {
@@ -73,7 +78,7 @@ func TestPackagedK1(t *testing.T) {
 			s.setPortraits(true)
 			for k, v := range map[string]string{
 				"game.combat_mode": classic, "game.autosave": "false", "feedback.tutorials": "false",
-				"display.msaa": "taa", "display.size": "1280x720", "display.mode": "window",
+				"display.msaa": aa, "display.size": "1280x720", "display.mode": "window",
 				"display.frame_limit": "60", "display.vsync": "false", "display.preset": "custom",
 			} {
 				s.settings[k] = v
@@ -87,7 +92,7 @@ func TestPackagedK1(t *testing.T) {
 			testOK(t, s.prepare(ctx))
 			s, err = loadSession(root, record)
 			testOK(t, err)
-			if !s.p.Motion.Speech || !s.p.Portraits || !s.p.Ship || !s.p.Haze || s.layerGuard() != guard {
+			if s.settings["display.msaa"] != aa || !s.p.Motion.Speech || !s.p.Portraits || !s.p.Ship || !s.p.Haze || s.layerGuard() != guard {
 				t.Fatal("lost profile options")
 			}
 			// Force the same line in both combat modes and compare the frozen state.
@@ -114,7 +119,7 @@ func TestPackagedK1(t *testing.T) {
 			if len(logs) != 1 {
 				t.Fatal("missing or ambiguous dialogue capture")
 			}
-			checkPackagedConversation(t, filepath.Dir(logs[0]), mode)
+			checkPackagedConversation(t, filepath.Dir(logs[0]), mode, aa)
 			log, err := os.ReadFile(filepath.Join(filepath.Dir(logs[0]), "kjk.log"))
 			testOK(t, err)
 			if !bytes.Contains(log, []byte("INFO kjk_game::viewer: Spire Light detail ")) {
@@ -128,7 +133,7 @@ func TestPackagedK1(t *testing.T) {
 	}
 }
 
-func checkPackagedConversation(t *testing.T, dir, mode string) {
+func checkPackagedConversation(t *testing.T, dir, mode, aa string) {
 	t.Helper()
 	var frozen string
 	var envelope float64
@@ -143,9 +148,17 @@ func checkPackagedConversation(t *testing.T, dir, mode string) {
 				}
 				Duel      struct{ Rules string }
 				Pipelines struct{ Total, Waiting, Failed int }
-				Photo     struct {
-					On    bool
-					Focus *float64 `json:"focus_m"`
+				FSR       struct {
+					State        string
+					Failures     *int
+					HoldsContext bool `json:"holds_context"`
+					Fallback     any
+				}
+				Photo struct {
+					On     bool
+					Focus  *float64 `json:"focus_m"`
+					Native *bool    `json:"native_size"`
+					Hints  []string
 				}
 				Dialogue struct {
 					Dialog string
@@ -162,9 +175,23 @@ func checkPackagedConversation(t *testing.T, dir, mode string) {
 			f.Pipelines.Total <= 0 || f.Pipelines.Failed != 0 || f.Pipelines.Waiting != 0 {
 			t.Fatalf("%s: wrong scene, combat rules or shaders", stage)
 		}
+		if aa == "fsr_quality" && (f.FSR.State != "ready" || !f.FSR.HoldsContext || f.FSR.Failures == nil || *f.FSR.Failures != 0 || f.FSR.Fallback != nil) {
+			t.Fatalf("%s: FSR Quality not active", stage)
+		}
 		if stage == "focus" {
-			if !f.Photo.On || f.Photo.Focus == nil || math.Abs(*f.Photo.Focus-2) > 0.00001 {
-				t.Fatal("focus did not engage")
+			if !f.Photo.On || f.Photo.Native == nil {
+				t.Fatal("photo mode or render size missing")
+			}
+			if aa == "fsr_quality" {
+				// With upscaling the shutter remains available, but manual
+				// depth of field is intentionally limited to native rendering.
+				if *f.Photo.Native || f.Photo.Focus != nil || len(f.Photo.Hints) != 2 ||
+					!strings.Contains(f.Photo.Hints[0], "Focus unavailable with scaling or FSR.") ||
+					!strings.Contains(f.Photo.Hints[1], "Enter or left click") {
+					t.Fatal("scaled photo did not preserve the shutter and explain focus")
+				}
+			} else if !*f.Photo.Native || f.Photo.Focus == nil || math.Abs(*f.Photo.Focus-2) > 0.00001 {
+				t.Fatal("native focus did not engage")
 			}
 		} else if f.Photo.On || f.Photo.Focus != nil {
 			t.Fatalf("%s: camera did not reset", stage)
