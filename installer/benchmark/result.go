@@ -34,9 +34,13 @@ type Result struct {
 	FSRRequested, FSRReady               bool
 	PoseMS, Posed                        float64
 	TrackedBytes                         uint64
+	smoke                                smokeSummary
 }
 
 func (r Result) String() string {
+	if r.Scene == Smoke {
+		return r.smokeText()
+	}
 	number := func(n float64, digits int) string {
 		return strings.Replace(strconv.FormatFloat(n, 'f', digits, 64), ".", ",", 1)
 	}
@@ -283,8 +287,9 @@ type snapshot struct {
 	Elapsed int `json:"elapsed_ms"`
 	Facts   struct {
 		Sim struct {
-			Module string
-			Tick   int64
+			Module       string
+			Tick         int64
+			Source, Hash string
 		}
 		Pipelines struct{ Failed, Waiting, Total int }
 		UI        struct{ Window []float64 }
@@ -293,9 +298,10 @@ type snapshot struct {
 			Generated *int `json:"generated_frames"`
 		} `json:"frame_gen"`
 		Characters poseTotals
-		Water      waterStats `json:"spire_water"`
-		Depth      depthStats `json:"depth_prepass"`
-		Rays       rayStats   `json:"ray_structures"`
+		Particles  []smokeParticles `json:"level_particles"`
+		Water      waterStats       `json:"spire_water"`
+		Depth      depthStats       `json:"depth_prepass"`
+		Rays       rayStats         `json:"ray_structures"`
 		FSR        struct {
 			State        string
 			HoldsContext bool `json:"holds_context"`

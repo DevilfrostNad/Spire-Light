@@ -57,7 +57,7 @@ func (h *hub) effectsPage() {
 	h.line(effects, "particleStatus", "", 366)
 	h.line(effects, "roomGuardHint", "", 392)
 	h.line(effects, "metalHint", "", 418)
-	h.txt(effects, "", "При зелёных вспышках попробуйте MSAA 4×.", 264, 457, 450, 27, 16, soft, false)
+	h.btn(effects, "smokeCheck", "", 264, 446, 448, 40, "accent", h.checkSmoke)
 	h.btn(effects, "", "Свет и вода", 724, 446, 226, 40, "accent", func() { h.show(colour) })
 	h.btn(effects, "", "К графике", 264, 497, 190, 43, "", func() { h.show(video) })
 	h.btn(effects, "", "Масштаб и кадры", 466, 497, 246, 43, "accent", func() { h.show(scaling) })
@@ -86,6 +86,7 @@ func (s session) metalLabel() (string, string) {
 }
 
 func (h *hub) refreshEffects() {
+	h.put("smokeCheck", "Проверить дым · 1080p · "+choose(h.s.settings["display.msaa"] == "fsr_quality", "FSR «Качество»", "TAA"))
 	for _, row := range effectRows {
 		h.put(row.key, row.label(h.s.settings[row.key]))
 	}

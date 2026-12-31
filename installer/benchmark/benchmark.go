@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"spirelight/discover"
+	"spirelight/internal/green"
 	"spirelight/shading"
 )
 
@@ -40,6 +41,7 @@ const (
 	EndarSpire
 	Manaan
 	Taris
+	Smoke // Local colour test, no timing result.
 )
 
 const (
@@ -57,6 +59,8 @@ func (s Scene) Name() string {
 	switch s {
 	case Dantooine:
 		return "Дантуин"
+	case Smoke:
+		return "Дым в коридоре"
 	case EndarSpire:
 		return "Эндар Спайр"
 	case Manaan:
@@ -69,7 +73,7 @@ func (s Scene) Name() string {
 }
 
 func (s Scene) module() string {
-	if s == EndarSpire {
+	if s == EndarSpire || s == Smoke {
 		return "end_m01aa"
 	}
 	if s == Manaan {
@@ -85,6 +89,9 @@ func (s Scene) module() string {
 // would override the corridor camera, so walk the module without scripts.
 func (s Scene) arguments(profile, size string) []string {
 	args := []string{"--profile", profile, "play", "--stage", s.module()}
+	if s == Smoke {
+		return append(args, "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "15s yaw 0", "--headless", "--size", size, "--cmds", green.Script())
+	}
 	camera := "163.2 139.3 2.4 90 -5 40"
 	if s == Manaan {
 		camera = "7.5 -1.5 61.3 -125 -56 55"
@@ -111,7 +118,11 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	if err := interrupted(ctx); err != nil {
 		return res, err
 	}
-	progress(0, "Подготовка теста FPS")
+	if cfg.Scene == Smoke {
+		progress(0, "Подготовка проверки дыма")
+	} else {
+		progress(0, "Подготовка теста FPS")
+	}
 	settings, err := cfg.settings()
 	if err != nil {
 		return res, err
@@ -147,19 +158,25 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	cmd.WaitDelay = 2 * time.Second
 	hideConsole(cmd)
 	progress(10, cfg.Scene.Name()+" · Загрузка · "+size)
-	err = execute(cmd, progress)
+	err = execute(cmd, progress, cfg.Scene)
 	if stopped := interrupted(ctx); stopped != nil {
 		return res, stopped
 	}
 	if err != nil {
 		return res, fmt.Errorf("Не удалось запустить тест или KJK аварийно завершился. Проверьте профиль и драйвер видеокарты. %w", err)
 	}
-	progress(95, "Проверка данных KJK")
+	if cfg.Scene != Smoke {
+		progress(95, "Проверка данных KJK")
+	}
 	folder, err := runFolder(work)
 	if err != nil {
 		return res, err
 	}
-	res, err = cfg.Scene.readResult(folder)
+	if cfg.Scene == Smoke {
+		res, err = readSmoke(ctx, folder, settings["display.msaa"] == "fsr_quality", progress)
+	} else {
+		res, err = cfg.Scene.readResult(folder)
+	}
 	if err != nil {
 		return Result{}, err
 	}
@@ -270,6 +287,11 @@ func (c Config) settings() (map[string]string, error) {
 	opts["display.frame_gen"] = "off"
 	opts["game.autosave"] = "false"
 	opts["feedback.tutorials"] = "false"
+	if c.Scene == Smoke {
+		if opts["display.size"] != defaults || opts["display.effects"] != "high" || opts["display.lighting"] != "enhanced" || (opts["display.msaa"] != "taa" && opts["display.msaa"] != "fsr_quality") {
+			return nil, errors.New("Для теста дыма нужны 1080p, высокие эффекты, улучшенное освещение и TAA или FSR «Качество».")
+		}
+	}
 	return opts, nil
 }
 
@@ -309,7 +331,7 @@ func (c Config) environment(work string) []string {
 
 // Only report milestones actually observed in this run. Don't parse
 // untrusted paths from engine logs or retain a copy of the console output.
-func execute(cmd *exec.Cmd, progress func(int, string)) error {
+func execute(cmd *exec.Cmd, progress func(int, string), scene Scene) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -318,6 +340,7 @@ func execute(cmd *exec.Cmd, progress func(int, string)) error {
 	ticker := time.NewTicker(300 * time.Millisecond)
 	defer ticker.Stop()
 	warmed := false
+	seen := 0
 	for {
 		select {
 		case err := <-done:
@@ -325,6 +348,19 @@ func execute(cmd *exec.Cmd, progress func(int, string)) error {
 		case <-ticker.C:
 			folder, err := runFolder(cmd.Dir)
 			if err != nil {
+				continue
+			}
+			if scene == Smoke {
+				before := seen
+				for seen < green.Frames {
+					if _, err := os.Lstat(filepath.Join(folder, fmt.Sprintf("p%d.png", seen))); err != nil {
+						break
+					}
+					seen++
+				}
+				if seen != before {
+					progress(10+seen*57/green.Frames, fmt.Sprintf("Дым в коридоре · съёмка %d из %d", seen, green.Frames))
+				}
 				continue
 			}
 			if !warmed {

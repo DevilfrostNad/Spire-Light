@@ -243,6 +243,44 @@ func TestLiveTaris(t *testing.T) {
 	}
 }
 
+// Repeat the same camera movement using temporary settings. A green
+// patch is a measurement to review, not a reason to discard the run.
+func TestLiveSmoke(t *testing.T) {
+	s := liveBenchmarkProfile(t, "SPIRE_LIVE_SMOKE")
+	if !s.guardSupport {
+		t.Skip("requires native layer guard support")
+	}
+	s.p.Detail = modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
+	s.p.Portraits = true
+	for _, mode := range []string{classic, "ja"} {
+		if mode == "ja" {
+			if s.settings["install.ja"] == "" {
+				t.Log("JA not configured, tested Classic only")
+				continue
+			}
+			path, err := s.academy(context.Background(), s.settings["install.ja"])
+			testOK(t, err)
+			s.selectAcademy(path, true)
+		} else {
+			s.settings["game.combat_mode"] = classic
+		}
+		for _, aa := range []string{"taa", "fsr_quality"} {
+			s.settings["display.msaa"] = aa
+			for _, layer := range []string{"merge", "split", "guard"} {
+				s.p.MergeTransparency = layer == "merge"
+				s.p.GuardTransparency = layer == "guard"
+				ctx := context.Background()
+				r, err := s.smokeSession().measureScene(ctx, benchmark.Smoke, nil)
+				testOK(t, err)
+				if r.Scene != benchmark.Smoke || r.Frames != 32 || r.FSRReady != (aa == "fsr_quality") || r.Size != "1920x1080" || r.MergeTransparency != s.p.MergeTransparency || r.GuardObserved != s.p.GuardTransparency || r.GuardTransparency != s.p.GuardTransparency {
+					t.Fatalf("%s / %s / %s: unexpected smoke result: %+v", mode, aa, layer, r)
+				}
+				t.Logf("%s / %s / %s · %s", mode, aa, layer, r.String())
+			}
+		}
+	}
+}
+
 func TestLiveReflections(t *testing.T) {
 	s := liveBenchmarkProfile(t, "SPIRE_LIVE_REFLECTIONS")
 	s.settings["game.combat_mode"] = classic

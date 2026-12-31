@@ -247,6 +247,7 @@ func TestSetupEXE(t *testing.T) {
 		control("STATIC", "Сначала отключите детализацию персонажей")
 	}
 	click("Эффекты")
+	button("Проверить дым · 1080p · TAA")
 	click("Раздельно")
 	if state.guardSupport {
 		button("С защитой")
@@ -258,6 +259,7 @@ func TestSetupEXE(t *testing.T) {
 		click("Масштаб и кадры")
 		click("FSR · Качество")
 		click("К эффектам")
+		button("Проверить дым · 1080p · FSR «Качество»")
 		button("С защитой")
 		control("STATIC", "Защита от цветных вспышек включена. Слои раздельны. Возможна потеря FPS.")
 		click("С защитой")
