@@ -21,9 +21,8 @@ func resourceKey(name string) string {
 	return key
 }
 
-// OverlapReport compares top-level Override names only. It never opens the
-// assets or changes load order. One resource can consist of multiple files.
-// Count it once across all packs and show the first two layers that share it.
+// OverlapReport compares Override names and simple 2DA record keys.
+// Order is advisory. Values, precedence and game assets are not resolved.
 func OverlapReport(ctx context.Context, root string, full bool, builtins []Pack) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -44,23 +43,20 @@ func OverlapReport(ctx context.Context, root string, full bool, builtins []Pack)
 			packs = append(packs, Pack{item.ID, filepath.Join("User", "Addons", item.ID)})
 		}
 	}
-	type owner struct {
-		index  int
-		name   string
-		shared bool
-	}
-	seen := map[string]owner{}
-	total := 0
-	var lines []string
-	const limit = 6
-	for i, p := range packs {
+	var records recordScan
+	var report overlaps
+	report.files = make(map[string]owner)
+	report.cells = make(map[cell]owner)
+	report.tables = make(map[string]tableOrigins)
+	for _, p := range packs {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
 		if !filepath.IsLocal(p.Path) {
 			return "", fmt.Errorf("Проверьте путь пакета %s.", p.ID)
 		}
-		names, err := overrideNames(filepath.Join(root, p.Path))
+		folder := filepath.Join(root, p.Path)
+		names, err := overrideNames(folder)
 		if err != nil {
 			return "", err
 		}
@@ -68,33 +64,120 @@ func OverlapReport(ctx context.Context, root string, full bool, builtins []Pack)
 			if err := ctx.Err(); err != nil {
 				return "", err
 			}
-			key := resourceKey(name)
-			prev, ok := seen[key]
-			if !ok {
-				seen[key] = owner{index: i, name: name}
-				continue
-			}
-			if prev.index == i || prev.shared {
-				continue
-			}
-			prev.shared = true
-			seen[key] = prev
-			total++
-			if len(lines) < limit {
-				lines = append(lines, fmt.Sprintf("• %.42s / %.40s  →  %.42s / %.40s", packs[prev.index].ID, prev.name, p.ID, name))
-			}
+			report.override(p.ID, name)
+		}
+		before := records.skipped
+		if err := records.read(ctx, folder, func(c cell) { report.patch(p.ID, c) }); err != nil {
+			return "", err
+		}
+		if records.skipped > before && report.partial == "" {
+			report.partial = p.ID
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	header := fmt.Sprintf("Включено пакетов Spire Light и дополнений — %d.\nОбщих ресурсов в Override — %d.", len(packs), total)
-	if total > 0 {
-		header += "\n\n" + strings.Join(lines, "\n")
-		if n := total - len(lines); n > 0 {
+	return report.summary(len(packs), records), nil
+}
+
+type owner struct {
+	id, name string
+	shared   bool
+}
+
+type tableOrigins struct {
+	file, patch string
+	shared      bool
+}
+
+type overlaps struct {
+	partial                                string
+	files                                  map[string]owner
+	cells                                  map[cell]owner
+	tables                                 map[string]tableOrigins
+	sharedFiles, sharedCells, sharedTables int
+	lines                                  []string
+}
+
+func (r *overlaps) example(format string, args ...any) {
+	if len(r.lines) < 6 {
+		r.lines = append(r.lines, fmt.Sprintf("• "+format, args...))
+	}
+}
+
+func (r *overlaps) override(id, name string) {
+	key := resourceKey(name)
+	if table, ok := strings.CutSuffix(key, ".2da"); ok {
+		r.table(table, id, false)
+	}
+	prev, ok := r.files[key]
+	if !ok {
+		r.files[key] = owner{id: id, name: name}
+		return
+	}
+	if prev.id == id || prev.shared {
+		return
+	}
+	prev.shared = true
+	r.files[key] = prev
+	r.sharedFiles++
+	r.example("%.42s / %.40s  →  %.42s / %.40s", prev.id, prev.name, id, name)
+}
+
+func (r *overlaps) patch(id string, c cell) {
+	r.table(c.table, id, true)
+	prev, ok := r.cells[c]
+	if !ok {
+		r.cells[c] = owner{id: id}
+		return
+	}
+	if prev.id == id || prev.shared {
+		return
+	}
+	prev.shared = true
+	r.cells[c] = prev
+	r.sharedCells++
+	r.example("%.32s / %.32s / %.32s · %.32s → %.32s", c.table, c.row, c.field, prev.id, id)
+}
+
+// Keep both origins for packs supplying a whole table and individual cells.
+// Count a table once, only when two distinct packs touch it in different ways.
+func (r *overlaps) table(name, id string, patch bool) {
+	o := r.tables[name]
+	if o.shared {
+		return
+	}
+	prev := o.patch
+	if patch {
+		prev = o.file
+		if o.patch == "" {
+			o.patch = id
+		}
+	} else if o.file == "" {
+		o.file = id
+	}
+	if prev != "" && prev != id {
+		o.shared = true
+		r.sharedTables++
+		r.example("%.64s.2da (Override и records) · %.32s → %.32s", name, prev, id)
+	}
+	r.tables[name] = o
+}
+
+func (r *overlaps) summary(packs int, records recordScan) string {
+	header := fmt.Sprintf("Включено пакетов Spire Light и дополнений — %d.\nОбщих ресурсов в Override — %d.", packs, r.sharedFiles)
+	if records.files > 0 || records.skipped > 0 {
+		header += fmt.Sprintf("\nЯчеек 2DA в records — %d. Общих — %d.\nТаблиц, которые один пакет заменяет целиком, а другой правит по ячейкам — %d.", len(r.cells), r.sharedCells, r.sharedTables)
+	}
+	if records.skipped > 0 {
+		header += fmt.Sprintf("\nПроверка неполная. Пропущено файлов и папок в records — %d. Первый пакет с пропусками — %.64s.", records.skipped, r.partial)
+	}
+	if total := r.sharedFiles + r.sharedCells + r.sharedTables; total > 0 {
+		header += "\n\n" + strings.Join(r.lines, "\n")
+		if n := total - len(r.lines); n > 0 {
 			header += fmt.Sprintf("\nЕщё %d.", n)
 		}
-		header += "\n\nСтрелка показывает порядок первых двух пакетов. Сравните их по отдельности. Для проверки временно отключите один из них."
+		header += "\n\nСтрелка показывает порядок пакетов. Для сравнения временно отключите один из них."
 	}
-	return header + "\n\nСверены только имена файлов внутри Override пакетов. TGA, TPC и TXI одной текстуры учитываются вместе, как и MDL с MDX одной модели. Файлы игры, перевод и K1R не проверялись.", nil
+	return header + "\n\nВ Override сверены имена файлов, в records — простые правки ячеек 2DA без сравнения значений. Файлы игры, перевод и K1R не проверялись."
 }

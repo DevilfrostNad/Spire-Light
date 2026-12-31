@@ -46,7 +46,7 @@ func (h *hub) modPages() {
 	h.btn(addons, "", "Профили модов", 440, 482, 244, 46, "", func() { h.show(modProfiles) })
 	h.modProfilePage()
 	h.btn(addons, "checkOverlaps", "Проверить конфликты", 699, 482, 251, 46, "", func() {
-		h.work("Сверяем имена файлов…", true, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
+		h.work("Сверяем файлы и ячейки 2DA…", true, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
 			report, err := s.overlapReport(ctx)
 			return func() {
 				h.message("Проверка пакетов завершена")

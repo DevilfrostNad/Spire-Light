@@ -10,6 +10,7 @@ on:
       - 'installer/**/*.wesl'
       - 'installer/tools/*.cjs'
       - 'testing/campaign/*.py'
+      - 'testing/scenes/*.py'
       - 'testing/taris/*.cjs'
       - 'testing/dantooine/*.cjs'
       - 'installer/go.mod'
@@ -38,6 +39,8 @@ jobs:
         run: python -B -m unittest discover -s installer/tools -v
       - name: Check campaign routes, shader inputs and save comparisons without game data
         run: python -B -m unittest discover -s testing/campaign -v
+      - name: Check scene tools and the data-only sound pack
+        run: python -B -m unittest discover -s testing/scenes -v
       - name: Test Windows controls, local models and rollback
         working-directory: installer
         env:
