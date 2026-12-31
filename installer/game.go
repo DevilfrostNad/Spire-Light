@@ -28,7 +28,7 @@ type installation struct {
 	Product, Version, PlayerSHA, ShortcutSHA string
 	Enhanced, Models                         bool
 	Files                                    map[string]string
-	mergeTransparency                        bool
+	mergeTransparency, guardTransparency     bool
 	edges                                    discover.EdgeFilters
 	motion                                   discover.Motion
 	portraits                                bool // resolved for this run, never part of install.json
@@ -133,7 +133,7 @@ func (i installation) environment(root string) []string {
 		"KJK_SAVES="+filepath.Join(root, "User", "saves"),
 		"KJK_KOTOR1="+i.K1, "KJK_KOTOR2="+i.K2,
 		"KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_GRASS="+grass, "KJK_SPIRE_PORTRAITS="+materials,
-		"KJK_SPIRE_DETAIL="+detail, discover.BlendEnv(i.mergeTransparency))
+		"KJK_SPIRE_DETAIL="+detail, discover.BlendEnv(i.mergeTransparency), discover.GuardEnv(i.mergeTransparency, i.guardTransparency))
 }
 
 func (i installation) command(ctx context.Context, root string, args ...string) *exec.Cmd {

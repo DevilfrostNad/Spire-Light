@@ -24,15 +24,15 @@ import (
 // it is so KJK resolves mod folders relative to the original TOML file.
 // Run reads Settings without changing it.
 type Config struct {
-	Scene                    Scene
-	Exe, Profile, K1, K2     string
-	Settings                 map[string]string
-	Geometry, Portraits      bool
-	MergeTransparency        bool
-	LightmapGuard, RoomGuard bool
-	Edges                    discover.EdgeFilters
-	Motion                   discover.Motion
-	Grass, Detail            string
+	Scene                                Scene
+	Exe, Profile, K1, K2                 string
+	Settings                             map[string]string
+	Geometry, Portraits                  bool
+	MergeTransparency, GuardTransparency bool
+	LightmapGuard, RoomGuard             bool
+	Edges                                discover.EdgeFilters
+	Motion                               discover.Motion
+	Grass, Detail                        string
 }
 
 const (
@@ -152,6 +152,8 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	}
 	res.Size = size
 	res.MergeTransparency = cfg.MergeTransparency
+	res.GuardTransparency = cfg.GuardTransparency && !cfg.MergeTransparency
+	res.GuardObserved = res.GuardTransparency && guardObserved(folder)
 	res.EdgeFilters = cfg.Edges.Description()
 	res.Motion = cfg.Motion.Description()
 	res.LightmapGuard = cfg.LightmapGuard
@@ -266,7 +268,7 @@ func (c Config) environment(work string) []string {
 	if ja := c.Settings["install.ja"]; ja != "" {
 		env = append(env, "KJK_JA="+ja)
 	}
-	return append(c.Edges.Environment(c.Motion.Environment(env)), discover.BlendEnv(c.MergeTransparency),
+	return append(c.Edges.Environment(c.Motion.Environment(env)), discover.BlendEnv(c.MergeTransparency), discover.GuardEnv(c.MergeTransparency, c.GuardTransparency),
 		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
 		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
 		"KJK_KOTOR1="+c.K1, "KJK_KOTOR2="+c.K2, "KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_DETAIL="+detail,

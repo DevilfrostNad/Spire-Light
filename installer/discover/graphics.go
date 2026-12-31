@@ -15,6 +15,15 @@ func BlendEnv(merge bool) string {
 	return "KJK_LEGACY_BLEND_MERGE=0"
 }
 
+// GuardEnv is separate from the merge flag so a parent process cannot
+// enable the experimental path on an older profile.
+func GuardEnv(merge, guard bool) string {
+	if !merge && guard {
+		return "KJK_SPIRE_LAYER_GUARD=on"
+	}
+	return "KJK_SPIRE_LAYER_GUARD=off"
+}
+
 // GPU recommends a starting point by model name. This is intentionally a
 // conservative hint. It does not measure frame rate, VRAM or thermal limits.
 func GPU() (name string, preset string) {

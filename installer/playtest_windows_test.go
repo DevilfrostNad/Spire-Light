@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -33,6 +34,7 @@ func TestPackagedK1(t *testing.T) {
 	if !filepath.IsAbs(o.K1) || !filepath.IsAbs(o.K2) || (ja != "" && !filepath.IsAbs(ja)) {
 		t.Fatal("use absolute paths in SPIRE_TEST_K1, SPIRE_TEST_K2 and optional SPIRE_TEST_JA")
 	}
+	guard := os.Getenv("SPIRE_TEST_LAYER_GUARD") == "1"
 	for _, mode := range []string{"classic", "ja"} {
 		t.Run(mode, func(t *testing.T) {
 			if mode == "ja" && ja == "" {
@@ -61,9 +63,10 @@ func TestPackagedK1(t *testing.T) {
 			testOK(t, err)
 			s, err := loadSession(root, record)
 			testOK(t, err)
-			if record.PlayerSHA != expected || !s.edgeSupport || !s.lensSupport || !s.speechSupport || s.p.MergeTransparency {
+			if record.PlayerSHA != expected || !s.edgeSupport || !s.lensSupport || !s.speechSupport || s.p.MergeTransparency || s.p.GuardTransparency || (guard && !s.guardSupport) {
 				t.Fatal("incorrect engine capabilities or transparency default")
 			}
+			s.p.GuardTransparency = guard
 			s.p.AutoCheck = false
 			s.p.Motion.Speech = true
 			s.p.Detail = modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
@@ -84,7 +87,7 @@ func TestPackagedK1(t *testing.T) {
 			testOK(t, s.prepare(ctx))
 			s, err = loadSession(root, record)
 			testOK(t, err)
-			if !s.p.Motion.Speech || !s.p.Portraits || !s.p.Ship || !s.p.Haze {
+			if !s.p.Motion.Speech || !s.p.Portraits || !s.p.Ship || !s.p.Haze || s.layerGuard() != guard {
 				t.Fatal("lost profile options")
 			}
 			// Force the same line in both combat modes and compare the frozen state.
@@ -97,6 +100,9 @@ func TestPackagedK1(t *testing.T) {
 					t.Fatalf("expected %s", v)
 				}
 			}
+			if !slices.Contains(cmd.Env, "KJK_SPIRE_LAYER_GUARD="+map[bool]string{true: "on", false: "off"}[guard]) {
+				t.Fatal("incorrect guard option")
+			}
 			cmd.Env = append(cmd.Env, "KJK_STORE="+filepath.Join(base, "store"), "KJK_MOVIES=0", "KJK_MUTE=1", "KJK_NO_SPLASH=1", "KJK_UNCAPPED=1")
 			err = cmd.Run()
 			s.afterPlayer()
@@ -107,6 +113,11 @@ func TestPackagedK1(t *testing.T) {
 				t.Fatal("missing or ambiguous dialogue capture")
 			}
 			checkPackagedConversation(t, filepath.Dir(logs[0]), mode)
+			log, err := os.ReadFile(filepath.Join(filepath.Dir(logs[0]), "kjk.log"))
+			testOK(t, err)
+			if bytes.Contains(log, []byte("INFO game_render::legacy_blend: Spire Light layer guard active")) != guard {
+				t.Fatal("guard activation disagrees with profile")
+			}
 			testOK(t, s.ready())
 		})
 	}

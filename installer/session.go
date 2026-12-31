@@ -34,6 +34,7 @@ type preferences struct {
 	LightmapGuard, RoomGuard                     bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
+	GuardTransparency                            bool                 `json:",omitempty"`
 	MergeTransparency                            bool                 `json:",omitempty"`
 	Portraits                                    bool                 `json:",omitempty"`
 	Russian, LocalModels, UseOverride, AutoCheck bool
@@ -43,11 +44,11 @@ type preferences struct {
 	ModelFiles                                   map[string]string `json:",omitempty"`
 }
 type session struct {
-	edgeSupport, lensSupport, speechSupport bool
-	root                                    string
-	base                                    installation
-	p                                       preferences
-	settings                                map[string]string
+	edgeSupport, lensSupport, speechSupport, guardSupport bool
+	root                                                  string
+	base                                                  installation
+	p                                                     preferences
+	settings                                              map[string]string
 }
 
 func loadSession(root string, i installation) (session, error) {
@@ -74,6 +75,7 @@ func loadSession(root string, i installation) (session, error) {
 	}
 	variant := installedVariant(root, i)
 	s.edgeSupport = variant != ""
+	s.guardSupport = variant == guardVersion
 	s.lensSupport = variant == testLens || combinedPlayer(variant)
 	s.speechSupport = variant == testSpeech || combinedPlayer(variant)
 	if !i.Enhanced {
@@ -90,6 +92,25 @@ func loadSession(root string, i installation) (session, error) {
 }
 func validPreset(name string) bool { return name == "balanced" || name == "lite" || name == "high" }
 
+// A remembered preference must not alter AA, lighting or a legacy player.
+func (s session) layerGuard() bool {
+	return s.guardSupport && s.base.Enhanced && s.p.GuardTransparency && !s.p.MergeTransparency &&
+		s.enhancedLight() && s.settings["display.msaa"] == "taa"
+}
+
+func (s *session) cycleBlend() {
+	switch {
+	case s.p.MergeTransparency:
+		s.p.MergeTransparency = false
+		s.p.GuardTransparency = false
+	case s.guardSupport && !s.p.GuardTransparency:
+		s.p.GuardTransparency = true
+	default:
+		s.p.MergeTransparency = true
+		s.p.GuardTransparency = false
+	}
+}
+
 func (s session) effective() installation {
 	i := s.base
 	if s.p.K1R {
@@ -99,6 +120,7 @@ func (s session) effective() installation {
 	}
 	i.Preset = s.p.Preset
 	i.mergeTransparency = s.p.MergeTransparency
+	i.guardTransparency = s.layerGuard()
 	i.edges = s.edgeFilters()
 	i.motion = s.motionOptions()
 	if i.Enhanced {

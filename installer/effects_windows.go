@@ -37,7 +37,7 @@ func (h *hub) effectsPage() {
 		})
 	}
 	h.pair(effects, "blendMode", "Прозрачные слои", 264, 264, 328, func() {
-		h.change(func(s *session) { s.p.MergeTransparency = !s.p.MergeTransparency })
+		h.change((*session).cycleBlend)
 		h.clearMeasurement()
 	})
 	h.pair(effects, roomFill.key, roomFill.name, 622, 264, 328, func() {
@@ -73,6 +73,13 @@ func (h *hub) refreshEffects() {
 	h.put("roomGuardHint", choose(h.s.p.RoomGuard && h.s.roomValue() == "0.00",
 		"Для защиты теней выберите подсветку 35 % или 70 % в тёмных зонах.",
 		"Защита теней ограничивает подсветку тёмных поверхностей, сохраняя свет на лицах."))
+	if h.s.guardSupport && h.s.p.GuardTransparency && !h.s.p.MergeTransparency {
+		h.put("blendMode", "С защитой")
+		h.put("particleStatus", choose(h.s.layerGuard(),
+			"Защита от цветных вспышек в TAA. Слои рисуются раздельно. Возможна потеря FPS.",
+			"Защита на паузе. Выберите TAA и улучшенное освещение. Слои идут раздельно."))
+		return
+	}
 	h.put("blendMode", choose(h.s.p.MergeTransparency, "Вместе", "Раздельно"))
 	h.put("particleStatus", choose(h.s.p.MergeTransparency,
 		"Включено объединение слоёв KJK. При зелёных блоках выберите «Раздельно».",

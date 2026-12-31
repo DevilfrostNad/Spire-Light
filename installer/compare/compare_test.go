@@ -251,13 +251,20 @@ func withPack(t *testing.T, c *Config, names ...string) {
 func TestTransparencyMatchesInBothFrames(t *testing.T) {
 	t.Setenv("KJK_LEGACY_BLEND_MERGE", "stale")
 	for merge, flag := range map[bool]string{true: "1", false: "0"} {
-		cfg := Config{MergeTransparency: merge}
+		cfg := Config{MergeTransparency: merge, GuardTransparency: true}
 		cfg.Edges.SSR = true
 		cfg.Motion.Feet = "collision"
 		cfg.Motion.FreezeSway = true
 		for _, after := range []bool{false, true} {
 			var seen []string
 			env := cfg.environment("work", after)
+			guard := "on"
+			if merge {
+				guard = "off"
+			}
+			if !slices.Contains(env, "KJK_SPIRE_LAYER_GUARD="+guard) {
+				t.Fatal("guard settings differed between frames")
+			}
 			if !slices.Contains(env, "KJK_FOOT_PLANT=collision") || !slices.Contains(env, "KJK_DANGLY=off") {
 				t.Fatal("motion settings differed between frames")
 			}

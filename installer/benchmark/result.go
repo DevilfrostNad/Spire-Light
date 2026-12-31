@@ -1,6 +1,7 @@
 package benchmark
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,17 +15,18 @@ import (
 // FPS and MeanMS cover the entire window. KJK retains the last Samples
 // frame times (up to 4000) for its median and 95th percentile.
 type Result struct {
-	Scene                              Scene
-	FPS, MeanMS, P50MS, P95MS, Seconds float64
-	Frames, Samples                    int
-	Size                               string
-	BakedFallback                      bool
-	EdgeFilters, Motion                string
-	LightmapGuard, RoomGuard           bool
-	RaysRequested, RaysActive          bool
-	MergeTransparency                  bool
-	FSRRequested, FSRReady             bool
-	TrackedBytes                       uint64
+	Scene                                Scene
+	FPS, MeanMS, P50MS, P95MS, Seconds   float64
+	Frames, Samples                      int
+	Size                                 string
+	BakedFallback                        bool
+	EdgeFilters, Motion                  string
+	LightmapGuard, RoomGuard             bool
+	RaysRequested, RaysActive            bool
+	MergeTransparency, GuardTransparency bool
+	GuardObserved                        bool
+	FSRRequested, FSRReady               bool
+	TrackedBytes                         uint64
 }
 
 func (r Result) String() string {
@@ -39,6 +41,10 @@ func (r Result) String() string {
 	}
 	if r.MergeTransparency {
 		line += "\nПрозрачные слои — вместе."
+	} else if r.GuardTransparency && r.GuardObserved {
+		line += "\nДвижок применил защиту раздельных прозрачных слоёв."
+	} else if r.GuardTransparency {
+		line += "\nПрозрачные слои — раздельно. Движок не подтвердил защиту."
 	} else {
 		line += "\nПрозрачные слои — раздельно."
 	}
@@ -109,6 +115,36 @@ func runFolder(work string) (string, error) {
 		return "", errors.New("KJK не создал папку с результатами теста.")
 	}
 	return found, nil
+}
+
+// The marker is emitted on the first guarded draw, not on option parsing.
+// Missing evidence does not invalidate frame timings. Read a bounded prefix
+// of this run's log, ignoring unrelated text and never exposing local paths.
+func guardObserved(folder string) bool {
+	path := filepath.Join(folder, "kjk.log")
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || linked(st) {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) {
+		return false
+	}
+	scan := bufio.NewScanner(io.LimitReader(f, 16<<20))
+	scan.Buffer(make([]byte, 16<<10), 1<<20)
+	const marker = "INFO game_render::legacy_blend: Spire Light layer guard active"
+	for scan.Scan() {
+		_, rest, ok := strings.Cut(scan.Text(), " ")
+		if ok && strings.TrimSpace(rest) == marker {
+			return true
+		}
+	}
+	return false
 }
 
 // Require live scene structures and a tracing pass, not just device support.

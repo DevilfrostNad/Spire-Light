@@ -8,6 +8,28 @@ import (
 	"testing"
 )
 
+func TestGuardEvidenceFromThisRun(t *testing.T) {
+	dir := t.TempDir()
+	const marker = "2026-01-01T10:00:00Z  INFO game_render::legacy_blend: Spire Light layer guard active"
+	if guardObserved(dir) {
+		t.Fatal("missing log")
+	}
+	for line, want := range map[string]bool{
+		marker + "\r\n": true, strings.Repeat("x", 70000) + "\n" + marker: true,
+		marker + " on request": false, "command: " + marker: false,
+		strings.Replace(marker, "legacy_blend", "startup", 1): false,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "kjk.log"), []byte(line), 0600); err != nil {
+			t.Fatal(err)
+		}
+		observed := guardObserved(dir)
+		r := Result{Scene: EndarSpire, GuardTransparency: true, GuardObserved: observed}
+		if observed != want || strings.Contains(r.String(), "Движок применил") != want || strings.Contains(r.String(), "не подтвердил") == want {
+			t.Fatal(r.String())
+		}
+	}
+}
+
 func TestRayEvidenceFromBothReports(t *testing.T) {
 	active := `"ray_structures":{"available":true,"traced":true,"held":false,"frames":60,"instances":3},`
 	for _, alt := range []string{
@@ -44,9 +66,18 @@ func TestEdgeEnvironmentInBenchmark(t *testing.T) {
 	t.Setenv("KJK_SPIRE_SSR_EDGES", "stale")
 	var c Config
 	c.Edges.Contact = true
+	c.GuardTransparency = true
+	t.Setenv("KJK_SPIRE_LAYER_GUARD", "stale")
 	c.Motion.Feet = "off"
 	c.Motion.FreezeCloth = true
 	env := c.environment("work")
+	if !slices.Contains(env, "KJK_SPIRE_LAYER_GUARD=on") || slices.Contains(env, "KJK_SPIRE_LAYER_GUARD=stale") {
+		t.Fatal("benchmark guard")
+	}
+	c.MergeTransparency = true
+	if !slices.Contains(c.environment("work"), "KJK_SPIRE_LAYER_GUARD=off") {
+		t.Fatal("merged guard")
+	}
 	if !slices.Contains(env, "KJK_FOOT_PLANT=off") || !slices.Contains(env, "KJK_LOOSE=off") {
 		t.Fatal("mismatched benchmark motion settings")
 	}

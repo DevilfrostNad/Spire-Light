@@ -113,6 +113,69 @@ func TestTransparencyIsIndependentAndPersistent(t *testing.T) {
 	}
 }
 
+func TestLayerGuardRequiresMatchingPlayerAndTAA(t *testing.T) {
+	setup, o := testInstaller(t)
+	record := installTest(t, setup, o)
+	s, err := loadSession(setup.root, record)
+	testOK(t, err)
+	s.settings["display.lighting"] = "enhanced"
+	s.settings["display.msaa"] = "taa"
+	settings := maps.Clone(s.settings)
+	t.Setenv("KJK_SPIRE_LAYER_GUARD", "on")
+	s.cycleBlend()
+	if !s.p.MergeTransparency || s.p.GuardTransparency || s.layerGuard() {
+		t.Fatal("old player gained guard")
+	}
+	s.cycleBlend()
+	s.guardSupport = true
+	s.cycleBlend()
+	if !s.p.GuardTransparency || s.p.MergeTransparency || !s.layerGuard() {
+		t.Fatal("missing guard")
+	}
+	testOK(t, s.store(""))
+	s, err = loadSession(setup.root, record)
+	testOK(t, err)
+	if !s.p.GuardTransparency || s.layerGuard() || !maps.Equal(s.settings, settings) {
+		t.Fatal("bad downgrade")
+	}
+	for _, tc := range []struct {
+		supported       bool
+		aa, light, want string
+	}{
+		{false, "taa", "enhanced", "off"},
+		{true, "taa", "enhanced", "on"},
+		{true, "taa", "baked", "on"},
+		{true, "4", "enhanced", "off"},
+		{true, "2", "enhanced", "off"},
+		{true, "fsr_quality", "enhanced", "off"},
+		{true, "taa", "legacy", "off"},
+		{true, "taa", "enhanced", "on"},
+	} {
+		s.guardSupport = tc.supported
+		s.settings["display.msaa"], s.settings["display.lighting"] = tc.aa, tc.light
+		cmd, err := s.playerCommand()
+		testOK(t, err)
+		var got []string
+		for _, kv := range cmd.Environ() {
+			key, value, _ := strings.Cut(kv, "=")
+			if strings.EqualFold(key, "KJK_SPIRE_LAYER_GUARD") {
+				got = append(got, value)
+			}
+		}
+		if !slices.Equal(got, []string{tc.want}) || !slices.Contains(cmd.Environ(), "KJK_LEGACY_BLEND_MERGE=0") {
+			t.Fatal(tc, got)
+		}
+	}
+	s.cycleBlend()
+	if s.p.GuardTransparency || !s.p.MergeTransparency || s.layerGuard() {
+		t.Fatal("did not disable guard")
+	}
+	s.cycleBlend()
+	if s.p.MergeTransparency || s.p.GuardTransparency || !maps.Equal(settings, s.settings) {
+		t.Fatal("failed to restore separate layers")
+	}
+}
+
 func TestLauncherPacks(t *testing.T) {
 	setup, o := testInstaller(t)
 	record := installTest(t, setup, o)

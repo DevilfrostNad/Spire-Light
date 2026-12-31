@@ -42,6 +42,9 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 		testOK(t, err)
 		s, err := loadSession(setup.root, i)
 		testOK(t, err)
+		if s.guardSupport != (version == guardVersion) {
+			t.Fatal("layer guard", version)
+		}
 		if s.lensSupport != (version == testLens || version == combinedVersion || version == controlsVersion || version == guardVersion) || s.speechSupport != (version == testSpeech || version == combinedVersion || version == controlsVersion || version == guardVersion) {
 			t.Fatal("wrong variant", version)
 		}

@@ -120,6 +120,8 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	}
 	if cfg.MergeTransparency {
 		info = append(info, "На обоих кадрах включено объединение прозрачных слоёв.")
+	} else if cfg.GuardTransparency {
+		info = append(info, "На обоих кадрах запрошена защита раздельных прозрачных слоёв.")
 	} else {
 		info = append(info, "На обоих кадрах объединение прозрачных слоёв выключено.")
 	}
