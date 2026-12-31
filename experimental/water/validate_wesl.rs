@@ -137,6 +137,15 @@ fn main() {
     }
     let room = "DEPTH_PREPASS ENHANCED_LIGHTING FITTED_LIGHTS MATERIAL_BIND_GROUP=3 MESH_PIPELINE SS_OPT TILED_LIGHTS VERTEX_COLORS VERTEX_OUTPUT_INSTANCE_INDEX VERTEX_UVS_A VERTEX_UVS_B HAS_DIR_LIGHTMAP_TEX HAS_LIGHTMAP_TEX HAS_PBR_RM_TEX ROOM_SURFACE SHADOWED_SURFACE SLOT_TINT";
     if edges {
+        // Older checkouts also support --edges. Exercise both definitions
+        // whenever the guard has been applied to the combined player.
+        check("legacy_blend", "", "fragment_reactive");
+        if fs::read_to_string(root.join("crates/game_render/src/legacy_blend.wesl"))
+            .unwrap()
+            .contains("SPIRE_LAYER_GUARD")
+        {
+            check("legacy_blend", "SPIRE_LAYER_GUARD", "spire_layer_intact");
+        }
         for defs in [room.to_string(), room.replace(" SS_OPT", "")] {
             for extra in ["", "RAY_QUERIES"] {
                 check(

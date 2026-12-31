@@ -1,0 +1,154 @@
+diff --git a/crates/game_render/src/legacy_blend.rs b/crates/game_render/src/legacy_blend.rs
+--- a/crates/game_render/src/legacy_blend.rs
++++ b/crates/game_render/src/legacy_blend.rs
+@@ -551,6 +551,11 @@
+             fragment: Some(FragmentState {
+                 shader: SHADER,
+                 entry_point: Some(entry.into()),
++                shader_defs: if spire_layer_guard() {
++                    vec!["SPIRE_LAYER_GUARD".into()]
++                } else {
++                    Vec::new()
++                },
+                 targets: vec![Some(ColorTargetState {
+                     format: target_format,
+                     blend: None,
+@@ -581,6 +586,11 @@
+             fragment: Some(FragmentState {
+                 shader: SHADER,
+                 entry_point: Some(entry.into()),
++                shader_defs: if spire_layer_guard() {
++                    vec!["SPIRE_LAYER_GUARD".into()]
++                } else {
++                    Vec::new()
++                },
+                 targets: vec![
+                     Some(ColorTargetState {
+                         format: target_format,
+@@ -731,6 +741,16 @@
+     (full, bounds)
+ }
+ 
++// Opt in per process. Keep the original merge and render paths intact
++// for all other profiles, including direct launches outside Spire Light.
++fn spire_layer_guard() -> bool {
++    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ENABLED.get_or_init(|| {
++        !legacy_blend_merge_enabled()
++            && std::env::var("KJK_SPIRE_LAYER_GUARD").as_deref() == Ok("on")
++    })
++}
++
+ fn legacy_blend_merge_enabled() -> bool {
+     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+     *ENABLED.get_or_init(|| {
+@@ -1556,7 +1576,16 @@
+             }
+             None => run.has_particles,
+         };
+-        let scissored_clear = if !use_full_ping_pong { scissor } else { None };
++        // A guarded sparse layer still draws only within its original scissor.
++        // Clear all of both targets, then composite into the other HDR view.
++        let draw_rect = if use_full_ping_pong { None } else { scissor };
++        let guard = spire_layer_guard();
++        let use_full_ping_pong = use_full_ping_pong || guard;
++        let scissored_clear = if guard { None } else { draw_rect };
++        if guard {
++            static FIRST: std::sync::Once = std::sync::Once::new();
++            FIRST.call_once(|| bevy::log::info!("Spire Light layer guard active"));
++        }
+ 
+         {
+             let (accum_load, trans_load) = if scissored_clear.is_some() {
+@@ -1597,10 +1626,12 @@
+             if let Some(viewport) = &viewport {
+                 pass.set_camera_viewport(viewport);
+             }
+-            if let Some([sx0, sy0, sx1, sy1]) = scissored_clear {
++            if let Some([sx0, sy0, sx1, sy1]) = draw_rect {
+                 pass.set_scissor_rect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+-                pass.set_render_pipeline(clear_mrt);
+-                pass.draw(0..3, 0..1);
++                if scissored_clear.is_some() {
++                    pass.set_render_pipeline(clear_mrt);
++                    pass.draw(0..3, 0..1);
++                }
+             }
+             if let Err(err) =
+                 held.items
+diff --git a/crates/game_render/src/legacy_blend.wesl b/crates/game_render/src/legacy_blend.wesl
+--- a/crates/game_render/src/legacy_blend.wesl
++++ b/crates/game_render/src/legacy_blend.wesl
+@@ -38,14 +38,28 @@
+     return textureLoad(scene, pixel, 0);
+ }
+ 
++// Both legacy MRT blend states preserve destination alpha. Only the
++// clear can set these tags. A bad tag means no contribution, including
++// to the reactive mask. Never classify or clamp scene RGB by hue.
++fn spire_layer_intact(a: vec4<f32>, t: vec4<f32>) -> bool {
++@if(SPIRE_LAYER_GUARD) {
++    return (a.a == 1.0 || a.a == 0.0) && t.a == 1.0;
++} @else {
++    return true;
++}
++}
++
+ @fragment
+ fn composite_inplace(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
+     let pixel = vec2<u32>(in.position.xy);
+     if any(pixel < bounds.xy) || any(pixel >= bounds.zw) {
+         discard;
+     }
+-    let accum = textureLoad(accum_colour, pixel, 0).rgb;
+-    let trans = textureLoad(transmittance, pixel, 0).rgb;
++    let a = textureLoad(accum_colour, pixel, 0);
++    let t = textureLoad(transmittance, pixel, 0);
++    let intact = spire_layer_intact(a, t);
++    let accum = select(vec3<f32>(0.0), a.rgb, intact);
++    let trans = select(vec3<f32>(1.0), t.rgb, intact);
+     if all(accum == vec3<f32>(0.0)) && all(trans == vec3<f32>(1.0)) {
+         discard;
+     }
+@@ -60,8 +74,11 @@
+     if any(pixel < bounds.xy) || any(pixel >= bounds.zw) {
+         return bg;
+     }
+-    let accum = textureLoad(accum_colour, pixel, 0).rgb;
+-    let trans = textureLoad(transmittance, pixel, 0).rgb;
++    let a = textureLoad(accum_colour, pixel, 0);
++    let t = textureLoad(transmittance, pixel, 0);
++    let intact = spire_layer_intact(a, t);
++    let accum = select(vec3<f32>(0.0), a.rgb, intact);
++    let trans = select(vec3<f32>(1.0), t.rgb, intact);
+     if all(accum == vec3<f32>(0.0)) && all(trans == vec3<f32>(1.0)) {
+         return bg;
+     }
+@@ -74,8 +91,11 @@
+     if any(pixel < bounds.xy) || any(pixel >= bounds.zw) {
+         discard;
+     }
+-    let accum = textureLoad(accum_colour, pixel, 0).rgb;
+-    let trans = textureLoad(transmittance, pixel, 0).rgb;
++    let a = textureLoad(accum_colour, pixel, 0);
++    let t = textureLoad(transmittance, pixel, 0);
++    let intact = spire_layer_intact(a, t);
++    let accum = select(vec3<f32>(0.0), a.rgb, intact);
++    let trans = select(vec3<f32>(1.0), t.rgb, intact);
+     if all(accum == vec3<f32>(0.0)) && all(trans == vec3<f32>(1.0)) {
+         discard;
+     }
+@@ -94,8 +114,11 @@
+     if any(pixel < bounds.xy) || any(pixel >= bounds.zw) {
+         return CompositeReactiveOut(bg, vec4<f32>(0.0, 0.0, 0.0, 1.0));
+     }
+-    let accum = textureLoad(accum_colour, pixel, 0).rgb;
+-    let trans = textureLoad(transmittance, pixel, 0).rgb;
++    let a = textureLoad(accum_colour, pixel, 0);
++    let t = textureLoad(transmittance, pixel, 0);
++    let intact = spire_layer_intact(a, t);
++    let accum = select(vec3<f32>(0.0), a.rgb, intact);
++    let trans = select(vec3<f32>(1.0), t.rgb, intact);
+     if all(accum == vec3<f32>(0.0)) && all(trans == vec3<f32>(1.0)) {
+         return CompositeReactiveOut(bg, vec4<f32>(0.0, 0.0, 0.0, 1.0));
+     }

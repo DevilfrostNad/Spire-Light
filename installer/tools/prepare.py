@@ -60,8 +60,9 @@ def verify_player(path: Path, standard: bool):
         # Keep the independent QA players out of installer packages.
         dev = dict(expected, spire=engine.SPIRE, edges_sha256=engine.EDGES_SHA)
         prior = dict(dev, spire=engine.PREVIOUS_COMBINED, photo_sha256=engine.PHOTO_SHA, speech_sha256=engine.SPEECH_SHA)
-        combined = dict(prior, spire=engine.COMBINED, controls_sha256=engine.CONTROLS_SHA)
-        if json.loads(archive.read("SPIRE-ENGINE.json")) not in (expected, dev, prior, combined):
+        controls = dict(prior, spire=engine.CONTROLS_VERSION, controls_sha256=engine.CONTROLS_SHA)
+        combined = dict(controls, spire=engine.COMBINED, guard_sha256=engine.GUARD_SHA)
+        if json.loads(archive.read("SPIRE-ENGINE.json")) not in (expected, dev, prior, controls, combined):
             raise ValueError("Engine metadata, patch or executable checksum mismatch")
         # Reading all the notices also checks their CRCs.
         for name in set(names) - {"kjk.exe", "SPIRE-ENGINE.json"}:

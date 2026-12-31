@@ -6,7 +6,7 @@ on:
     paths:
       - '.github/workflows/transparency-player.yml'
       - 'experimental/transparency/build_blend.py'
-      - 'experimental/transparency/*.patch'
+      - 'experimental/transparency/Spire-Light-Blend-K1.patch'
 permissions:
   contents: read
 
