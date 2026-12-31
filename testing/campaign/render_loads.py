@@ -1,4 +1,4 @@
-"""Render K1 chain saves on a trusted installed player with two Spire Light packs."""
+"""Render K1 chain saves on a trusted installed player with verified Spire Light layers."""
 import argparse
 import hashlib
 import json
@@ -55,7 +55,40 @@ def verify_shaders(root, lines, guarded):
         require(all(cfg.get(k) == v for k, v in GUARDED.items()), "Wrong guarded settings.")
 
 
-def prepare(install, chain, out, expected, ja=None):
+SOUNDS = "sl-container-sounds"
+
+
+def profile_path(install, container_sounds):
+    profile = install / "User/profiles/spire-session.toml"
+    profile_data = tomllib.loads(local(install, "User/profiles/spire-session.toml").decode("utf-8-sig"))
+    enabled = [layer for layer in profile_data["layers"] if layer.get("enabled", True)]
+    packs = ["spire-light-full", "spire-light-dantooine-haze"]
+    if container_sounds:
+        packs.append(SOUNDS)
+    require(profile_data["game"] == "k1" and [layer["kind"] for layer in enabled] ==
+            ["install"] + ["mod_folder"] * len(packs), "Unexpected active K1 layers.")
+    for name, layer in zip(packs, enabled[1:]):
+        folder = install / ("User/Addons" if name == SOUNDS else "App/Mods") / name
+        require(layer["name"] == name and (profile.parent / layer["path"]).resolve(strict=True) ==
+                folder, "Expected the installed Spire Light packs.")
+        if name == SOUNDS:
+            records = folder / "records"
+            require({f.name for f in folder.iterdir()} == {"mod.toml", "records"} and
+                    records.resolve(strict=True) == records and not records.is_symlink() and
+                    {f.name for f in records.iterdir()} == {"containers.rec.toml"},
+                    "Unexpected files in the sound pack.")
+            for file in ("mod.toml", "records/containers.rec.toml"):
+                require(local(folder, file) == local(ROOT / "installer/mods/containers", file),
+                        "Container sound pack differs from the launcher sources.")
+    return profile
+
+
+def verify_mod_count(lines, container_sounds):
+    counts = {line.rsplit("The profile has ", 1)[1] for line in lines if "The profile has " in line}
+    require(counts == {"3 mods." if container_sounds else "2 mods."}, "Check the active mod count.")
+
+
+def prepare(install, chain, out, expected, ja=None, *, container_sounds=False):
     app = install / "App"
     info = json.loads(local(app, "install.json"))
     player = app / "Engine/kjk.exe"
@@ -65,14 +98,7 @@ def prepare(install, chain, out, expected, ja=None):
             "Use the expected installed player.")
     game, tsl = [Path(info[k]).resolve(strict=True) for k in ("K1", "K2")]
     require(all((g / "chitin.key").is_file() for g in (game, tsl)), "Check both KOTOR installs.")
-    profile = install / "User/profiles/spire-session.toml"
-    profile_data = tomllib.loads(local(install, "User/profiles/spire-session.toml").decode("utf-8-sig"))
-    enabled = [layer for layer in profile_data["layers"] if layer.get("enabled", True)]
-    require(profile_data["game"] == "k1" and [layer["kind"] for layer in enabled] ==
-            ["install", "mod_folder", "mod_folder"], "Expected K1 with only Full and Haze.")
-    for name, layer in zip(("spire-light-full", "spire-light-dantooine-haze"), enabled[1:]):
-        require(layer["name"] == name and (profile.parent / layer["path"]).resolve(strict=True) ==
-                app / "Mods" / name, "Expected the installed Spire Light packs.")
+    profile = profile_path(install, container_sounds)
     settings = json.loads(local(install, "User/settings.json"))
     ja = (ja or Path(settings["install.ja"])).resolve(strict=True)
     require((ja / "GameData/base/assets0.pk3").is_file(), "Check Jedi Academy.")
@@ -85,7 +111,8 @@ def prepare(install, chain, out, expected, ja=None):
     return player, game, tsl, ja, profile, settings
 
 
-def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, room_only=False, guarded=False):
+def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, room_only=False,
+            guarded=False, container_sounds=False):
     player, game, tsl, ja, profile, settings = paths
     require(slot in SLOTS and mode in MODES, "Unexpected test case.")
     require(size in ("1280x720", "1920x1080") and all(k.startswith("display.") for k in display or {}),
@@ -132,6 +159,7 @@ def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, ro
     for name in ("manifest.json", "loaded.json", "settled.json", "scene.png"):
         (root / name).write_bytes(local(root, str((parent / name).relative_to(root))))
     lines = local(root, str(logs[0].relative_to(root))).decode("utf-8-sig").splitlines()
+    verify_mod_count(lines, container_sounds)
     if room_only or guarded:
         verify_shaders(root, lines, guarded)
     keep = {re.sub("^.*?: (Spire Light )", r"\1", line) for line in lines if re.search(
@@ -158,6 +186,7 @@ def main():
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--ja", type=Path, help="Jedi Academy root when not in settings")
     parser.add_argument("--sha256", required=True, help="trusted SHA-256 of installed kjk.exe")
+    parser.add_argument("--container-sounds", action="store_true", help="require the bundled K1 sound pack")
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--guarded", action="store_true", help="use TAA and four checked shaders")
     variant.add_argument("--tone", action="store_true", help="compare the Undercity lighting instead")
@@ -168,26 +197,27 @@ def main():
     out, chain = args.out.resolve(), args.chain.resolve()
     if args.tone or args.guarded:
         shader_sources(args.guarded)
-    paths = prepare(args.install.resolve(), chain, out, args.sha256, args.ja)
+    paths = prepare(args.install.resolve(), chain, out, args.sha256, args.ja, container_sounds=args.container_sounds)
+    options = dict(guarded=args.guarded, container_sounds=args.container_sounds)
     if args.tone:
         for name, size, display in tone_cases():
             row = capture(paths, chain / "saves", out / name, "k1-03", "classic",
-                          size=size, display=display, room_only=name.startswith("stage-toneguard"))
-            print(json.dumps(dict(row, variant=name)), flush=True)
+                          size=size, display=display, room_only=name.startswith("stage-toneguard"), **options)
+            print(json.dumps(dict(row, variant=name, **options)), flush=True)
         return
     for slot in sorted(SLOTS):
         for mode in MODES:
             root = out / f"stage-base-{mode}-{slot[-2:]}"
             try:
-                row = capture(paths, chain / "saves", root, slot, mode, guarded=args.guarded)
+                row = capture(paths, chain / "saves", root, slot, mode, **options)
             except WarmingUp as exc:
                 if not args.retry_warmup:
                     raise
                 print(f"{root.name}: {exc}. Retrying once.", file=sys.stderr, flush=True)
                 row = capture(paths, chain / "saves", out / ("retry-" + root.name),
-                              slot, mode, guarded=args.guarded)
+                              slot, mode, **options)
                 row["retried"] = True
-            print(json.dumps(dict(row, guarded=args.guarded)), flush=True)
+            print(json.dumps(dict(row, **options)), flush=True)
 
 
 if __name__ == "__main__":

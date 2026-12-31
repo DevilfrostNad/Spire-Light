@@ -168,8 +168,16 @@ def main():
     parser.add_argument("--scenes", type=Path, required=True)
     parser.add_argument("--saves", type=Path, required=True, help="chain test saves only")
     parser.add_argument("--retry-warmup", action="store_true", help="accept a checked second attempt after shader compilation")
+    parser.add_argument("--write-report", action="store_true", help="create checked-loads.json for greencheck")
     args = parser.parse_args()
-    print(json.dumps(compare(args.scenes.resolve(), args.saves.resolve(), retry_warmup=args.retry_warmup), indent=2))
+    root = args.scenes.resolve()
+    rows = compare(root, args.saves.resolve(), retry_warmup=args.retry_warmup)
+    report = json.dumps(rows, indent=2)
+    if args.write_report:
+        with (root / "checked-loads.json").open("x", encoding="utf-8") as file:
+            file.write(report + "\n")
+    else:
+        print(report)
 
 
 if __name__ == "__main__":

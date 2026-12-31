@@ -174,7 +174,7 @@ func report(out io.Writer, rows []result, threshold, cluster int) (bool, error) 
 }
 
 func main() {
-	scene := flag.String("scene", "pan", "pan, fixed, corridor, smoke, cabin, sabers, sabers-msaa, sabers-msaa2, sparks, cost, replay or sweep")
+	scene := flag.String("scene", "pan", "campaign, pan, fixed, corridor, smoke, cabin, sabers, sabers-msaa, sabers-msaa2, sparks, cost, replay or sweep")
 	compare := flag.String("compare", "", "match sparse green points against a second replay directory")
 	tick := flag.Int("tick", 0, "simulation tick for cost, replay or sweep")
 	threshold := flag.Int("threshold", 250, "minimum green pixel count to flag a frame for review")
@@ -210,13 +210,19 @@ func main() {
 		return
 	}
 	if *printOnly || flag.NArg() != 1 || *threshold < 1 || *cluster < 0 || *cluster > 512 {
-		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene pan|fixed|corridor|smoke|cabin|sabers|sabers-msaa|sabers-msaa2|sparks|cost|replay|sweep] [-tick N] [-threshold N] [-cluster N] [-strict] (-commands | CAPTURE_DIR)")
+		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene campaign|pan|fixed|corridor|smoke|cabin|sabers|sabers-msaa|sabers-msaa2|sparks|cost|replay|sweep] [-tick N] [-threshold N] [-cluster N] [-strict] (-commands | CAPTURE_DIR)")
 		os.Exit(2)
 	}
 	var flagged bool
 	var err error
 	if *compare != "" {
 		flagged, err = compareReport(os.Stdout, flag.Arg(0), *compare, *tick, *threshold, *cluster)
+	} else if *scene == "campaign" {
+		var rows []result
+		rows, err = campaignFrames(flag.Arg(0))
+		if err == nil {
+			flagged, err = report(os.Stdout, rows, *threshold, *cluster)
+		}
 	} else if *scene == "sweep" {
 		flagged, err = sweepReport(os.Stdout, flag.Arg(0), *tick, *threshold, *cluster)
 	} else if *scene == "cabin" {

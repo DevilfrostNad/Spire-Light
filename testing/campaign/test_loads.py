@@ -5,6 +5,7 @@ import shutil
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 import zlib
 
 import check_loads as c
@@ -64,6 +65,54 @@ class Loads(unittest.TestCase):
                 self.assertRaises(ValueError, render.prepare, sl, chain, path, sha)
             self.assertEqual(render.prepare(sl, chain, out, sha)[4], profile)
             self.assertRaises(ValueError, render.prepare, sl, chain, out, sha)
+
+            pack = sl / "User/Addons/sl-container-sounds"
+            source = render.ROOT / "installer/mods/containers"
+            for name in ("mod.toml", "records/containers.rec.toml"):
+                (pack / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source / name, pack / name)
+            extra = ('[[layers]]\nkind="mod_folder"\nname="sl-container-sounds"\n'
+                     'path="../Addons/sl-container-sounds"\n')
+            self.assertRaises(ValueError, render.profile_path, sl, True)
+            profile.write_text(data + extra)
+            self.assertRaises(ValueError, render.profile_path, sl, False)
+            self.assertEqual(render.prepare(sl, chain, root / "sound", sha, container_sounds=True)[4], profile)
+            profile.write_text(data + extra + 'enabled=false\n')
+            self.assertRaises(ValueError, render.profile_path, sl, True)
+            self.assertEqual(render.profile_path(sl, False), profile)
+            profile.write_text(data + extra)
+            for name in ("records/extra.toml", "override"):
+                (pack / name).touch()
+                self.assertRaises(ValueError, render.profile_path, sl, True)
+                (pack / name).unlink()
+            for name in ("mod.toml", "records/containers.rec.toml"):
+                (pack / name).write_bytes(b"edited")
+                self.assertRaises(ValueError, render.profile_path, sl, True)
+                shutil.copyfile(source / name, pack / name)
+
+    def test_mod_count(self):
+        two, three = "INFO ... The profile has 2 mods.", "INFO ... The profile has 3 mods."
+        render.verify_mod_count([two], False)
+        render.verify_mod_count(["other", three, three], True)
+        for lines in ([], [two], [two, three]):
+            self.assertRaises(ValueError, render.verify_mod_count, lines, True)
+        self.assertRaises(ValueError, render.verify_mod_count, [three], False)
+
+    def test_write_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "checked-loads.json"
+            args = ["check_loads.py", "--scenes", temp, "--saves", temp, "--write-report",
+                    "--retry-warmup"]
+            rows = [{"slot": "k1-01", "mode": "classic", "retried": True, "frame_sha256": "a" * 64}]
+            with patch("sys.argv", args), patch.object(c, "compare", return_value=rows) as compare:
+                c.main()
+                compare.assert_called_once_with(path.parent.resolve(), path.parent.resolve(), retry_warmup=True)
+                self.assertEqual(json.loads(path.read_bytes()), rows)
+                self.assertRaises(FileExistsError, c.main)
+            with patch("sys.argv", args), patch.object(c, "compare", side_effect=ValueError("incomplete")):
+                path.unlink()
+                self.assertRaises(ValueError, c.main)
+                self.assertFalse(path.exists())
 
     def test_bad_state(self):
         for topic, key, wrong in (("sim", "module", "bad"), ("pipelines", "failed", 1),
