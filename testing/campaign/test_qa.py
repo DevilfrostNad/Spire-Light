@@ -135,7 +135,10 @@ class CampaignBuild(unittest.TestCase):
             verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(stage / "steer.zip", standard=False)
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                verify_binary(player, qa.sha(player), trace=True, angled=True)
             rules(approach=True).pack(stage, stage / "approach.zip")
+            verify_binary(player, qa.sha(player), trace=True, angled=True)
             verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(stage / "approach.zip", standard=False)

@@ -22,7 +22,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def verify_binary(exe, expected, *, trace=False, next_candidate=False):
+def verify_binary(exe, expected, *, trace=False, next_candidate=False, angled=False):
     build = rules()
     require(exe.name.lower() == "kjk.exe" and not exe.is_symlink() and exe.is_file() and
             build.sha(exe) == expected.lower(), "Check the trusted QA player SHA-256.")
@@ -38,6 +38,8 @@ def verify_binary(exe, expected, *, trace=False, next_candidate=False):
         allowed.add(rules(trace=True).SPIRE)
         if not trace:
             allowed.add(build.SPIRE)
+    if angled:
+        allowed = {rules(approach=True).SPIRE}
     spire = manifest.get("spire") if isinstance(manifest, dict) else None
     require(isinstance(spire, str) and spire in allowed, "Expected a matching campaign QA manifest.")
     require(manifest == dict(engine=build.ENGINE, spire=spire, commit=build.COMMIT,
@@ -186,6 +188,32 @@ def count_experiments(runs):
     return count
 
 
+APPROACH = re.compile(rb"spire-qa approach ms=(\d+) actor=(\d+) foe=(\d+) angle=(0|-?8|-?16)")
+
+
+def approach_counts(runs, names):
+    """Count chosen waypoints. This alone does not demonstrate arrival or a hit."""
+    seen, used = set(), {}
+    for log in runs.glob("*/*.log"):
+        require(log.resolve(strict=True).is_relative_to(runs) and log.is_file()
+                and log.stat().st_size <= 64 << 20, "Unsafe campaign log path.")
+        if log.stem not in names:
+            continue
+        require(log.stem not in seen, "Duplicate route log.")
+        seen.add(log.stem)
+        with log.open("rb") as stream:
+            for line in stream:
+                if b"spire-qa approach " not in line:
+                    continue
+                match = APPROACH.fullmatch(line.rstrip())
+                require(match and int(match[1]) % 8 == 0, "Invalid approach event.")
+                angles = used.setdefault(log.stem, {})
+                key = match[4].decode("ascii")
+                angles[key] = angles.get(key, 0) + 1
+    require(seen == names and used, "Expected every route log and at least one approach.")
+    return used
+
+
 def main(args=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for arg in ("kjk", "routes", "game", "ja", "out"):
@@ -194,11 +222,14 @@ def main(args=None):
     cli.add_argument("--hybrid", action="store_true", help="alternate combat modes, no loadable saves")
     cli.add_argument("--trace-events", action="store_true", help="log QA script and combat events locally")
     cli.add_argument("--next-candidate", action="store_true", help="test one K1 AI branch in hybrid QA only")
+    cli.add_argument("--angled", action="store_true", help="test short walkable approaches in hybrid QA only")
     cli.add_argument("--plan-only", action="store_true", help="run the engine dry run only")
     a = cli.parse_args(args)
+    if a.angled and (a.next_candidate or not (a.hybrid and a.trace_events)):
+        cli.error("--angled requires --hybrid and --trace-events with the original AI")
     if a.next_candidate and not (a.hybrid and a.trace_events):
         cli.error("--next-candidate requires --hybrid and --trace-events")
-    verify_binary(a.kjk, a.sha256, trace=a.trace_events, next_candidate=a.next_candidate)
+    verify_binary(a.kjk, a.sha256, trace=a.trace_events, next_candidate=a.next_candidate, angled=a.angled)
     data = routes(a.routes)
     names = {Path(key).stem for key in data if key.endswith(".route")}
     out, env = prepare(a.out, a.game, a.ja, data)
@@ -206,6 +237,8 @@ def main(args=None):
         env["KJK_SPIRE_ROUTE_TRACE"] = "1"
     if a.next_candidate:
         env["KJK_SPIRE_K1_NEXT"] = "1"
+    if a.angled:
+        env.update(KJK_SPIRE_K1_APPROACH="1", KJK_SPIRE_K1_EDGE="1")
     cmd = [str(a.kjk.resolve()), "chain", "k1", "--no-cache", "--jobs", "2",
            "--hybrid" if a.hybrid else "--saves"]
     plan = subprocess.run([*cmd, "--dry-run"], cwd=out, env=env, stdin=subprocess.DEVNULL,
@@ -216,7 +249,7 @@ def main(args=None):
     print("Validated the plan for 29 K1 routes.", flush=True)
     if a.plan_only:
         return
-    verify_binary(a.kjk, a.sha256, trace=a.trace_events, next_candidate=a.next_candidate)
+    verify_binary(a.kjk, a.sha256, trace=a.trace_events, next_candidate=a.next_candidate, angled=a.angled)
     saves = out / "saves"
     require(not saves.is_symlink() and saves.resolve() == saves and not any(saves.iterdir()),
             "Test saves folder must still be empty.")
@@ -232,6 +265,8 @@ def main(args=None):
         applications = count_experiments(runs)
         require(applications > 0, "K1 next-candidate experiment did not match this installation.")
         summary["next_candidate_loads"] = applications
+    if a.angled:
+        summary["approach_angles"] = approach_counts(out / "kjk-artifacts/runs", names)
     if any(diagnostics[k] for k in diagnostics if k != "goals"):
         print("Story goals met with script diagnostics. Check the local route reports.")
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

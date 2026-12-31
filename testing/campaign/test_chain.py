@@ -101,6 +101,25 @@ class ChainTest(unittest.TestCase):
         for key in ("fights", "mid_fight_switches", "classic_clicks_given_up"):
             self.assertRaises(ValueError, c.combat_counts, {**row, key: 1})
 
+    def test_angle_coverage(self):
+        logs = self.root / "batch"
+        logs.mkdir()
+        names = {"one", "two"}
+        check = lambda: c.approach_counts(self.root, names)
+        (logs / "one.log").write_bytes(b"other\n")
+        row = b"spire-qa approach ms=16 actor=0 foe=42 angle=-8\n"
+        self.assertRaises(ValueError, check)
+        second = logs / "two.log"
+        for bad in (b"", row.replace(b"16", b"17"), row.replace(b"-8", b"10"), row.strip() + row):
+            second.write_bytes(bad)
+            self.assertRaises(ValueError, check)
+        second.write_bytes(row * 2 + row.replace(b"-8", b"0"))
+        self.assertEqual(check(), {"two": {"-8": 2, "0": 1}})
+        duplicate = self.root / "more"
+        duplicate.mkdir()
+        (duplicate / "two.log").write_bytes(row)
+        self.assertRaises(ValueError, check)
+
     def test_require_both_modes(self):
         counts = dict.fromkeys(c.HYBRID_COUNTS, 1)
         counts.update(fights=20, fights_action=11, fights_classic=9)
