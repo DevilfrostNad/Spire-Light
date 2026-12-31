@@ -20,6 +20,8 @@ const (
 	labelsVersion     = "1.3.0-dev.8"
 	containerVersion  = "1.3.0-dev.9"
 	swapVersion       = "1.3.0-dev.10"
+	pairVersion       = "1.3.0-dev.11"
+	pairPatch         = "a8f218ac665a2bf17f34fc8c17ede592f28ee85468d20cadc52bc9ec43affe7a"
 	swapPatch         = "7ccd14655b2f7212c3fb35446d5dc7e592a962e690f1cc4a3e35cf7b3adc4213"
 	containerPatch    = "ad1dcbb1f0c666c89afe11304348eef1a11533722bf3cccd7d89ab5e2e777f6d"
 	labelsPatch       = "94937d1ba3b3a00d07d40186311bb962983d48e7fbec0ebfd9573bf1ac87859d"
@@ -67,7 +69,8 @@ func combinedPlayer(version string) bool {
 
 func guardedPlayer(version string) bool {
 	return version == guardVersion || version == progressVersion || version == voiceCacheVersion ||
-		version == equipmentVersion || version == labelsVersion || version == containerVersion || version == swapVersion
+		version == equipmentVersion || version == labelsVersion || version == containerVersion ||
+		version == swapVersion || version == pairVersion
 }
 
 // Check the complete patch set for each version, including during capability
@@ -91,6 +94,9 @@ func playerSchema(data []byte, sha string, allowExperiments bool) string {
 		want["edges_sha256"] = edgePatch
 	case edgeVersion:
 		want["edges_sha256"] = edgePatch
+	case pairVersion:
+		want["pair_sha256"] = pairPatch
+		fallthrough
 	case swapVersion:
 		want["swap_sha256"] = swapPatch
 		fallthrough

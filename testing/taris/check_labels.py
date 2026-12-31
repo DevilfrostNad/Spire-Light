@@ -6,7 +6,7 @@ from pathlib import Path
 
 from check_equipment import RULES, require, validate
 
-SIZES = ((960, 540), (1280, 720), (1920, 1080))
+SIZES = ((960, 540), (1280, 720), (1920, 1080), (1024, 768), (1280, 800), (1680, 720))
 SCRIPT = ("wait world; wait 2s; dump ready; ui open equip; wait 25f; dump opened; "
           "screenshot opened; ui close; wait 1s; dump end; quit")
 BOXES = ((855, 387, 933, 447), (855, 460, 933, 520), (1004, 244, 1074, 274))
@@ -55,13 +55,26 @@ def assess(first, second, defense):
     return issues
 
 
+def boxes(size):
+    """The equipment panel follows the menu width, its slots follow the height."""
+    require(size in SIZES, "unsupported equipment layout")
+    w, h = size
+    scale = h / 720
+    # KJK's default 16x9 menu caps the width and centres the layout.
+    menu = min(w, 1280 * scale)
+    centre = (menu * 894) / 1280 + (w - menu) / 2
+    for left, top, right, bottom in BOXES:
+        yield (round(centre + (left - 894) * scale), round(top * scale),
+               round(centre + (right - 894) * scale), round(bottom * scale))
+
+
 def measure(path, size):
     from PIL import Image
     bands = []
     with Image.open(path) as image:
         require(image.format == "PNG" and image.size == size and size in SIZES, "unexpected image")
-        for box in BOXES:
-            area = image.crop(tuple(round(x * size[1] / 720) for x in box)).convert("RGB")
+        for box in boxes(size):
+            area = image.crop(box).convert("RGB")
             pixels = area.get_flattened_data() if hasattr(area, "get_flattened_data") else area.getdata()
             bands.append(lines(pixels, area.width))
     return bands

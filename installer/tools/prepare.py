@@ -67,8 +67,9 @@ def verify_player(path: Path, standard: bool):
         equipment = dict(voice, spire=engine.EQUIPMENT_VERSION, equipment_sha256=engine.EQUIPMENT_SHA)
         labels = dict(equipment, spire=engine.LABELS_VERSION, labels_sha256=engine.LABELS_SHA)
         container = dict(labels, spire=engine.CONTAINER_VERSION, container_sha256=engine.CONTAINER_SHA)
-        combined = dict(container, spire=engine.COMBINED, swap_sha256=engine.SWAP_SHA)
-        accepted = (expected, dev, prior, controls, guard, progress, voice, equipment, labels, container, combined)
+        swap = dict(container, spire=engine.SWAP_VERSION, swap_sha256=engine.SWAP_SHA)
+        combined = dict(swap, spire=engine.COMBINED, pair_sha256=engine.PAIR_SHA)
+        accepted = (expected, dev, prior, controls, guard, progress, voice, equipment, labels, container, swap, combined)
         if json.loads(archive.read("SPIRE-ENGINE.json")) not in accepted:
             raise ValueError("Engine metadata, patch or executable checksum mismatch")
         # Reading all the notices also checks their CRCs.

@@ -10,6 +10,17 @@ from test_equipment import sample
 
 
 class TestLabels(unittest.TestCase):
+    def test_panel_size_and_widescreen_padding(self):
+        self.assertEqual(list(labels.boxes((1024, 768))),
+                         [(674, 413, 757, 477), (674, 491, 757, 555), (833, 260, 907, 292)])
+        self.assertEqual(list(labels.boxes((1280, 800))),
+                         [(851, 430, 937, 497), (851, 511, 937, 578), (1016, 271, 1094, 304)])
+        self.assertEqual(list(labels.boxes((1680, 720))),
+                         [(l + 200, t, r + 200, b) for l, t, r, b in labels.BOXES])
+        self.assertEqual(tuple(labels.boxes((1280, 720))), labels.BOXES)
+        with self.assertRaises(ValueError):
+            list(labels.boxes((800, 600)))
+
     def test_runs_and_colors(self):
         blue, gray = (2, 114, 199), (120, 120, 120)
         rows = [blue, gray, blue, blue, gray] * 2 + [gray] * 5 + [gray, blue, gray, gray, gray]
