@@ -14,6 +14,8 @@
 
 [**Try 1.5 Preview 1**](preview-1.5.md) · Optional detail for characters, clothing, armour, weapons and droids. Manual installation. Guide in Russian.
 
+The [1.5 Preview 2 setup candidate](field-tests.md#кандидат-15-preview-2) uses engine 1.3.0-dev.4. The installer briefly waits for KJK to release its executable and rechecks the settings before an update or removal. The downloads above are unchanged.
+
 The source launcher includes [three external mod profiles](../installer/README.md#моды). Each slot saves the enabled packages in load order. Applying an empty slot disables external packages and keeps their files. The launcher checks package versions and contents before restoring a set. Built-in graphics, community models, translations and K1R are separate.
 
 ## In-game testing

@@ -248,6 +248,9 @@ func TestSetupEXE(t *testing.T) {
 	}
 	click("Эффекты")
 	click("Раздельно")
+	if state.guardSupport {
+		click("С защитой")
+	}
 	button("Вместе")
 	click("0 %")
 	button("35 %")
@@ -287,6 +290,13 @@ func TestSetupEXE(t *testing.T) {
 	button("Проверить")
 	click("Classic KOTOR")
 	click("Моды")
+	button("Проверить конфликты")
+	click("Профили модов")
+	control("STATIC", "Профиль 1   ·   свободно")
+	click("Запомнить")
+	control("STATIC", "Профиль 1   ·   модов 0")
+	button("Заменить")
+	click("Назад к модам")
 	click("Каталог модов")
 	button("Проверить версии")
 	click("Nexus Mods")
@@ -338,7 +348,7 @@ func TestSetupEXE(t *testing.T) {
 	if !state.p.RoomGuard || state.settings["display.dark_room_light"] != "0.35" {
 		t.Fatal("room light did not persist")
 	}
-	if !state.p.MergeTransparency {
+	if !state.p.MergeTransparency || state.p.GuardTransparency {
 		t.Fatal("transparency choice did not persist")
 	}
 	if state.p.Detail != wantDetail || state.p.Geometry != i.Geometry {

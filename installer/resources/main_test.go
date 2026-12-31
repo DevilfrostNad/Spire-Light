@@ -38,7 +38,11 @@ func TestWindowsResources(t *testing.T) {
 				t.Fatal("invalid icon group")
 			}
 		case 11:
-			if int(u16(payload)) != len(payload) || u32(payload[40:]) != 0xfeef04bd || !bytes.Contains(payload, wide("1.5.0-preview.1")) {
+			if int(u16(payload)) != len(payload) || u32(payload[40:]) != 0xfeef04bd ||
+				u32(payload[48:]) != 0x10005 || u32(payload[52:]) != 2 ||
+				u32(payload[56:]) != 0x10005 || u32(payload[60:]) != 2 ||
+				!bytes.Contains(payload, wide("1.5.0-preview.2")) ||
+				!bytes.Contains(payload, wide("Spire-Light-Setup-1.5.0-preview.2-x64.exe")) {
 				t.Fatal("invalid VS_VERSION_INFO")
 			}
 		case 12:

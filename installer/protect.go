@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,7 +41,20 @@ type snapshot struct {
 	settings, profile, launcher []byte
 }
 
+// Re-read every input after a transient player lock. Retrying just
+// previous() could keep settings that changed while the image was busy.
+// Never retry a move, removal or a partially completed installation.
 func (s installer) snapshot() (snapshot, error) {
+	var state snapshot
+	err := retryPlayerBusy(context.Background(), func() error {
+		var err error
+		state, err = s.readSnapshot()
+		return err
+	})
+	return state, err
+}
+
+func (s installer) readSnapshot() (snapshot, error) {
 	var state snapshot
 	if _, err := os.Lstat(filepath.Join(s.root, pendingUpgrade)); !os.IsNotExist(err) {
 		if err != nil {

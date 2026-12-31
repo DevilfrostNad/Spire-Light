@@ -11,13 +11,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"spirelight/internal/edition"
 )
 
 //go:embed assets
 var resources embed.FS
 
 const (
-	version       = "1.5.0-preview.1"
+	version       = edition.Version
 	engineVersion = "1.2.0"
 	edgeVersion   = "1.3.0-dev.1"
 	detailPatch   = "bb337c39b9e028d2a4ccbc9751289d6fc88fb0a8c47fcc372e235029bf1dcfeb"

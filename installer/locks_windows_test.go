@@ -12,6 +12,69 @@ import (
 
 // Go's default Windows sharing mode permits reads and writes but not
 // deletes. Hold a staged settings file open after the old App is moved.
+func TestSetupWaitsForTransientPlayerLock(t *testing.T) {
+	for _, name := range []string{"uninstall", "upgrade", "persistent", "changed"} {
+		t.Run(name, func(t *testing.T) {
+			setup, opts := testInstaller(t)
+			rec := installTest(t, setup, opts)
+			exe := filepath.Join(setup.root, playerPath)
+			before, err := setup.snapshot()
+			testOK(t, err)
+			hash, err := fileDigest(exe)
+			testOK(t, err)
+			path, err := syscall.UTF16PtrFromString(exe)
+			testOK(t, err)
+			handle, err := syscall.CreateFile(path, syscall.GENERIC_READ, syscall.FILE_SHARE_READ,
+				nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+			testOK(t, err)
+			release := sync.OnceFunc(func() { _ = syscall.CloseHandle(handle) })
+			defer release()
+			if !running(exe) {
+				t.Fatal("expected image lock")
+			}
+			const updated = "{\"volume\":\"56\"}"
+			settings := filepath.Join(setup.root, configPath)
+			if name != "persistent" {
+				done := make(chan error, 1)
+				time.AfterFunc(100*time.Millisecond, func() {
+					var err error
+					if name == "changed" {
+						err = os.WriteFile(settings, []byte(updated), 0600)
+					}
+					release()
+					done <- err
+				})
+				defer func() { testOK(t, <-done) }()
+			}
+			switch name {
+			case "upgrade":
+				testOK(t, setup.upgrade(rec))
+				_, err := readRecord(setup.root)
+				testOK(t, err)
+			case "uninstall":
+				testOK(t, setup.uninstall())
+				missingTest(t, exe)
+			case "changed":
+				err := setup.confirm(before)
+				if err == nil || err == errPlayerBusy || readTest(t, settings) != updated {
+					t.Fatalf("missed concurrent change: %v", err)
+				}
+			case "persistent":
+				if err := setup.uninstall(); err != errPlayerBusy {
+					t.Fatalf("uninstall with live player: %v", err)
+				}
+				release()
+				testOK(t, setup.confirm(before))
+				now, err := fileDigest(exe)
+				testOK(t, err)
+				if hash != now {
+					t.Fatal("live player changed")
+				}
+			}
+		})
+	}
+}
+
 func TestWindowsUpdateLocks(t *testing.T) {
 	for _, name := range []string{"temporary", "persistent"} {
 		t.Run(name, func(t *testing.T) {

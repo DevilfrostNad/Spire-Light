@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -132,7 +133,7 @@ func (s installer) previous() (installation, error) {
 		return old, fmt.Errorf("Папка App уже занята. %w", err)
 	}
 	if running(filepath.Join(s.root, playerPath)) {
-		return old, fmt.Errorf("Закройте KJK и повторите попытку.")
+		return old, errPlayerBusy
 	}
 	files, err := inventory(filepath.Join(s.root, "App"))
 	if err != nil {
@@ -587,7 +588,7 @@ func (s installer) upgrade(i installation) error {
 	if err != nil {
 		return err
 	}
-	if err = state.ready(); err != nil {
+	if err = retryPlayerBusy(context.Background(), state.ready); err != nil {
 		return err
 	}
 	o := i.options

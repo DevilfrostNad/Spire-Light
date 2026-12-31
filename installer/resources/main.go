@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"os"
 	"unicode/utf16"
+
+	"spirelight/internal/edition"
 )
 
 //go:embed spire.manifest
@@ -60,12 +62,12 @@ func block(key string, kind uint16, value data, children ...data) data {
 var launcherOnly string
 
 func versionInfo() data {
-	description, file, version := "Spire Light Setup", "Spire-Light-Setup-1.5.0-preview.1-x64.exe", "1.5.0-preview.1"
+	description, file, version := "Spire Light Setup", edition.Setup, edition.Version
 	if launcherOnly == "dev" {
 		description, file, version = "Spire Light Launcher (development)", "Spire-Light-Dev.exe", "1.5.0-dev"
 	}
 	var fixed, lang data
-	fixed.put([13]uint32{0xfeef04bd, 0x10000, 0x10005, 1, 0x10005, 1, 0x3f, 2, 0x40004, 1, 0, 0, 0})
+	fixed.put([13]uint32{0xfeef04bd, 0x10000, edition.MajorMinor, edition.PatchRevision, edition.MajorMinor, edition.PatchRevision, 0x3f, 2, 0x40004, 1, 0, 0, 0})
 	lang.put([2]uint16{0x409, 1200})
 	var strings []data
 	for _, field := range [][2]string{
