@@ -27,7 +27,10 @@ PREVIOUS_COMBINED = "1.3.0-dev.2"
 CONTROLS_VERSION = "1.3.0-dev.3"
 GUARD_VERSION = "1.3.0-dev.4"
 PROGRESS_VERSION = "1.3.0-dev.5"
-COMBINED = "1.3.0-dev.6"
+VOICE_CACHE_VERSION = "1.3.0-dev.6"
+COMBINED = "1.3.0-dev.7"
+EQUIPMENT = ROOT / "experimental" / "equipment" / "Spire-Light-Equipment-K1.patch"
+EQUIPMENT_SHA = "9652ab8f5efe2cfcd0d1decf88264209c9a2296a8172cb200994c4bbcffbd560"
 VOICE_CACHE = ROOT / "experimental" / "setup" / "Spire-Light-VoiceCache-K1.patch"
 VOICE_CACHE_SHA = "842305ee56507fd8738c228a5a7621e95e63202692d2c91472e2c20f76783fe9"
 PROGRESS = ROOT / "experimental" / "setup" / "Spire-Light-Import-K1.patch"
@@ -87,6 +90,7 @@ def checkout_combined(source):
     apply_checked(source, GUARD, GUARD_SHA, "layer guard")
     apply_checked(source, PROGRESS, PROGRESS_SHA, "import progress")
     apply_checked(source, VOICE_CACHE, VOICE_CACHE_SHA, "voice timing and cache check")
+    apply_checked(source, EQUIPMENT, EQUIPMENT_SHA, "equipment list selection")
 
 
 def apply_portraits(source):
@@ -150,7 +154,8 @@ def pack(stage, archive, *, combined=False):
                 "Refusing to label a test build as a combined player")
         manifest.update(spire=COMBINED, photo_sha256=PHOTO_SHA, controls_sha256=CONTROLS_SHA,
                         speech_sha256=SPEECH_SHA, guard_sha256=GUARD_SHA,
-                        progress_sha256=PROGRESS_SHA, voice_cache_sha256=VOICE_CACHE_SHA)
+                        progress_sha256=PROGRESS_SHA, voice_cache_sha256=VOICE_CACHE_SHA,
+                        equipment_sha256=EQUIPMENT_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:

@@ -23,20 +23,23 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 	m["edges_sha256"] = edgePatch
 	t.Setenv("KJK_SPIRE_SPEECH", "stale")
 	t.Setenv("KJK_SPIRE_LIDS", "stale")
-	for _, version := range []string{edgeVersion, testLens, testSpeech, testSpeech + "x", combinedVersion, controlsVersion, guardVersion, progressVersion, voiceCacheVersion} {
-		if version == voiceCacheVersion {
+	for _, version := range []string{edgeVersion, testLens, testSpeech, testSpeech + "x", combinedVersion, controlsVersion, guardVersion, progressVersion, voiceCacheVersion, equipmentVersion} {
+		if version == equipmentVersion {
+			m["equipment_sha256"] = equipmentPatch
+		}
+		if version == voiceCacheVersion || version == equipmentVersion {
 			m["voice_cache_sha256"] = voiceCachePatch
 		}
-		if version == progressVersion || version == voiceCacheVersion {
+		if version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
 			m["progress_sha256"] = progressPatch
 		}
-		if version == guardVersion || version == progressVersion || version == voiceCacheVersion {
+		if version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
 			m["guard_sha256"] = guardPatch
 		}
-		if version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion {
+		if version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
 			m["controls_sha256"] = controlsPatch
 		}
-		if version == controlsVersion || version == combinedVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion {
+		if version == controlsVersion || version == combinedVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
 			m["photo_sha256"] = photoPatch
 			m["speech_sha256"] = speechPatch
 		}
@@ -48,10 +51,10 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 		testOK(t, err)
 		s, err := loadSession(setup.root, i)
 		testOK(t, err)
-		if s.guardSupport != (version == guardVersion || version == progressVersion || version == voiceCacheVersion) {
+		if s.guardSupport != (version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion) {
 			t.Fatal("layer guard", version)
 		}
-		if s.lensSupport != (version == testLens || version == combinedVersion || version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion) || s.speechSupport != (version == testSpeech || version == combinedVersion || version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion) {
+		if s.lensSupport != (version == testLens || version == combinedVersion || version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion) || s.speechSupport != (version == testSpeech || version == combinedVersion || version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion) {
 			t.Fatal("wrong variant", version)
 		}
 		for bits := 0; bits < 4; bits++ {

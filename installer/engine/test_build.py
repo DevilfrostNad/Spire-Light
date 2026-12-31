@@ -57,7 +57,8 @@ class WindowsPlayer(unittest.TestCase):
     def test_combined_uses_camera_controls_speech_and_no_qa_features(self):
         for path, digest in [(build.PHOTO, build.PHOTO_SHA), (build.CONTROLS, build.CONTROLS_SHA),
                              (build.SPEECH, build.SPEECH_SHA), (build.GUARD, build.GUARD_SHA),
-                             (build.PROGRESS, build.PROGRESS_SHA), (build.VOICE_CACHE, build.VOICE_CACHE_SHA)]:
+                             (build.PROGRESS, build.PROGRESS_SHA), (build.VOICE_CACHE, build.VOICE_CACHE_SHA),
+                             (build.EQUIPMENT, build.EQUIPMENT_SHA)]:
             self.assertEqual(hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest(), digest)
         with patch.object(build, "checkout") as baseline, patch.object(build, "apply_checked") as apply:
             build.checkout_combined(self.home)
@@ -65,11 +66,13 @@ class WindowsPlayer(unittest.TestCase):
             self.assertEqual([x.args[1:3] for x in apply.call_args_list],
                              [(build.PHOTO, build.PHOTO_SHA), (build.CONTROLS, build.CONTROLS_SHA),
                               (build.SPEECH, build.SPEECH_SHA), (build.GUARD, build.GUARD_SHA),
-                              (build.PROGRESS, build.PROGRESS_SHA), (build.VOICE_CACHE, build.VOICE_CACHE_SHA)])
+                              (build.PROGRESS, build.PROGRESS_SHA), (build.VOICE_CACHE, build.VOICE_CACHE_SHA),
+                              (build.EQUIPMENT, build.EQUIPMENT_SHA)])
         self.assertNotIn("checks", build.FEATURES[-1].split(","))
         build.pack(self.stage, self.home / "combo.zip", combined=True)
         doc = json.loads((self.stage / build.FILES[-1]).read_bytes())
-        self.assertEqual(doc["spire"], "1.3.0-dev.6")
+        self.assertEqual(doc["spire"], "1.3.0-dev.7")
+        self.assertEqual(doc["equipment_sha256"], build.EQUIPMENT_SHA)
         self.assertEqual(doc["voice_cache_sha256"], build.VOICE_CACHE_SHA)
         self.assertEqual(doc["progress_sha256"], build.PROGRESS_SHA)
         self.assertEqual(doc["guard_sha256"], build.GUARD_SHA)

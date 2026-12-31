@@ -11,4 +11,5 @@ experimental/photo/controls/*.patch whitespace=-blank-at-eol
 experimental/speech/*.patch whitespace=-blank-at-eol
 experimental/transparency/*.patch whitespace=-blank-at-eol
 experimental/setup/*.patch whitespace=-blank-at-eol
+experimental/equipment/*.patch whitespace=-blank-at-eol
 testing/campaign/*.patch whitespace=-blank-at-eol

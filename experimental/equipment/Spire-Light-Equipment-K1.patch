@@ -1,0 +1,114 @@
+--- a/crates/ui/src/screens/pages.rs
++++ b/crates/ui/src/screens/pages.rs
+@@ -631,14 +631,32 @@
+         }
+     }
+ 
+-    fn row(&mut self, _: &str, index: usize, _: &ViewModel) {
+-        if self.slot.is_some() {
+-            self.chosen = Some(index);
+-        }
++    fn row(&mut self, list: &str, index: usize, vm: &ViewModel) {
++        if list != "LB_ITEMS" {
++            return;
++        }
++        // Spire Light: the preview already shows the hovered slot's
++        // inventory. Open that slot on a row press, never on hover or
++        // scroll. The existing buttons still handle confirmation and Back.
++        if self.slot.is_none() {
++            let Some((button, slot)) = self.looked else {
++                return;
++            };
++            let me = character(vm);
++            if !dresses(vm)
++                || locked(me.locked, slot)
++                || Self::fits(slot, me, vm).nth(index).is_none()
++            {
++                return;
++            }
++            self.slot = Some((button, slot));
++        }
++        self.pointed = index;
++        self.chosen = Some(index);
+     }
+ 
+     fn list_mode(&self, list: &str) -> ListMode {
+-        if list == "LB_ITEMS" && self.slot.is_some() {
++        if list == "LB_ITEMS" && self.shown().is_some() {
+             ListMode::Select
+         } else {
+             ListMode::Scroll
+@@ -1648,3 +1666,73 @@
+     vm.stances = source.stances();
+     Ok(())
+ }
++
++#[cfg(test)]
++mod spire_equipment {
++    use super::*;
++
++    fn model(locked: u32) -> ViewModel {
++        let item = |item| Owned {
++            item,
++            slots: (1 << 1) | (1 << 4),
++            ..Owned::default()
++        };
++        ViewModel {
++            character: Some(CharacterView {
++                id: 42,
++                locked,
++                owned: vec![item(80), item(81)].into(),
++                ..CharacterView::default()
++            }),
++            ..ViewModel::default()
++        }
++    }
++
++    #[test]
++    fn inspect_then_confirm_the_clicked_row() {
++        let vm = model(0);
++        for (button, expected) in [
++            ("BTN_INV_BODY", 1),
++            ("BTN_INV_WEAP_R", 4),
++            ("BTN_INV_WEAP_R2", 18),
++        ] {
++            let mut page = Equip::default();
++            let mut out = Vec::new();
++            assert_eq!(page.list_mode("LB_ITEMS"), ListMode::Scroll);
++            page.focused(button, &vm);
++            assert_eq!(page.list_mode("LB_ITEMS"), ListMode::Select);
++            page.select("LB_ITEMS", 1, &vm);
++            assert!(page.slot.is_none() && page.chosen.is_none());
++            page.row("LB_ITEMS", 1, &vm);
++            assert_eq!(page.slot, Some((button, expected)));
++            assert_eq!(page.chosen, Some(1));
++            page.press("BTN_BACK", &vm, &mut out);
++            assert!(page.slot.is_none() && out.is_empty());
++            page.row("LB_ITEMS", 1, &vm);
++            page.press("BTN_EQUIP", &vm, &mut out);
++            assert!(matches!(
++                out.as_slice(),
++                [Intent::Sound(_), Intent::Game(GameAction::Equip { who: 42, slot, item: 81 })]
++                    if *slot == expected
++            ));
++        }
++    }
++
++    #[test]
++    fn locked_or_unavailable_rows_stay_closed() {
++        for (button, mask) in [("BTN_INV_BODY", 1 << 1), ("BTN_INV_WEAP_R2", 1 << 4)] {
++            let mut page = Equip::default();
++            let vm = model(mask);
++            page.focused(button, &vm);
++            page.row("LB_ITEMS", 1, &vm);
++            assert!(page.slot.is_none());
++            let mut vm = model(0);
++            page.row("LB_ITEMS", 2, &vm);
++            page.row("LB_DESC", 0, &vm);
++            assert!(page.slot.is_none());
++            vm.viewed = 1;
++            page.row("LB_ITEMS", 0, &vm);
++            assert!(page.slot.is_none());
++        }
++    }
++}
