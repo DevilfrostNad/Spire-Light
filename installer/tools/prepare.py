@@ -62,8 +62,9 @@ def verify_player(path: Path, standard: bool):
         prior = dict(dev, spire=engine.PREVIOUS_COMBINED, photo_sha256=engine.PHOTO_SHA, speech_sha256=engine.SPEECH_SHA)
         controls = dict(prior, spire=engine.CONTROLS_VERSION, controls_sha256=engine.CONTROLS_SHA)
         guard = dict(controls, spire=engine.GUARD_VERSION, guard_sha256=engine.GUARD_SHA)
-        combined = dict(guard, spire=engine.COMBINED, progress_sha256=engine.PROGRESS_SHA)
-        if json.loads(archive.read("SPIRE-ENGINE.json")) not in (expected, dev, prior, controls, guard, combined):
+        progress = dict(guard, spire=engine.PROGRESS_VERSION, progress_sha256=engine.PROGRESS_SHA)
+        combined = dict(progress, spire=engine.COMBINED, voice_cache_sha256=engine.VOICE_CACHE_SHA)
+        if json.loads(archive.read("SPIRE-ENGINE.json")) not in (expected, dev, prior, controls, guard, progress, combined):
             raise ValueError("Engine metadata, patch or executable checksum mismatch")
         # Reading all the notices also checks their CRCs.
         for name in set(names) - {"kjk.exe", "SPIRE-ENGINE.json"}:

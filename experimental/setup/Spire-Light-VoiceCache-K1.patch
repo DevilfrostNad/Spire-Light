@@ -1,0 +1,210 @@
+--- a/crates/game/src/import_verbs.rs
++++ b/crates/game/src/import_verbs.rs
+@@ -232,6 +232,13 @@
+ /// in the shared cache as an absent voice file. Permanent per-file errors such
+ /// as missing or corrupt entries are treated as absent voices.
+ fn voices_of(base: &Resolver) -> Result<Vec<u8>, String> {
++    voices_with_progress(base, &mut |_, _| {})
++}
++
++fn voices_with_progress(
++    base: &Resolver,
++    progress: &mut dyn FnMut(usize, usize),
++) -> Result<Vec<u8>, String> {
+     use std::io::ErrorKind;
+ 
+     // A voiced line is a WAV, or a mod's MP3 (`Resolver::stream`).
+@@ -241,8 +248,13 @@
+         .streams
+         .iter()
+         .filter(|layer| VOICE_FOLDERS.contains(&layer.name.to_ascii_lowercase().as_str()));
++    // Count all entries visited, including unsupported or absent clips.
++    let total = folders.clone().map(|layer| layer.resources.len()).sum::<usize>();
++    let mut checked = 0;
+     for layer in folders {
+         for ((name, restype), location) in &layer.resources {
++            progress(checked, total);
++            checked += 1;
+             if !sounds.contains(restype) {
+                 continue;
+             }
+@@ -263,6 +275,7 @@
+             }
+         }
+     }
++    progress(checked, total);
+     Ok(imported::encode_voices(&voices))
+ }
+ 
+@@ -288,7 +301,7 @@
+     force: bool,
+     say: &mut dyn FnMut(String),
+ ) -> Result<Prepared, String> {
+-    prepare_with_progress(installer, force, say, &mut |_, _| {})
++    prepare_with_progress(installer, force, say, &mut |_, _| {}, None)
+ }
+ 
+ /// First-run setup also shows progress while reading uncached files.
+@@ -297,7 +310,9 @@
+     force: bool,
+     say: &mut dyn FnMut(String),
+     progress: &mut dyn FnMut(u64, u64),
++    voice_progress: Option<&mut dyn FnMut(usize, usize)>,
+ ) -> Result<Prepared, String> {
++    let first_run = voice_progress.is_some();
+     let game = installer.game;
+     let store = crate::store_verbs::opened()?;
+     let started = Instant::now();
+@@ -333,6 +348,13 @@
+         },
+         || Ok(templates_of(base)),
+     )?;
++    // Store::get_or_make_valid tolerates write failures during ordinary
++    // gameplay. First-run setup must not mark an unpersisted import done.
++    if first_run && made && store.get(&kind(game, "templates"), &templates_key)
++        .is_none_or(|bytes| sim::pack::Templates::decode(&bytes).is_err())
++    {
++        return Err("Cannot save KOTOR templates. Check the store folder, write access and disk space.".into());
++    }
+     say(format!(
+         "templates: {} items, {} creatures, {} ({} in {:.1} s)",
+         templates.items.len(),
+@@ -354,8 +376,16 @@
+             voices_bytes = bytes.len();
+             imported::decode_voices(bytes).ok_or_else(|| "the voices do not decode".to_string())
+         },
+-        || voices_of(base),
++        || match voice_progress {
++            Some(report) => voices_with_progress(base, report),
++            None => voices_of(base),
++        },
+     )?;
++    if first_run && made && store.get(&kind(game, "voices"), &voices_key)
++        .is_none_or(|bytes| imported::decode_voices(&bytes).is_none())
++    {
++        return Err("Cannot save voice timings. Check the store folder, write access and disk space.".into());
++    }
+     say(format!(
+         "voices: {} lines' lengths, {} ({} in {:.1} s)",
+         voices.len(),
+--- a/crates/game/src/setup.rs
++++ b/crates/game/src/setup.rs
+@@ -163,11 +163,18 @@
+     Ready(f32),
+ }
+ 
++#[derive(Clone, Copy)]
++enum Check {
++    Files,
++    VoiceTimings,
++}
++
+ /// What the import's thread sends: a step begun, a step's detail, the end.
+ enum Step {
+     Begin(String),
+     Detail(String),
+     Checking(u8),
++    Voices(u8),
+     Done(Result<(), String>),
+ }
+ 
+@@ -179,7 +186,7 @@
+     editing: Option<Game>,
+     /// The import's steps so far, and whether each is a detail.
+     lines: Vec<(String, bool)>,
+-    checking: Option<u8>,
++    checking: Option<(Check, u8)>,
+     job: Option<Mutex<Receiver<Step>>>,
+     /// The focused button's place in `acts`.
+     focus: usize,
+@@ -385,7 +392,9 @@
+                     ..default()
+                 })
+                 .with_children(|page| {
+-                    page.spawn(text("kjk", 40.0, TEXT));
++                    if !matches!(setup.phase, Phase::Failed(_)) {
++                        page.spawn(text("kjk", 40.0, TEXT));
++                    }
+                     if matches!(setup.phase, Phase::Importing | Phase::Ready(_)) {
+                         footer(page, setup);
+                         return;
+@@ -516,7 +525,11 @@
+                  themselves."
+                     .to_string()
+             };
+-            page.spawn(text(note, 15.0, DIM));
++            if matches!(setup.phase, Phase::Failed(_)) && setup.required_found() {
++                page.spawn(text(format!("Store: {store}"), 14.0, DIM));
++            } else {
++                page.spawn(text(note, 15.0, DIM));
++            }
+             page.spawn(Node {
+                 column_gap: px(10),
+                 margin: UiRect::top(px(6)),
+@@ -559,8 +572,18 @@
+             });
+             if matches!(setup.phase, Phase::Ready(_)) {
+                 page.spawn(text("Ready. Starting the game...", 18.0, FOUND));
+-            } else if let Some(value) = setup.checking {
+-                page.spawn(text(format!("Checking KOTOR files   {value}%"), 18.0, ACCENT));
++            } else if let Some((stage, value)) = setup.checking {
++                let (label, note) = match stage {
++                    Check::Files => (
++                        "Checking KOTOR files",
++                        "Progress counts bytes read from uncached files. Templates and voices follow.",
++                    ),
++                    Check::VoiceTimings => (
++                        "Checking voice timings",
++                        "Progress counts entries checked in the voice folders. Saved timings speed up later starts.",
++                    ),
++                };
++                page.spawn(text(format!("{label}   {value}%"), 18.0, ACCENT));
+                 page.spawn((
+                     Node { width: percent(100), height: px(8), ..default() },
+                     BackgroundColor(PANEL),
+@@ -575,11 +598,7 @@
+                         BackgroundColor(ACCENT),
+                     ));
+                 });
+-                page.spawn(text(
+-                    "Progress counts bytes read from uncached files. Templates and voices follow.",
+-                    14.0,
+-                    DIM,
+-                ));
++                page.spawn(text(note, 14.0, DIM));
+             } else {
+                 page.spawn(text("Preparing game data...", 18.0, ACCENT));
+             }
+@@ -786,7 +805,8 @@
+         setup.dirty = true;
+         setup.checking = None;
+         match step {
+-            Step::Checking(value) => setup.checking = Some(value),
++            Step::Checking(value) => setup.checking = Some((Check::Files, value)),
++            Step::Voices(value) => setup.checking = Some((Check::VoiceTimings, value)),
+             Step::Begin(line) => setup.lines.push((line, false)),
+             Step::Detail(line) => setup.lines.push((line, true)),
+             Step::Done(Ok(())) => {
+@@ -839,11 +859,22 @@
+             }
+         }
+     };
++    let mut prior = None;
++    let mut voice_progress = |done: usize, total: usize| {
++        if total > 0 {
++            let percent = ((done.min(total) as u128) * 100 / (total as u128)) as u8;
++            if prior != Some(percent) {
++                prior = Some(percent);
++                let _ = sender.send(Step::Voices(percent));
++            }
++        }
++    };
+     crate::import_verbs::prepare_with_progress(
+         &installer,
+         false,
+         &mut |line| detail(line),
+         &mut progress,
++        Some(&mut voice_progress),
+     )?;
+     Ok(())
+ }
