@@ -56,22 +56,24 @@ func (h *hub) updatesPage() {
 const autoExplanation = "При запуске обновлять Spire Light, встроенный движок и установленные моды каталога? Лаунчер проверит SHA-256 и запустит новый EXE Spire Light с GitHub без дополнительного запроса. Установщик не подписан. Лаунчер перезапустится.\n\nЕсли вы уже скачивали перевод здесь, новые архивы тоже будут скачиваться автоматически. Устанавливать перевод нужно вручную. Игры обновляет Steam."
 
 func (h *hub) catalogPage() {
-	h.head(catalog, "Каталог модов", "Загрузки от авторов и встроенный пакет звуков. Порядок задаётся в разделе «Моды».")
+	h.head(catalog, "Каталог модов", "Загрузки от авторов и два встроенных пакета K1. Порядок задаётся в разделе «Моды».")
 	for n, it := range offerings {
-		y := 154 + n*101
+		y := 148 + n*87
 		h.txt(catalog, "", it.title, 264, y, 491, 26, 18, snow, true)
 		h.txt(catalog, "", it.detail, 264, y+28, 514, 26, 15, soft, false)
 		h.txt(catalog, "edition"+it.key, "", 264, y+54, 488, 23, 14, ice, false)
 		h.btn(catalog, "get"+it.key, "Скачать", 785, y+2, 165, 41, "accent", func() { h.getMod(it) })
 		h.btn(catalog, "", "Источник  ↗", 785, y+47, 165, 30, "ghost", func() { browse(h.hwnd, it.author) })
 	}
-	h.txt(catalog, "", "Подсветка панелей требует материалов Full.", 264, 437, 475, 22, 14, soft, false)
-	h.txt(catalog, "", "Звуки K1 для замка ящика и закрытия шкафа. Без загрузки.", 264, 458, 488, 22, 15, soft, false)
-	h.btn(catalog, "containerPack", "Добавить звуки K1", 757, 440, 193, 40, "", h.containerPack)
-	h.btn(catalog, "", "К модам", 264, 491, 121, 42, "", func() { h.show(addons) })
-	h.btn(catalog, "", "Сравнить форму", 395, 491, 180, 42, "", func() { h.show(uniforms) })
-	h.btn(catalog, "", "Проверить версии", 585, 491, 198, 42, "", func() { h.lookup(false) })
-	h.btn(catalog, "", "Nexus Mods", 793, 491, 157, 42, "accent", func() { h.show(nexus) })
+	h.txt(catalog, "", "Подсветка панелей требует материалов Full.", 264, 400, 475, 22, 14, soft, false)
+	h.txt(catalog, "", "Звуки замка ящика и закрытия шкафа. Без загрузки.", 264, 426, 488, 32, 15, soft, false)
+	h.btn(catalog, "containerPack", "Добавить звуки K1", 757, 420, 193, 39, "", h.containerPack)
+	h.txt(catalog, "", "Свет за решёткой лифта в Подгороде. Эксперимент.", 264, 469, 488, 32, 15, soft, false)
+	h.btn(catalog, "passagePack", "Добавить свет", 757, 464, 193, 39, "", h.passagePack)
+	h.btn(catalog, "", "К модам", 264, 511, 121, 42, "", func() { h.show(addons) })
+	h.btn(catalog, "", "Сравнить форму", 395, 511, 180, 42, "", func() { h.show(uniforms) })
+	h.btn(catalog, "", "Проверить версии", 585, 511, 198, 42, "", func() { h.lookup(false) })
+	h.btn(catalog, "", "Nexus Mods", 793, 511, 157, 42, "accent", func() { h.show(nexus) })
 }
 func (h *hub) downloadsPage() {
 	h.head(downloads, "Русский текст и озвучка", "KotOR Russian Project   /   Mechanics VoiceOver    ·    Яндекс Диск авторов")

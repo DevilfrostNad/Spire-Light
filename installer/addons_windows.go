@@ -141,7 +141,8 @@ func (h *hub) refreshMods() {
 		}
 		h.items = rows
 	}
-	h.put("containerPack", choose(h.containerIndex() >= 0, "К пакету звуков", "Добавить звуки K1"))
+	h.put("containerPack", choose(h.packIndex(mods.ContainerID) >= 0, "К пакету звуков", "Добавить звуки K1"))
+	h.put("passagePack", choose(h.packIndex(mods.PassageID) >= 0, "К свету у лифта", "Добавить свет"))
 	allowed := func(k string, ok bool) {
 		var x uintptr
 		if ok {
@@ -166,9 +167,9 @@ func (h *hub) refreshMods() {
 	h.put("modName", fmt.Sprintf("%d / %d    ·    %s    ·    %s    %s", h.cursor+1, n, choose(m.Enabled, "Вкл.", "Выкл."), m.Name, choose(m.IsNexus(), "·  Nexus", m.Version)))
 	h.put("enable", choose(m.Enabled, "Отключить", "Включить"))
 }
-func (h *hub) containerIndex() int {
+func (h *hub) packIndex(id string) int {
 	for n, m := range h.items {
-		if m.ID == mods.ContainerID {
+		if m.ID == id {
 			return n
 		}
 	}
@@ -176,19 +177,29 @@ func (h *hub) containerIndex() int {
 }
 
 func (h *hub) containerPack() {
+	h.localPack(mods.ContainerID, mods.AddContainerSounds, "Добавляем звуки K1…",
+		"Звуки ящика и шкафа включены. Проверьте конфликты модов.")
+}
+
+func (h *hub) passagePack() {
+	h.localPack(mods.PassageID, mods.AddPassageLight, "Добавляем свет у лифта…",
+		"Свет у лифта включён. Проверьте конфликты модов.")
+}
+
+func (h *hub) localPack(id string, install func(string) (mods.Entry, error), title, done string) {
 	// Jump to an existing import, even one the player disabled. Never
 	// replace or re-enable a mod based on its ID alone.
-	if n := h.containerIndex(); n >= 0 {
+	if n := h.packIndex(id); n >= 0 {
 		h.cursor = n
 		h.show(addons)
 		return
 	}
-	h.work("Добавляем звуки K1…", false, func(_ context.Context, s session, _ func(int, string)) (func(), error) {
-		_, err := mods.AddContainerSounds(s.root)
+	h.work(title, false, func(_ context.Context, s session, _ func(int, string)) (func(), error) {
+		_, err := install(s.root)
 		return func() {
-			h.cursor = h.containerIndex()
+			h.cursor = h.packIndex(id)
 			h.show(addons)
-			h.message("Звуки ящика и шкафа включены. Проверьте конфликты модов.")
+			h.message(done)
 		}, err
 	})
 }
