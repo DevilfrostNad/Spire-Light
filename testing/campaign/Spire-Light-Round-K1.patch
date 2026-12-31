@@ -1,0 +1,51 @@
+diff --git a/crates/combat_rtwp/src/rounds.rs b/crates/combat_rtwp/src/rounds.rs
+--- a/crates/combat_rtwp/src/rounds.rs
++++ b/crates/combat_rtwp/src/rounds.rs
+@@ -93,6 +93,19 @@
+ ) {
+     let party = side & combatant_flags::PARTY != 0;
+     let player = side & combatant_flags::PLAYER_CONTROLLED != 0;
++    if player
++        && cx.in_combat
++        && cx.now % 512 < 8
++        && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1")
++    {
++        let front = st.front().map(|slot| (slot.kind, slot.target));
++        eprintln!(
++            "spire-qa step ms={} actor={} target={} next={} cc={} nav={} moving={} active={} round={} queued={} front={front:?}",
++            cx.now, id, st.target, st.next_round_ms, me.cc_flags, st.has(flags::NAV),
++            me.actor_flags & actor_flags::MOVING != 0,
++            st.has(flags::IN_ROUND), st.round_target, st.queue_len
++        );
++    }
+     st.set(flags::RESUMED_NOW, false);
+ 
+     if let Some(pending) = st.pending_item {
+@@ -1308,6 +1321,15 @@
+         (me.main_range_m * 100.0) as i32 + 25
+     };
+     let has_los = host.los(id, target);
++    if side & combatant_flags::PLAYER_CONTROLLED != 0
++        && (cx.now % 512 < 8 || (has_los && dist_cm <= reach_cm))
++        && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1")
++    {
++        eprintln!(
++            "spire-qa reach ms={} actor={} foe={target} dist_cm={dist_cm} reach_cm={reach_cm} los={has_los} nav={}",
++            cx.now, id, st.has(flags::NAV)
++        );
++    }
+     if dist_cm > reach_cm || !has_los {
+         if !st.has(flags::NAV) {
+             let can_leap = !object_target
+@@ -1357,6 +1379,11 @@
+         let start = other.round_start_ms + host.rules().stagger_ms;
+         let dueling = other.has(flags::IN_ROUND) && other.round_target == id;
+         if dueling && other.round_start_ms <= cx.now && cx.now < start {
++            if side & combatant_flags::PLAYER_CONTROLLED != 0
++                && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1")
++            {
++                eprintln!("spire-qa stagger ms={} actor={} foe={target} until={start}", cx.now, id);
++            }
+             st.next_round_ms = start;
+             return;
+         }

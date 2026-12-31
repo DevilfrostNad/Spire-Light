@@ -30,7 +30,7 @@ def verify_binary(exe, expected, *, trace=False, next_candidate=False):
     manifest = json.loads(exe.with_name("SPIRE-ENGINE.json").read_bytes())
     # Keep the original QA build usable for baseline runs. An explicit
     # diagnostic request must never silently run a player without tracing.
-    allowed = {rules(next_candidate=True).SPIRE}
+    allowed = {rules(next_candidate=True).SPIRE, rules(rounds=True).SPIRE}
     if not next_candidate:
         allowed.add(rules(trace=True).SPIRE)
         if not trace:

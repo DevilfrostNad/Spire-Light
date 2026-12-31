@@ -6,7 +6,7 @@ import struct
 import tempfile
 import unittest
 
-from build_qa import NEXT, NEXT_SHA, ROOT, TRACE, TRACE_SHA, rules
+from build_qa import NEXT, NEXT_SHA, ROOT, ROUND, ROUND_SHA, TRACE, TRACE_SHA, rules
 from run_chain import count_experiments, verify_binary
 
 
@@ -25,6 +25,15 @@ class CampaignBuild(unittest.TestCase):
         self.assertIn(b'var("KJK_SPIRE_K1_NEXT").as_deref() != Ok("1")', blob)
         self.assertNotIn(b"INSTRUCTION_BUDGET", blob)
         self.assertEqual(rules(next_candidate=True).SPIRE, rules(trace=True).SPIRE + ".next." + NEXT_SHA[:12])
+
+    def test_round_build(self):
+        blob = ROUND.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), ROUND_SHA)
+        self.assertEqual([s for s in blob.splitlines() if s.startswith(b"+++ ")],
+                         [b"+++ b/crates/combat_rtwp/src/rounds.rs"])
+        self.assertFalse(any(s.startswith(b"-") and not s.startswith(b"--- ") for s in blob.splitlines()))
+        self.assertEqual(blob.count(b'var("KJK_SPIRE_ROUTE_TRACE")'), 3)
+        self.assertEqual(rules(rounds=True).SPIRE, rules(next_candidate=True).SPIRE + ".round." + ROUND_SHA[:12])
 
     def test_load_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -74,6 +83,10 @@ class CampaignBuild(unittest.TestCase):
             verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(stage / "next.zip", standard=False)
+            rules(rounds=True).pack(stage, stage / "round.zip")
+            verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
+            with self.assertRaisesRegex(ValueError, "Engine metadata"):
+                prepare.verify_player(stage / "round.zip", standard=False)
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 verify_binary(player, "0" * 64)
             (stage / "SPIRE-ENGINE.json").write_text("{}")
