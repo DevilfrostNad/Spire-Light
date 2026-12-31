@@ -1,0 +1,49 @@
+--- a/crates/kjk/src/playthrough/hybrid.rs
++++ b/crates/kjk/src/playthrough/hybrid.rs
+@@ -122,6 +122,8 @@
+     fighting: bool,
+     /// Rising-edge trackers for consumable keys stripped under `items.combat`.
+     medpac_held: bool,
++    // Local to the QA driver. Never serialized or passed to the simulation.
++    spire_last_medpac: Option<u64>,
+     lay_mine_held: bool,
+     // Counts for the facts.
+     fights_classic: u64,
+@@ -286,7 +288,36 @@
+         // `LAY_MINE` keys are stripped by the engine (`modes::strip_command`);
+         // translate rising edges into the Classic HUD's `use_consumable` input.
+         let medpac_now = command.buttons & buttons::MEDPAC != 0;
+-        if medpac_now && !self.medpac_held {
++        let edge = medpac_now && !self.medpac_held;
++        let mut send = edge;
++        if edge
++            && world.level().game() == sim::combat::passive::Game::K1
++            && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1")
++        {
++            // Vary only the test driver's rising edges. Count attempts even
++            // if the HUD will ignore the action or the inventory is empty.
++            let (policy, from) = match (
++                std::env::var("KJK_SPIRE_K1_MEDPAC").ok(),
++                std::env::var("KJK_SPIRE_MEDPAC_FROM").ok().and_then(|v| v.parse::<u64>().ok()),
++            ) {
++                (Some(p), Some(t)) if matches!(p.as_str(), "3000" | "6000" | "skip") => (p, t),
++                _ => ("original".to_owned(), 0),
++            };
++            if now >= from {
++                let elapsed = self.spire_last_medpac.map_or(u64::MAX, |t| now.saturating_sub(t));
++                send = match policy.as_str() {
++                    "3000" => elapsed >= 3000,
++                    "6000" => elapsed >= 6000,
++                    "skip" => false,
++                    _ => true,
++                };
++            }
++            if send {
++                self.spire_last_medpac = Some(now);
++            }
++            eprintln!("spire-medpac ms={now} policy={policy} from={from} sent={send}");
++        }
++        if send {
+             input.act(
+                 Seat(0),
+                 classic_mod_action(

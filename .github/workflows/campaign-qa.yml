@@ -12,6 +12,7 @@ on:
       - 'testing/campaign/Spire-Light-Steer-K1.patch'
       - 'testing/campaign/Spire-Light-Approach-K1.patch'
       - 'testing/campaign/Spire-Light-Observe-K1.patch'
+      - 'testing/campaign/Spire-Light-Pace-K1.patch'
 permissions:
   contents: read
 

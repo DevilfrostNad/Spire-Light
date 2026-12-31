@@ -6,7 +6,7 @@ import struct
 import tempfile
 import unittest
 
-from build_qa import OBSERVE, OBSERVE_SHA
+from build_qa import OBSERVE, OBSERVE_SHA, PACE, PACE_SHA
 from build_qa import APPROACH, APPROACH_SHA, NEXT, NEXT_SHA, ROOT, ROUND, ROUND_SHA, STEER, STEER_SHA, TRACE, TRACE_SHA, rules
 from run_chain import count_experiments, verify_binary
 
@@ -79,6 +79,19 @@ class CampaignBuild(unittest.TestCase):
             # At the observed 2.40 m separation, the approach ring is
             # 5 cm inside the requested 1.80 m. No sample exceeds 1 m.
             self.assertLess(math.hypot(2.40 - 1.75 * float(c), 1.75 * float(s)), 1.0)
+
+    def test_pace_is_local_to_the_hybrid_driver(self):
+        blob = PACE.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), PACE_SHA)
+        self.assertEqual(rules(pace=True).SPIRE, rules(observe=True).SPIRE + ".pace." + PACE_SHA[:12])
+        self.assertEqual([s for s in blob.splitlines() if s.startswith(b"+++ ")],
+                         [b"+++ b/crates/kjk/src/playthrough/hybrid.rs"])
+        self.assertEqual([s[1:].strip() for s in blob.splitlines() if s.startswith(b"-") and not s.startswith(b"--- ")],
+                         [b"if medpac_now && !self.medpac_held {"])
+        for guard in (b"world.level().game() == sim::combat::passive::Game::K1", b"KJK_SPIRE_ROUTE_TRACE",
+                      b"KJK_SPIRE_K1_MEDPAC", b"KJK_SPIRE_MEDPAC_FROM", b"let mut send = edge;",
+                      b"elapsed >= 3000", b"elapsed >= 6000", b'spire-medpac ms='):
+            self.assertIn(guard, blob)
 
     def test_observe_only_in_qa(self):
         blob = OBSERVE.read_bytes().replace(b"\r\n", b"\n")
@@ -165,6 +178,11 @@ class CampaignBuild(unittest.TestCase):
             verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(stage / "observe.zip", standard=False)
+            rules(pace=True).pack(stage, stage / "pace.zip")
+            verify_binary(player, qa.sha(player), trace=True, angled=True)
+            verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
+            with self.assertRaisesRegex(ValueError, "Engine metadata"):
+                prepare.verify_player(stage / "pace.zip", standard=False)
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 verify_binary(player, "0" * 64)
             (stage / "SPIRE-ENGINE.json").write_text("{}")
