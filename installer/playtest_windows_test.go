@@ -1,0 +1,183 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"testing"
+	"time"
+)
+
+// Local opt-in only. Both captures run under a temporary installation with
+// a fresh profile. Never log the player's dialogue, paths or game output.
+func TestPackagedK1(t *testing.T) {
+	if os.Getenv("SPIRE_GAME_TEST") != "1" {
+		t.Skip("requires the verified combined payload and local KOTOR installs")
+	}
+	bundle, err := bundled()
+	testOK(t, err)
+	exe, err := os.Executable()
+	testOK(t, err)
+	expected := os.Getenv("SPIRE_TEST_PLAYER_SHA256")
+	if !regexp.MustCompile("^[0-9a-f]{64}$").MatchString(expected) {
+		t.Fatal("provide the verified kjk.exe digest in SPIRE_TEST_PLAYER_SHA256")
+	}
+	o := options{K1: os.Getenv("SPIRE_TEST_K1"), K2: os.Getenv("SPIRE_TEST_K2"), Preset: "balanced", Geometry: true}
+	ja := os.Getenv("SPIRE_TEST_JA")
+	if !filepath.IsAbs(o.K1) || !filepath.IsAbs(o.K2) || (ja != "" && !filepath.IsAbs(ja)) {
+		t.Fatal("use absolute paths in SPIRE_TEST_K1, SPIRE_TEST_K2 and optional SPIRE_TEST_JA")
+	}
+	for _, mode := range []string{"classic", "ja"} {
+		t.Run(mode, func(t *testing.T) {
+			if mode == "ja" && ja == "" {
+				t.Skip("no Jedi Academy path supplied")
+			}
+			base := t.TempDir()
+			t.Setenv("LOCALAPPDATA", base)
+			root := filepath.Join(base, "SpireLight")
+			setup := installer{root: root, self: exe, data: bundle, inspect: func(path string, i installation) error {
+				sum, err := fileDigest(filepath.Join(path, playerPath))
+				if err != nil || sum != expected {
+					return fmt.Errorf("unexpected staged executable")
+				}
+				manifest, err := existing(path, "App/Engine/SPIRE-ENGINE.json")
+				if err != nil || playerSchema(manifest, sum, false) != combinedVersion {
+					return fmt.Errorf("unexpected staged engine")
+				}
+				return validateProfile(path, i)
+			}, report: func(int, string) {}}
+			note, err := setup.install(o)
+			testOK(t, err)
+			if note != "" {
+				t.Fatal("unexpected install notice")
+			}
+			record, err := readRecord(root)
+			testOK(t, err)
+			s, err := loadSession(root, record)
+			testOK(t, err)
+			if record.PlayerSHA != expected || !s.edgeSupport || !s.lensSupport || !s.speechSupport || s.p.MergeTransparency {
+				t.Fatal("incorrect engine capabilities or transparency default")
+			}
+			s.p.AutoCheck = false
+			s.p.Motion.Speech = true
+			s.p.Detail = modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
+			s.setPortraits(true)
+			for k, v := range map[string]string{
+				"game.combat_mode": classic, "game.autosave": "false", "feedback.tutorials": "false",
+				"display.msaa": "taa", "display.size": "1280x720", "display.mode": "window",
+				"display.frame_limit": "60", "display.vsync": "false", "display.preset": "custom",
+			} {
+				s.settings[k] = v
+			}
+			if mode == "ja" {
+				s.settings["install.ja"] = ja
+				s.settings["game.combat_mode"] = "ja"
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+			defer cancel()
+			testOK(t, s.prepare(ctx))
+			s, err = loadSession(root, record)
+			testOK(t, err)
+			if !s.p.Motion.Speech || !s.p.Portraits || !s.p.Ship || !s.p.Haze {
+				t.Fatal("lost profile options")
+			}
+			// Force the same line in both combat modes and compare the frozen state.
+			const script = "wait world; tick 4550; wait 4s; wait 60f; dump speech; ui keys tap F2; wait 4s; ui keys tap KeyF; wait 5s; dump focus; screenshot portrait; ui keys tap F2; wait 2500ms; dump back; tick run; wait 600ms; dump resumed; quit"
+			cmd := s.command(ctx, "--profile", filepath.Join(root, runPath), "play", "--stage", "end_m01aa",
+				"--made", "soldier:po_pmhb5:SpireTest", "--moves", "35s yaw 0; 100ms reply 1; 22s yaw 0",
+				"--headless", "--size", "1280x720", "--cmds", script)
+			for _, v := range []string{"KJK_LEGACY_BLEND_MERGE=0", "KJK_SPIRE_SPEECH=on", "KJK_SPIRE_PORTRAITS=on", "KJK_SPIRE_DETAIL=people,armor,weapons,droids"} {
+				if !slices.Contains(cmd.Env, v) {
+					t.Fatalf("expected %s", v)
+				}
+			}
+			cmd.Env = append(cmd.Env, "KJK_STORE="+filepath.Join(base, "store"), "KJK_MOVIES=0", "KJK_MUTE=1", "KJK_NO_SPLASH=1", "KJK_UNCAPPED=1")
+			err = cmd.Run()
+			s.afterPlayer()
+			testOK(t, err)
+			logs, err := filepath.Glob(filepath.Join(root, "User", "logs", "*", "speech.json"))
+			testOK(t, err)
+			if len(logs) != 1 {
+				t.Fatal("missing or ambiguous dialogue capture")
+			}
+			checkPackagedConversation(t, filepath.Dir(logs[0]), mode)
+			testOK(t, s.ready())
+		})
+	}
+}
+
+func checkPackagedConversation(t *testing.T, dir, mode string) {
+	t.Helper()
+	var frozen string
+	var envelope float64
+	for _, stage := range []string{"speech", "focus", "back", "resumed"} {
+		data, err := os.ReadFile(filepath.Join(dir, stage+".json"))
+		testOK(t, err)
+		var row struct {
+			Facts struct {
+				Sim struct {
+					Module, Hash string
+					Tick         int
+				}
+				Duel      struct{ Rules string }
+				Pipelines struct{ Total, Waiting, Failed int }
+				Photo     struct {
+					On    bool
+					Focus *float64 `json:"focus_m"`
+				}
+				Dialogue struct {
+					Dialog string
+					Entry  int
+					Voiced bool
+					Mouth  struct{ Coarticulation, Bound, Posed bool }
+					Voice  *struct{ Envelope *float64 } `json:"speech_sample"`
+				}
+			}
+		}
+		testOK(t, json.Unmarshal(data, &row))
+		f := row.Facts
+		if f.Sim.Module != "end_m01aa" || f.Duel.Rules != map[string]string{"classic": "advanced", "ja": "ja"}[mode] ||
+			f.Pipelines.Total <= 0 || f.Pipelines.Failed != 0 || f.Pipelines.Waiting != 0 {
+			t.Fatalf("%s: wrong scene, combat rules or shaders", stage)
+		}
+		if stage == "focus" {
+			if !f.Photo.On || f.Photo.Focus == nil || math.Abs(*f.Photo.Focus-2) > 0.00001 {
+				t.Fatal("focus did not engage")
+			}
+		} else if f.Photo.On || f.Photo.Focus != nil {
+			t.Fatalf("%s: camera did not reset", stage)
+		}
+		if stage == "resumed" {
+			if f.Sim.Tick <= 4550 {
+				t.Fatal("simulation did not resume")
+			}
+			continue
+		}
+		d := f.Dialogue
+		if d.Dialog != "end_trask01" || d.Entry != 57 || !d.Voiced || !d.Mouth.Coarticulation || !d.Mouth.Bound || !d.Mouth.Posed ||
+			d.Voice == nil || d.Voice.Envelope == nil || *d.Voice.Envelope <= 0 || *d.Voice.Envelope > 1 {
+			t.Fatalf("%s: unexpected lip or voice state", stage)
+		}
+		if stage == "speech" {
+			frozen = f.Sim.Hash
+			envelope = *d.Voice.Envelope
+		}
+		if len(frozen) != 64 || f.Sim.Tick != 4550 || f.Sim.Hash != frozen || *d.Voice.Envelope != envelope {
+			t.Fatalf("%s: world or voice advanced during the shot", stage)
+		}
+	}
+	shot, err := os.Open(filepath.Join(dir, "portrait.png"))
+	testOK(t, err)
+	defer shot.Close()
+	frame, err := png.Decode(shot)
+	testOK(t, err)
+	if frame.Bounds().Dx() != 1280 || frame.Bounds().Dy() != 720 {
+		t.Fatal("wrong render size")
+	}
+}
