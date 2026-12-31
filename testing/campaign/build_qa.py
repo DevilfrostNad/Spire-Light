@@ -17,11 +17,14 @@ ROUND = Path(__file__).with_name("Spire-Light-Round-K1.patch")
 ROUND_SHA = "ff9a70b2ee433e9f40dc8ce0d2fe4a6f4f8bcf9c33171aadb3bec6d1e8c9561c"
 STEER = Path(__file__).with_name("Spire-Light-Steer-K1.patch")
 STEER_SHA = "1471e4b8c43127407677e11a13c1283bdf921b06e1d212196d67bcf05f5e65f0"
+OBSERVE = Path(__file__).with_name("Spire-Light-Observe-K1.patch")
+OBSERVE_SHA = "016a53b7daa0d20a468e7b6a660bcc7bb3b15a2fa330a7398e8655950f10da91"
 APPROACH = Path(__file__).with_name("Spire-Light-Approach-K1.patch")
 APPROACH_SHA = "1229bf8c8b3c466986198b51be08d457b299383088486e11831e3aa77bcd9aa2"
 
 
-def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, approach=False):
+def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, approach=False, observe=False):
+    approach = approach or observe
     steer = steer or approach
     rounds = rounds or steer
     next_candidate = next_candidate or rounds
@@ -41,6 +44,8 @@ def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, appro
         module.SPIRE += ".steer." + STEER_SHA[:12]
     if approach:
         module.SPIRE += ".approach." + APPROACH_SHA[:12]
+    if observe:
+        module.SPIRE += ".observe." + OBSERVE_SHA[:12]
     flags, features = module.FEATURES[:-1], module.FEATURES[-1]
     module.require(flags == ["--no-default-features", "--features"] and "checks" not in features.split(","),
                    "Review the player feature list before building the campaign tool")
@@ -49,7 +54,7 @@ def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, appro
 
 
 def main():
-    build = rules(approach=True)
+    build = rules(observe=True)
     build.require(sys.platform == "win32", "Build the QA tool on Windows x64")
     out = ROOT / "artifacts" / "Spire-Light-Campaign-QA.zip"
     out.parent.mkdir(exist_ok=True)
@@ -64,6 +69,7 @@ def main():
         build.apply_checked(source, ROUND, ROUND_SHA, "classic combat observations")
         build.apply_checked(source, STEER, STEER_SHA, "classic pursuit observations")
         build.apply_checked(source, APPROACH, APPROACH_SHA, "classic pursuit candidate")
+        build.apply_checked(source, OBSERVE, OBSERVE_SHA, "trigger and consumable observations")
         build.compile_player(source, stage)
         build.smoke(stage, work)
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("KJK_")}

@@ -1,0 +1,70 @@
+--- a/crates/sim/src/world/scripts.rs
++++ b/crates/sim/src/world/scripts.rs
+@@ -2725,6 +2725,17 @@
+                     );
+                 }
+                 if facts.exit().is_none() {
++                    if std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1")
++                        && view.hook(trigger.id, Hook::Enter)
++                            .is_some_and(|s| s.eq_ignore_ascii_case("k_ptat_swoopdwn2"))
++                    {
++                        let party = view.party.contains(&ObjectId(*id));
++                        let driven = view.seats.iter().any(|(_, body)| *body == ObjectId(*id));
++                        eprintln!(
++                            "spire-observe anchor ms={} actor={} party={party} driven={driven}",
++                            view.now_ms, id
++                        );
++                    }
+                     raise(view, state, trigger.id, Hook::Enter, Some(ObjectId(*id)));
+                 }
+             }
+--- a/crates/combat_rtwp/src/rounds.rs
++++ b/crates/combat_rtwp/src/rounds.rs
+@@ -98,6 +98,12 @@
+         && cx.now % 512 < 8
+         && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1")
+     {
++        if let Some(slot) = st.front().filter(|slot| slot.kind == kind::ITEM) {
++            eprintln!(
++                "spire-observe queue ms={} actor={} row={} target={} item={} flags={}",
++                cx.now, id, slot.row, slot.target, slot.item_id, slot.flags
++            );
++        }
+         let front = st.front().map(|slot| (slot.kind, slot.target));
+         eprintln!(
+             "spire-qa step ms={} actor={} target={} next={} cc={} nav={} moving={} active={} round={} queued={} front={front:?}",
+@@ -110,6 +116,12 @@
+ 
+     if let Some(pending) = st.pending_item {
+         if me.life != 0 || me.cc_flags & ITEM_CANCEL_CC != 0 {
++            if player && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1") {
++                eprintln!(
++                    "spire-observe cancel ms={} actor={} kind={} target={} item={} cc={}",
++                    cx.now, id, pending.item_kind, pending.target, pending.item_id, me.cc_flags
++                );
++            }
+             st.pending_item = None;
+             cmd::cancel_item_exchange(host, id);
+         } else if cx.now >= pending.due_ms {
+@@ -124,7 +136,7 @@
+                     pending.spell_row,
+                 );
+             } else {
+-                cmd::apply_item_use(
++                let status = cmd::apply_item_use(
+                     host,
+                     id,
+                     pending.target,
+@@ -132,6 +144,12 @@
+                     pending.spell_row,
+                     false,
+                 );
++                if player && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1") {
++                    eprintln!(
++                        "spire-observe dispatch ms={} actor={} kind={} target={} item={} status={}",
++                        cx.now, id, pending.item_kind, pending.target, pending.item_id, status
++                    );
++                }
+             }
+         }
+     }

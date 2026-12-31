@@ -6,6 +6,7 @@ import struct
 import tempfile
 import unittest
 
+from build_qa import OBSERVE, OBSERVE_SHA
 from build_qa import APPROACH, APPROACH_SHA, NEXT, NEXT_SHA, ROOT, ROUND, ROUND_SHA, STEER, STEER_SHA, TRACE, TRACE_SHA, rules
 from run_chain import count_experiments, verify_binary
 
@@ -79,6 +80,23 @@ class CampaignBuild(unittest.TestCase):
             # 5 cm inside the requested 1.80 m. No sample exceeds 1 m.
             self.assertLess(math.hypot(2.40 - 1.75 * float(c), 1.75 * float(s)), 1.0)
 
+    def test_observe_only_in_qa(self):
+        blob = OBSERVE.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), OBSERVE_SHA)
+        self.assertEqual(rules(observe=True).SPIRE, rules(approach=True).SPIRE + ".observe." + OBSERVE_SHA[:12])
+        self.assertEqual([s for s in blob.splitlines() if s.startswith(b"+++ ")],
+                         [b"+++ b/crates/sim/src/world/scripts.rs", b"+++ b/crates/combat_rtwp/src/rounds.rs"])
+        for event in ("anchor", "queue", "cancel", "dispatch"):
+            self.assertEqual(blob.count(b"spire-observe " + event.encode() + b" "), 1)
+        self.assertIn(b'k_ptat_swoopdwn2', blob)
+        self.assertIn(b'view.party.contains', blob)
+        self.assertIn(b'view.seats.iter()', blob)
+        added = b"\n".join(s for s in blob.splitlines() if s.startswith(b"+"))
+        self.assertEqual(added.count(b'var("KJK_SPIRE_ROUTE_TRACE")'), 3)
+        self.assertEqual([s[1:].strip() for s in blob.splitlines() if s.startswith(b"-") and not s.startswith(b"--- ")],
+                         [b"cmd::apply_item_use("])
+        self.assertEqual(blob.count(b"let status = cmd::apply_item_use("), 1)
+
     def test_load_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -142,6 +160,11 @@ class CampaignBuild(unittest.TestCase):
             verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(stage / "approach.zip", standard=False)
+            rules(observe=True).pack(stage, stage / "observe.zip")
+            verify_binary(player, qa.sha(player), trace=True, angled=True)
+            verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
+            with self.assertRaisesRegex(ValueError, "Engine metadata"):
+                prepare.verify_player(stage / "observe.zip", standard=False)
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 verify_binary(player, "0" * 64)
             (stage / "SPIRE-ENGINE.json").write_text("{}")

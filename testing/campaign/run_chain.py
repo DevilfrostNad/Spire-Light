@@ -31,7 +31,7 @@ def verify_binary(exe, expected, *, trace=False, next_candidate=False, angled=Fa
     # Keep the original QA build usable for baseline runs. An explicit
     # diagnostic request must never silently run a player without tracing.
     allowed = {rules(next_candidate=True).SPIRE, rules(rounds=True).SPIRE, rules(steer=True).SPIRE}
-    allowed.add(rules(approach=True).SPIRE)
+    allowed.update((rules(approach=True).SPIRE, rules(observe=True).SPIRE))
     # The first steering probe records input and nearby bodies only.
     allowed.add(rules(rounds=True).SPIRE + ".steer.e5071987eb5c")
     if not next_candidate:
@@ -39,7 +39,7 @@ def verify_binary(exe, expected, *, trace=False, next_candidate=False, angled=Fa
         if not trace:
             allowed.add(build.SPIRE)
     if angled:
-        allowed = {rules(approach=True).SPIRE}
+        allowed = {rules(approach=True).SPIRE, rules(observe=True).SPIRE}
     spire = manifest.get("spire") if isinstance(manifest, dict) else None
     require(isinstance(spire, str) and spire in allowed, "Expected a matching campaign QA manifest.")
     require(manifest == dict(engine=build.ENGINE, spire=spire, commit=build.COMMIT,
