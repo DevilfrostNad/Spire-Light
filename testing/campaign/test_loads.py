@@ -83,6 +83,39 @@ class Loads(unittest.TestCase):
         self.assertRaises(ValueError, c.destination, facts, "ebo_m40aa", "k1-14")
         self.assertNotEqual(c.script("k1-14"), c.SCRIPT)
 
+    def test_shader_sources(self):
+        for guarded in (False, True):
+            with self.subTest(guarded=guarded), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp).resolve()
+                folder = root / "shader"
+                folder.mkdir()
+                sources = render.shader_sources(guarded)
+                self.assertEqual(len(sources), 4 if guarded else 1)
+                self.assertIn(b"const SPIRE_ROOM_GUARD: bool = true;", sources[render.AMBIENT])
+                self.assertIn(b"const SPIRE_METAL_FILL: bool = false;", sources[render.AMBIENT])
+                for name, body in sources.items():
+                    (folder / name).write_bytes(body)
+                settings = root / "settings.json"
+                settings.write_text(json.dumps(render.GUARDED))
+                log = [f"INFO kjk_game::shader_checks: KJK_SHADER_DIR: the shaders it holds are read from {folder}"]
+                active = ["INFO game_render::legacy_blend: Spire Light layer guard active"]
+                self.assertRaises(ValueError, render.verify_shaders, root, log, True)
+                self.assertRaises(ValueError, render.verify_shaders, root, log + active, False)
+                if guarded:
+                    log += active
+                render.verify_shaders(root, log, guarded)
+                for bad in ([log[0] + "2", *log[1:]], log * 2, log + ["Failed to process shader"]):
+                    self.assertRaises(ValueError, render.verify_shaders, root, bad, guarded)
+                if guarded:
+                    settings.write_text(json.dumps({**render.GUARDED, "display.msaa": "off"}))
+                    self.assertRaises(ValueError, render.verify_shaders, root, log, True)
+                    settings.write_text(json.dumps(render.GUARDED))
+                (folder / render.AMBIENT).write_bytes(b"edited")
+                self.assertRaises(ValueError, render.verify_shaders, root, log, guarded)
+                (folder / render.AMBIENT).write_bytes(sources[render.AMBIENT])
+                (folder / "extra.wesl").touch()
+                self.assertRaises(ValueError, render.verify_shaders, root, log, guarded)
+
     def test_tone(self):
         cases = list(render.tone_cases())
         self.assertEqual(len({name for name, _, _ in cases}), 14)

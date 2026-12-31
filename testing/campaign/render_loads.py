@@ -13,6 +13,48 @@ from check_loads import DETAIL, MODES, SLOTS, check, local, script
 from run_chain import ROOT, require
 
 
+AMBIENT = "odyssey_ambient.wesl"
+SHADERS = {
+    AMBIENT: "4e15e22577d258d7f80cc0b10de04bca5d8717ebaedf8f7dd5c79d62d4af36a8",
+    "odyssey_lightmap.wesl": "9e49aa16fcb049a8141b29c99b805f5abc3d54e9954d8c7706c4b8d2dcd4a45d",
+    "odyssey_water.wesl": "fb7a40aae5b047bfe404bae43eb9b53c79c149d464278d23fcf4b835af10f4ab",
+    "legacy_blend.wesl": "9026d70bc775e394de9dcad36137abc41e5ec9749128862902bd08b5a38d7a7c",
+}
+GUARDED = {"display.preset": "custom", "display.msaa": "taa", "display.effects": "high",
+           "display.lighting": "enhanced", "display.pbr": "true", "display.water": "enhanced",
+           "display.dark_room_light": "0.35", "display.frame_gen": "off",
+           "display.rt_direct": "off", "display.rt_reflections": "false", "display.rt_gi": "false"}
+
+
+def shader_sources(guarded):
+    sources = {}
+    for name in (SHADERS if guarded else [AMBIENT]):
+        data = local(ROOT, "installer/shading/" + name).replace(b"\r\n", b"\n")
+        require(hashlib.sha256(data).hexdigest() == SHADERS[name],
+                f"Review {name} before the campaign run.")
+        sources[name] = data
+    return sources
+
+
+def verify_shaders(root, lines, guarded):
+    folder = root / "shader"
+    sources = shader_sources(guarded)
+    require(not folder.is_symlink() and folder.resolve(strict=True) == folder
+            and {f.name for f in folder.iterdir()} == set(sources)
+            and all(local(folder, name) == data for name, data in sources.items()),
+            "Unexpected shader files.")
+    paths = [line.split("KJK_SHADER_DIR:", 1)[1] for line in lines if "KJK_SHADER_DIR:" in line]
+    require(paths == [f" the shaders it holds are read from {folder}"], "Wrong shader directory.")
+    native = any(line.endswith("INFO game_render::legacy_blend: Spire Light layer guard active")
+                 for line in lines)
+    require(native == guarded, "Unexpected transparency guard state.")
+    require(not any("failed to process shader" in line.lower() or " ERROR " in line for line in lines),
+            "Review shader errors.")
+    if guarded:
+        cfg = json.loads(local(root, "settings.json"))
+        require(all(cfg.get(k) == v for k, v in GUARDED.items()), "Wrong guarded settings.")
+
+
 def prepare(install, chain, out, expected, ja=None):
     app = install / "App"
     info = json.loads(local(app, "install.json"))
@@ -43,11 +85,12 @@ def prepare(install, chain, out, expected, ja=None):
     return player, game, tsl, ja, profile, settings
 
 
-def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, guard=False):
+def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, room_only=False, guarded=False):
     player, game, tsl, ja, profile, settings = paths
     require(slot in SLOTS and mode in MODES, "Unexpected test case.")
     require(size in ("1280x720", "1920x1080") and all(k.startswith("display.") for k in display or {}),
             "Unsupported display settings.")
+    require(not guarded or (display is None and not room_only), "Use one campaign test at a time.")
     root.mkdir()
     for folder in ("home", "store", "saves/" + slot):
         (root / folder).mkdir(parents=True)
@@ -64,16 +107,15 @@ def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, gu
            "display.frame_limit": "0", "game.autosave": "false", "feedback.tutorials": "false",
            "game.combat_mode": MODES[mode][0] or "ja",
            "game.saber_rules": "ja" if mode == "ja" else "advanced"}
-    if guard:
-        file = "odyssey_ambient.wesl"
-        shader = local(ROOT, "installer/shading/" + file)
-        require(hashlib.sha256(shader.replace(b"\r\n", b"\n")).hexdigest() ==
-                "b0f533c49639d9dbf201e3fc16018342ef5fb13e438292ebc86f80e5a687d3ce",
-                "Review the ambient shader before comparison.")
+    if room_only or guarded:
         folder = root / "shader"
         folder.mkdir()
-        (folder / file).write_bytes(shader)
+        for name, body in shader_sources(guarded).items():
+            (folder / name).write_bytes(body)
         env["KJK_SHADER_DIR"] = str(folder)
+    if guarded:
+        cfg.update(GUARDED)
+        env["KJK_SPIRE_LAYER_GUARD"] = "on"
     if mode == "ja":
         env["KJK_JA"] = cfg["install.ja"] = str(ja)
     (root / "settings.json").write_text(json.dumps(cfg), encoding="utf-8")
@@ -90,6 +132,8 @@ def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, gu
     for name in ("manifest.json", "loaded.json", "settled.json", "scene.png"):
         (root / name).write_bytes(local(root, str((parent / name).relative_to(root))))
     lines = local(root, str(logs[0].relative_to(root))).decode("utf-8-sig").splitlines()
+    if room_only or guarded:
+        verify_shaders(root, lines, guarded)
     keep = {re.sub("^.*?: (Spire Light )", r"\1", line) for line in lines if re.search(
         r"Spire Light (detail|portrait)|runs on stand-ins|left out|starts without|\bERROR\b", line)}
     (root / "evidence.txt").write_text("\n".join(sorted(keep)) + "\n", encoding="utf-8")
@@ -114,21 +158,26 @@ def main():
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--ja", type=Path, help="Jedi Academy root when not in settings")
     parser.add_argument("--sha256", required=True, help="trusted SHA-256 of installed kjk.exe")
-    parser.add_argument("--tone", action="store_true", help="compare the Undercity lighting instead")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--guarded", action="store_true", help="use TAA and four checked shaders")
+    variant.add_argument("--tone", action="store_true", help="compare the Undercity lighting instead")
     args = parser.parse_args()
     require(not args.out.is_symlink(), "Use a new folder.")
     out, chain = args.out.resolve(), args.chain.resolve()
+    if args.tone or args.guarded:
+        shader_sources(args.guarded)
     paths = prepare(args.install.resolve(), chain, out, args.sha256, args.ja)
     if args.tone:
         for name, size, display in tone_cases():
             row = capture(paths, chain / "saves", out / name, "k1-03", "classic",
-                          size=size, display=display, guard=name.startswith("stage-toneguard"))
+                          size=size, display=display, room_only=name.startswith("stage-toneguard"))
             print(json.dumps(dict(row, variant=name)), flush=True)
         return
     for slot in sorted(SLOTS):
         for mode in MODES:
             root = out / f"stage-base-{mode}-{slot[-2:]}"
-            print(json.dumps(capture(paths, chain / "saves", root, slot, mode)), flush=True)
+            row = capture(paths, chain / "saves", root, slot, mode, guarded=args.guarded)
+            print(json.dumps(dict(row, guarded=args.guarded)), flush=True)
 
 
 if __name__ == "__main__":

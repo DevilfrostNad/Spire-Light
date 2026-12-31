@@ -9,6 +9,7 @@ on:
       - 'installer/**/*.html'
       - 'installer/**/*.wesl'
       - 'installer/tools/*.cjs'
+      - 'testing/campaign/*.py'
       - 'testing/taris/*.cjs'
       - 'testing/dantooine/*.cjs'
       - 'installer/go.mod'
@@ -35,6 +36,8 @@ jobs:
           python-version: '3.12'
       - name: Verify the packager
         run: python -B -m unittest discover -s installer/tools -v
+      - name: Check campaign routes, shader inputs and save comparisons without game data
+        run: python -B -m unittest discover -s testing/campaign -v
       - name: Test Windows controls, local models and rollback
         working-directory: installer
         env:
