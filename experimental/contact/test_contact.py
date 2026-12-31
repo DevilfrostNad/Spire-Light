@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from build_contact import PATCH, PATCH_SHA, rules
+from build_contact import DROID, DROID_SHA, PATCH, PATCH_SHA, rules
 
 
 class ContactPatch(unittest.TestCase):
@@ -24,9 +24,26 @@ class ContactPatch(unittest.TestCase):
         self.assertNotIn(".write(", added)
         self.assertNotIn(".bend(", added)
 
+    def test_protocol_droid_is_read_only(self):
+        blob = DROID.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), DROID_SHA)
+        lines = blob.decode().splitlines()
+        self.assertEqual([s[6:] for s in lines if s.startswith("+++ b/")],
+                         ["crates/game/src/play_view.rs"])
+        self.assertFalse(any(s.startswith("-") and not s.startswith("--- a/") for s in lines))
+        added = "\n".join(s[1:] for s in lines if s.startswith("+") and not s.startswith("+++"))
+        self.assertIn('dump_due.0 && std::env::var("KJK_SPIRE_DROID_CONTACT")', added)
+        self.assertIn('eq_ignore_ascii_case("c_drdprot")', added)
+        self.assertIn('mesh.node == ix && !mesh.skinned', added)
+        self.assertIn('first_person::place(', added)
+        self.assertIn('foot("lfoot")', added)
+        self.assertIn('foot("rfoot")', added)
+        self.assertNotIn("&mut transforms", added)
+        self.assertNotIn("foot_plant::", added)
+
     def test_private_version(self):
         build = rules()
-        self.assertTrue(build.SPIRE.endswith("-contact." + PATCH_SHA[:12]))
+        self.assertTrue(build.SPIRE.endswith("-contact." + PATCH_SHA[:12] + ".droid." + DROID_SHA[:12]))
         self.assertNotIn("checks", build.FEATURES[-1].split(","))
 
 

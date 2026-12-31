@@ -1,0 +1,69 @@
+diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
+--- a/crates/game/src/play_view.rs
++++ b/crates/game/src/play_view.rs
+@@ -3789,6 +3789,65 @@
+     }
+     let (weapons, blades_lit) = view.cast.arms_drawn();
+     if facts.wanted() {
++        // The protocol droid plays its own rigid K1 clips. Observe the drawn
++        // transforms without opting the model into humanoid foot planting.
++        if dump_due.0 && std::env::var("KJK_SPIRE_DROID_CONTACT").as_deref() == Ok("1") {
++            let origin_m = crate::scene::to_game_world(Vec3::ZERO, origin.as_deref());
++            let states = view.history.last().and_then(|snap| view.level.states_in(snap));
++            let mut rows = Vec::new();
++            for id in view.cast.roots().keys().copied() {
++                let Some((index, nodes)) = view.cast.drawn_body(id).and_then(|body| body.kotor) else {
++                    continue;
++                };
++                let Some(model) = scene.models.get(index) else { continue };
++                let ir = &model.ir;
++                if !ir.name.eq_ignore_ascii_case("c_drdprot") {
++                    continue;
++                }
++                let foot = |name: &str| -> Option<serde_json::Value> {
++                    let ix = ir.nodes.iter().position(|node| node.name.eq_ignore_ascii_case(name))?;
++                    let placed = first_person::place(*nodes.get(ix)?, &transforms, &parents)?;
++                    let mesh = ir.meshes.iter().find(|mesh| mesh.node == ix && !mesh.skinned)?;
++                    // Evaluate only referenced vertices. Track a fixed local
++                    // centre independently of which corner is lowest mid-step.
++                    let mut lo = Vec3::splat(f32::INFINITY);
++                    let mut hi = Vec3::splat(f32::NEG_INFINITY);
++                    let mut low = Vec3::splat(f32::INFINITY);
++                    for &vertex in &mesh.indices {
++                        let local = Vec3::from_array(*mesh.positions.get(vertex as usize)?);
++                        let at = placed.transform_point3(local) + origin_m;
++                        if !at.is_finite() {
++                            return None;
++                        }
++                        lo = lo.min(local);
++                        hi = hi.max(local);
++                        if at.z < low.z {
++                            low = at;
++                        }
++                    }
++                    if !low.is_finite() {
++                        return None;
++                    }
++                    let centre = placed.transform_point3((lo + hi) * 0.5) + origin_m;
++                    let pivot = placed.transform_point3(Vec3::ZERO) + origin_m;
++                    let floor = crate::ground_lean::floor_down(
++                        &view.level, states.as_deref(), low + Vec3::Z * 0.4, low.z - 0.8,
++                    ).map(|floor| floor.z);
++                    Some(serde_json::json!({
++                        "pivot_m": pivot.to_array(),
++                        "centre_m": centre.to_array(),
++                        "low_m": low.to_array(),
++                        "floor_m": floor,
++                    }))
++                };
++                rows.push(serde_json::json!({
++                    "id": id.0,
++                    "left": foot("lfoot"),
++                    "right": foot("rfoot"),
++                }));
++            }
++            facts.0.insert("droid_feet".into(), serde_json::Value::Array(rows));
++        }
+         facts.0.insert(
+             "characters".into(),
+             serde_json::json!({

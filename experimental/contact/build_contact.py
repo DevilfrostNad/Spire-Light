@@ -7,13 +7,15 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 PATCH = Path(__file__).with_name("Spire-Light-Contact-K1.patch")
 PATCH_SHA = "bdb301dfc611594a1502a5acad94273b69c67a1c85e563e4b5c44d132519985d"
+DROID = Path(__file__).with_name("Spire-Light-Droid-K1.patch")
+DROID_SHA = "de0063de8d0260eece50586586171200b3127941a460ca1cf138cf5464302903"
 
 
 def rules():
     spec = importlib.util.spec_from_file_location("contact_engine", ROOT / "installer/engine/build.py")
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
-    build.SPIRE += "-contact." + PATCH_SHA[:12]
+    build.SPIRE += "-contact." + PATCH_SHA[:12] + ".droid." + DROID_SHA[:12]
     return build
 
 
@@ -29,6 +31,7 @@ def main():
         stage.mkdir()
         build.checkout(source)
         build.apply_checked(source, PATCH, PATCH_SHA, "contact")
+        build.apply_checked(source, DROID, DROID_SHA, "droid contact")
         build.compile_player(source, stage)
         build.smoke(stage, work)
         build.pack(stage, out)
