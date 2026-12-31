@@ -175,7 +175,7 @@ func report(out io.Writer, rows []result, threshold, cluster int) (bool, error) 
 
 func main() {
 	scene := flag.String("scene", "pan", "campaign, pan, fixed, corridor, smoke, cabin, sabers, sabers-msaa, sabers-msaa2, sparks, cost, replay or sweep")
-	compare := flag.String("compare", "", "match sparse green points against a second replay directory")
+	compare := flag.String("compare", "", "compare two replay cameras or two 48-frame sweeps")
 	tick := flag.Int("tick", 0, "simulation tick for cost, replay or sweep")
 	threshold := flag.Int("threshold", 250, "minimum green pixel count to flag a frame for review")
 	cluster := flag.Int("cluster", 8, "minimum count of each colour in a 32x32 tile (0 disables)")
@@ -188,8 +188,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "-tick only applies to cost, replay and sweep")
 		os.Exit(2)
 	}
-	if *compare != "" && (*scene != "replay" || *printOnly) {
-		fmt.Fprintln(os.Stderr, "-compare requires -scene replay and a capture directory")
+	if *compare != "" && ((*scene != "replay" && *scene != "sweep") || *printOnly) {
+		fmt.Fprintln(os.Stderr, "-compare requires -scene replay or -scene sweep and a capture directory")
 		os.Exit(2)
 	}
 	if *printOnly && flag.NArg() == 0 {
@@ -215,7 +215,9 @@ func main() {
 	}
 	var flagged bool
 	var err error
-	if *compare != "" {
+	if *compare != "" && *scene == "sweep" {
+		flagged, err = compareSweeps(os.Stdout, flag.Arg(0), *compare, *tick, *threshold, *cluster)
+	} else if *compare != "" {
 		flagged, err = compareReport(os.Stdout, flag.Arg(0), *compare, *tick, *threshold, *cluster)
 	} else if *scene == "campaign" {
 		var rows []result

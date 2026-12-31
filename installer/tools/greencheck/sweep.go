@@ -75,16 +75,23 @@ func sweepReport(out io.Writer, dir string, first, threshold, cluster int) (bool
 	})
 }
 
-func particleReport(out io.Writer, dir, want string, threshold, cluster, count, width, height int, sample func(int, int) (string, timingDump, error)) (bool, error) {
+func particleManifest(dir, want string) error {
 	var m struct {
 		Headless bool
 		Script   string
 	}
 	if err := readTiming(dir, "manifest", &m); err != nil {
-		return false, err
+		return err
 	}
 	if !m.Headless || m.Script != want {
-		return false, fmt.Errorf("unexpected particle sequence or tick")
+		return fmt.Errorf("unexpected particle sequence or tick")
+	}
+	return nil
+}
+
+func particleReport(out io.Writer, dir, want string, threshold, cluster, count, width, height int, sample func(int, int) (string, timingDump, error)) (bool, error) {
+	if err := particleManifest(dir, want); err != nil {
+		return false, err
 	}
 	rows := [][]string{{"frame", "tick", "hash", "quads", "green", "review", "paired", "tile_x", "tile_y"}}
 	flagged := false
