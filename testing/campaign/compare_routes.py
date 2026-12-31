@@ -1,5 +1,6 @@
 """Compare two local K1 hybrid chains, reporting aggregate changes only."""
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -40,6 +41,9 @@ def changed_keys(a, b):
     return sum(k not in a or k not in b or a[k] != b[k] for k in a.keys() | b.keys())
 
 
+PARTY_FIELDS = ("carried", "gold", "health", "player", "worn")
+
+
 def compare(a, b):
     left, right = counts(a), counts(b)
     l_combat, r_combat = combat_counts(a["hybrid"]), combat_counts(b["hybrid"])
@@ -48,8 +52,15 @@ def compare(a, b):
                 and all(isinstance(g.get("goal"), str) and g["goal"] for g in row["goals"])
                 and isinstance(row["party"], dict) and isinstance(row["fights"], list),
                 "Incomplete route state.")
-    same_goals = [g["goal"] for g in a["goals"]] == [g["goal"] for g in b["goals"]]
-    return dict(same_goals=same_goals, same_party=a["party"] == b["party"],
+    # Repeated fight loops are meaningful. Count each occurrence and
+    # distinguish a pure change in order from an added or omitted goal.
+    x, y = ([g["goal"] for g in row["goals"]] for row in (a, b))
+    before, after = Counter(x), Counter(y)
+    absent = object()
+    fields = {key: a["party"].get(key, absent) != b["party"].get(key, absent) for key in PARTY_FIELDS}
+    return dict(same_goals=x == y, same_party=a["party"] == b["party"],
+                goals_added=(after - before).total(), goals_removed=(before - after).total(),
+                goals_reordered=before == after and x != y, party_changes=fields,
                 same_fights=a["fights"] == b["fights"], simulation_delta_ms=b["ms"] - a["ms"],
                 changed={k: changed_keys(a[k], b[k]) for k in ("flags", "globals", "missing", "gaps")},
                 diagnostics={k: [left[k], right[k]] for k in left if left[k] != right[k]},
@@ -61,7 +72,11 @@ def comparison(before, after):
     results = {name: compare(before[name], after[name]) for name in sorted(before)}
     return {"routes": len(results),
             "different_goals": sum(not r["same_goals"] for r in results.values()),
+            "goals_added": sum(r["goals_added"] for r in results.values()),
+            "goals_removed": sum(r["goals_removed"] for r in results.values()),
             "different_party": sum(not r["same_party"] for r in results.values()),
+            "party_changes": {key: sum(r["party_changes"][key] for r in results.values())
+                              for key in PARTY_FIELDS},
             "different_fights": sum(not r["same_fights"] for r in results.values()),
             "different_variables": sum(bool(r["changed"]["flags"] or r["changed"]["globals"])
                                        for r in results.values()),
