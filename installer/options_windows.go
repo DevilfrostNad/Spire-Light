@@ -178,9 +178,9 @@ func (h *hub) combatPage() {
 			s.settings["game.controls_preset"] = choose(s.settings["game.controls_preset"] == "modern", "classic", "modern")
 		})
 	})
-	h.line(combat, "", "В игре F7 переключает бой, если найдены файлы Jedi Academy.", 461)
+	h.line(combat, "", "Для смены боя открой Esc → Gameplay → Combat Mode и нажми стрелку.", 461)
 	h.line(combat, "", "В Classic выбери ячейку руки в экипировке, затем оружие и нажми OK.", 489)
-	h.line(combat, "", "В Jedi Academy кнопка Switch Weapons меняет комплекты местами.", 517)
+	h.line(combat, "", "В Jedi Academy и Advanced кнопка Switch Weapons меняет комплекты.", 517)
 }
 
 func (h *hub) setAcademy(dir string, enable bool) {
