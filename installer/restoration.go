@@ -32,20 +32,13 @@ func overlap(a, b string) bool {
 // from KJK docs/SCRIPTS.md and docs/VANILLA-SAVES.md, not the directory name.
 // These checks cannot prove that all of TSLPatcher's edits were successful.
 func (s session) checkK1R(path string) error {
-	if err := discover.Validate(path, s.base.K2); err != nil {
+	dir, err := discover.K1DataRoot(path, s.base.K2)
+	if err != nil {
 		return err
 	}
 	for _, other := range []string{s.base.K1, s.base.K2, s.p.RussianK1, s.root} {
 		if overlap(path, other) {
 			return errors.New("Для K1R выберите отдельную копию KOTOR I без русификатора и других сюжетных модов.")
-		}
-	}
-	dir := path
-	for _, sub := range []string{"", "GameData", "steamassets"} {
-		p := filepath.Join(path, sub)
-		if _, err := os.Stat(filepath.Join(p, "chitin.key")); err == nil {
-			dir = p
-			break
 		}
 	}
 	info, err := inspectTLK(filepath.Join(dir, "dialog.tlk"))

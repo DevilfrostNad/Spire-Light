@@ -316,8 +316,16 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 		return err
 	}
 	i := s.effective()
-	if err := discover.Validate(i.K1, i.K2); err != nil {
+	dataRoot, err := discover.K1DataRoot(i.K1, i.K2)
+	if err != nil {
 		return err
+	}
+	// A replacement or truncated translation can arrive after selection.
+	// Recheck its structure before touching the active session profile.
+	if s.p.Russian && !s.p.K1R && s.p.RussianK1 != "" {
+		if _, err := inspectTLK(filepath.Join(dataRoot, "dialog.tlk")); err != nil {
+			return fmt.Errorf("Проверьте таблицу текста в папке перевода. %w", err)
+		}
 	}
 	if err := trusted(s.root, i); err != nil {
 		return err

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -45,16 +46,22 @@ func inspectTLK(path string) (languageInfo, error) {
 	var row [40]byte
 	var ascii, high, utf int
 	var buf [4096]byte
-	for j := int64(0); j < count && info.Samples < 4000; j++ {
-		if _, err = f.ReadAt(row[:], 20+40*j); err != nil {
+	// Validate the full index even after the language sample is complete.
+	// Keep sequential row reads independent of the sampled strings.
+	rows := bufio.NewReaderSize(io.NewSectionReader(f, 20, 40*count), 40*1024)
+	for j := int64(0); j < count; j++ {
+		if _, err = io.ReadFull(rows, row[:]); err != nil {
 			return info, fail
 		}
 		off, size := base+int64(u(row[28:])), int64(u(row[32:]))
-		if u(row[:])&1 == 0 || size == 0 {
+		if u(row[:])&1 == 0 {
 			continue
 		}
 		if off > st.Size() || size > st.Size()-off {
-			return info, fail
+			return info, fmt.Errorf("Запись %d выходит за границы dialog.tlk. Проверьте целостность выбранной копии игры.", j)
+		}
+		if size == 0 || info.Samples >= 4000 {
+			continue
 		}
 		b := buf[:min(size, int64(len(buf)))]
 		if _, err := f.ReadAt(b, off); err != nil {
@@ -84,26 +91,19 @@ func inspectTLK(path string) (languageInfo, error) {
 	return info, nil
 }
 func localization(path, k2 string) (languageInfo, error) {
-	if err := discover.Validate(path, k2); err != nil {
+	dir, err := discover.K1DataRoot(path, k2)
+	if err != nil {
 		return languageInfo{}, err
 	}
-	for _, sub := range []string{"", "GameData", "steamassets"} {
-		dir := filepath.Join(path, sub)
-		tlk := filepath.Join(dir, "dialog.tlk")
-		if _, err := os.Stat(tlk); err != nil {
-			continue
-		}
-		info, err := inspectTLK(tlk)
-		if err != nil {
-			return info, err
-		}
-		// A directory or voice filename does not prove which actors are heard.
-		info.Voice = hasMedia(filepath.Join(dir, "streamwaves"), 2, ".wav", ".mp3")
-		info.Movies = hasMedia(filepath.Join(dir, "Movies"), 0, ".bik")
-		info.Overrides = hasMedia(filepath.Join(dir, "Override"), 0, ".tga", ".tpc", ".txi", ".dlg", ".wav")
-		return info, nil
+	info, err := inspectTLK(filepath.Join(dir, "dialog.tlk"))
+	if err != nil {
+		return info, err
 	}
-	return languageInfo{}, fmt.Errorf("Не найдена таблица dialog.tlk в выбранной папке.")
+	// A directory or voice filename does not prove which actors are heard.
+	info.Voice = hasMedia(filepath.Join(dir, "streamwaves"), 2, ".wav", ".mp3")
+	info.Movies = hasMedia(filepath.Join(dir, "Movies"), 0, ".bik")
+	info.Overrides = hasMedia(filepath.Join(dir, "Override"), 0, ".tga", ".tpc", ".txi", ".dlg", ".wav")
+	return info, nil
 }
 func hasMedia(dir string, depth int, suffixes ...string) bool {
 	files, err := os.ReadDir(dir)

@@ -11,6 +11,7 @@ import (
 
 	"spirelight/characters"
 	"spirelight/community"
+	"spirelight/discover"
 	"spirelight/feed"
 	"spirelight/mods"
 	"spirelight/steamcheck"
@@ -246,11 +247,13 @@ func languageSignature(s session) (string, error) {
 	if dir == "" {
 		return "", fmt.Errorf("Выберите папку с установленным переводом.")
 	}
-	for _, sub := range []string{"", "GameData", "steamassets"} {
-		file := filepath.Join(dir, sub, "dialog.tlk")
-		if fi, e := os.Lstat(file); e == nil && fi.Mode().IsRegular() && !reparse(fi) {
-			return fileDigest(file)
-		}
+	data, err := discover.K1DataRoot(dir, s.base.K2)
+	if err != nil {
+		return "", err
+	}
+	file := filepath.Join(data, "dialog.tlk")
+	if fi, e := os.Lstat(file); e == nil && fi.Mode().IsRegular() && !reparse(fi) {
+		return fileDigest(file)
 	}
 	return "", fmt.Errorf("В папке перевода нет dialog.tlk.")
 }

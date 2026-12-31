@@ -34,6 +34,10 @@ func TestPackagedK1(t *testing.T) {
 	}
 	o := options{K1: os.Getenv("SPIRE_TEST_K1"), K2: os.Getenv("SPIRE_TEST_K2"), Preset: "balanced", Geometry: true}
 	ja := os.Getenv("SPIRE_TEST_JA")
+	alt := os.Getenv("SPIRE_TEST_ALT_K1")
+	if alt != "" && !filepath.IsAbs(alt) {
+		t.Fatal("use an absolute SPIRE_TEST_ALT_K1 path")
+	}
 	if !filepath.IsAbs(o.K1) || !filepath.IsAbs(o.K2) || (ja != "" && !filepath.IsAbs(ja)) {
 		t.Fatal("use absolute paths in SPIRE_TEST_K1, SPIRE_TEST_K2 and optional SPIRE_TEST_JA")
 	}
@@ -74,6 +78,17 @@ func TestPackagedK1(t *testing.T) {
 			testOK(t, err)
 			if record.PlayerSHA != expected || !s.edgeSupport || !s.lensSupport || !s.speechSupport || s.p.MergeTransparency || s.p.GuardTransparency || (guard && !s.guardSupport) {
 				t.Fatal("incorrect engine capabilities or transparency default")
+			}
+			var signature string
+			if alt != "" {
+				// Exercise the translation selector without requiring a specific
+				// language. A control run can use the original English game.
+				info, err := localization(alt, o.K2)
+				testOK(t, err)
+				s.p.RussianK1, s.p.Russian, s.p.UseOverride = alt, true, false
+				signature, err = languageSignature(s)
+				testOK(t, err)
+				t.Logf("alternate K1, samples=%d Cyrillic=%t UTF8=%t voice files=%t", info.Samples, info.Cyrillic, info.UTF8, info.Voice)
 			}
 			s.p.GuardTransparency = guard
 			s.p.AutoCheck = false
@@ -128,6 +143,10 @@ func TestPackagedK1(t *testing.T) {
 			cmd := s.command(ctx, "--profile", filepath.Join(root, runPath), "play", "--stage", "end_m01aa",
 				"--made", "soldier:po_pmhb5:SpireTest", "--moves", "35s yaw 0; 100ms reply 1; 22s yaw 0",
 				"--headless", "--size", "1280x720", "--cmds", script)
+			if alt != "" && (!s.p.Russian || s.p.UseOverride || s.p.K1R || s.effective().K1 != alt ||
+				s.settings["install.k1"] != alt || !slices.Contains(cmd.Env, "KJK_KOTOR1="+alt)) {
+				t.Fatal("alternate K1 selection lost after profile reload")
+			}
 			for _, v := range []string{"KJK_LEGACY_BLEND_MERGE=0", "KJK_SPIRE_SPEECH=on", "KJK_SPIRE_PORTRAITS=on", "KJK_SPIRE_DETAIL=people,armor,weapons,droids"} {
 				if !slices.Contains(cmd.Env, v) {
 					t.Fatalf("expected %s", v)
@@ -190,6 +209,13 @@ func TestPackagedK1(t *testing.T) {
 			}
 			if (guard || face) && !bytes.Contains(log, []byte("INFO kjk_game::shader_checks: KJK_SHADER_DIR: the shaders it holds are read from "+shaderDir)) {
 				t.Fatal("missing evidence of the selected shader directory")
+			}
+			if alt != "" {
+				after, err := languageSignature(s)
+				testOK(t, err)
+				if after != signature {
+					t.Fatal("dialog.tlk changed during the run")
+				}
 			}
 			testOK(t, s.ready())
 		})

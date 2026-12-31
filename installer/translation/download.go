@@ -50,7 +50,7 @@ func (s service) link(ctx context.Context, r Release) (string, error) {
 // Download writes an unmodified ZIP in an existing empty staging folder.
 // It never extracts files or runs the third-party installer.
 func Download(ctx context.Context, r Release, folder string, progress func(int, string)) (string, error) {
-	return (service{idle: 45 * time.Second}).download(ctx, r, folder, progress)
+	return (service{idle: 45 * time.Second, available: availableBytes}).download(ctx, r, folder, progress)
 }
 
 func (s service) download(ctx context.Context, r Release, folder string, progress func(int, string)) (string, error) {
@@ -64,6 +64,17 @@ func (s service) download(ctx context.Context, r Release, folder string, progres
 	st, err := os.Lstat(folder)
 	if err != nil || !st.IsDir() || st.Mode()&os.ModeSymlink != 0 {
 		return "", errors.New("Для загрузки нужна отдельная папка.")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	// Avoid starting a multi-gigabyte transfer that cannot fit. A failed
+	// estimate need not block the user. Space can still change mid-write.
+	if s.available != nil {
+		if free, known := s.available(folder); known && free < uint64(r.Size) {
+			const mib = 1 << 20
+			return "", fmt.Errorf("Для ZIP перевода нужно %d МиБ. Доступно %d МиБ. Освободите место в разделе с папкой загрузки.", (r.Size+mib-1)/mib, free/mib)
+		}
 	}
 	link, err := s.link(ctx, r)
 	if err != nil {

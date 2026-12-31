@@ -83,6 +83,7 @@ func parsePage(page string) (Release, error) {
 type service struct {
 	transport http.RoundTripper
 	idle      time.Duration
+	available func(string) (uint64, bool)
 }
 
 func Check(ctx context.Context) (Release, error) { return (service{}).check(ctx) }

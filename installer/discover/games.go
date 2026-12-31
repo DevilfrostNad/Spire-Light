@@ -27,22 +27,38 @@ func Detect() (k1, k2 string) {
 // Validate mirrors KJK v0.26.1's Windows install_at checks in vfs/src/discover.rs.
 // The engine reads the data archives. Detection only needs directory entries.
 func Validate(k1, k2 string) error {
-	if err := check(first, k1); err != nil {
-		return err
+	_, err := K1DataRoot(k1, k2)
+	return err
+}
+
+// K1DataRoot validates both game folders and returns the first complete
+// K1 data directory KJK would use. Keep the installation root for launch.
+func K1DataRoot(k1, k2 string) (string, error) {
+	dir, err := probe(first, k1)
+	if err != nil {
+		return "", err
 	}
-	return check(second, k2)
+	if err = check(second, k2); err != nil {
+		return "", err
+	}
+	return dir, nil
 }
 
 func check(want game, root string) error {
+	_, err := probe(want, root)
+	return err
+}
+
+func probe(want game, root string) (string, error) {
 	if !filepath.IsAbs(root) {
-		return fmt.Errorf("Укажите полный путь к папке %s.", want.label)
+		return "", fmt.Errorf("Укажите полный путь к папке %s.", want.label)
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return fmt.Errorf("Не удалось открыть папку %s. %w", want.label, err)
+		return "", fmt.Errorf("Не удалось открыть папку %s. %w", want.label, err)
 	}
 	top := names(entries)
-	data := top
+	dir, data := root, top
 	if !hasData(data) {
 		for _, name := range []string{"gamedata", "steamassets"} {
 			if sub := top[name]; sub != nil && sub.IsDir() {
@@ -50,13 +66,14 @@ func check(want game, root string) error {
 				if err == nil {
 					data = names(files)
 					if hasData(data) {
+						dir = filepath.Join(root, sub.Name())
 						break
 					}
 				}
 			}
 		}
 		if !hasData(data) {
-			return fmt.Errorf("В папке %s не найден полный набор данных. Нужны chitin.key, dialog.tlk и каталог modules.", want.label)
+			return "", fmt.Errorf("В папке %s не найден полный набор данных. Нужны chitin.key, dialog.tlk и каталог modules.", want.label)
 		}
 	}
 	found := first
@@ -64,9 +81,9 @@ func check(want game, root string) error {
 		found = second
 	}
 	if found != want {
-		return fmt.Errorf("Для %s выбрана папка другой игры (%s).", want.label, found.label)
+		return "", fmt.Errorf("Для %s выбрана папка другой игры (%s).", want.label, found.label)
 	}
-	return nil
+	return dir, nil
 }
 
 type listing map[string]os.DirEntry

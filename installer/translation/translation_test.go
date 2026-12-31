@@ -130,6 +130,49 @@ func downloadService(t *testing.T, href string, fetch transport) service {
 		return fetch(req)
 	})}
 }
+func TestSpaceBeforeDownload(t *testing.T) {
+	r, data := payload(t)
+	for _, tc := range []struct {
+		name           string
+		free           uint64
+		known, blocked bool
+	}{
+		{"zero", 0, true, true}, {"short", uint64(r.Size) - 1, true, true},
+		{"exact", uint64(r.Size), true, false}, {"large", 1 << 42, true, false},
+		{"unknown", 0, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			s := downloadService(t, signed, func(*http.Request) (*http.Response, error) { return reply(data), nil })
+			if tc.blocked {
+				s.transport = transport(func(*http.Request) (*http.Response, error) { t.Fatal("attempted network access"); return nil, nil })
+			}
+			checked := 0
+			s.available = func(path string) (uint64, bool) {
+				if path != dir {
+					t.Fatal("wrong download volume")
+				}
+				checked++
+				return tc.free, tc.known
+			}
+			file, err := s.download(context.Background(), r, dir, nil)
+			if checked != 1 {
+				t.Fatal("space check skipped or repeated")
+			}
+			if tc.blocked {
+				if err == nil || !strings.Contains(err.Error(), "МиБ") || file != "" {
+					t.Fatal(err)
+				}
+				if entries, e := os.ReadDir(dir); e != nil || len(entries) != 0 {
+					t.Fatal("partial ZIP")
+				}
+			} else if err != nil || file != filepath.Join(dir, fileName) {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestCheckedDownload(t *testing.T) {
 	r, data := payload(t)
 	s := downloadService(t, signed, func(req *http.Request) (*http.Response, error) {
