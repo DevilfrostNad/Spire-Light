@@ -25,7 +25,7 @@ type Result struct {
 	ReflectionSample                     bool
 	ReflectionsRequested                 bool
 	measuredSize                         string
-	MetalFill                            bool
+	MetalFill, FaceFill                  bool
 	RaysRequested, RaysActive            bool
 	RayOptions                           string
 	MergeTransparency, GuardTransparency bool
@@ -65,6 +65,9 @@ func (r Result) String() string {
 		} else {
 			line += "\nДвижок не подтвердил расчёт поз персонажей за весь замер."
 		}
+	}
+	if r.FaceFill {
+		line += "\nВыбрана подсветка лиц в тени."
 	}
 	if r.MetalFill {
 		line += "\nВыбрана подсветка металла в тени."

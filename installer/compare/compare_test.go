@@ -70,6 +70,17 @@ func fake(mode string) int {
 			return 4
 		}
 	}
+	if mode == "materials" || mode == "geometry" {
+		shaders := os.Getenv("KJK_SHADER_DIR")
+		if after && mode == "materials" {
+			source, err := os.ReadFile(filepath.Join(shaders, "odyssey_ambient.wesl"))
+			if err != nil || !bytes.Contains(source, []byte("let portrait =")) {
+				return 41
+			}
+		} else if shaders != "" {
+			return 42
+		}
+	}
 	var values map[string]string
 	if data, e := os.ReadFile("settings.json"); e != nil || json.Unmarshal(data, &values) != nil {
 		return 5
@@ -403,6 +414,7 @@ func TestRun(t *testing.T) {
 	for _, mode := range []string{"geometry", "pack", "both", "materials", "all", "people", "peopleMixed"} {
 		t.Run(mode, func(t *testing.T) {
 			c := fixture(t, mode)
+			c.Shaders.Face = mode == "materials" || mode == "geometry"
 			if mode != "geometry" && mode != "materials" && mode != "people" {
 				withPack(t, &c, append(slices.Clone(portraitNames), "p_carthh.tpc", "n_repsold_f01.tga")...)
 			}
@@ -424,6 +436,9 @@ func TestRun(t *testing.T) {
 			page, err := os.ReadFile(path)
 			if err != nil || bytes.Count(page, []byte("data:image/png;base64,")) != 2 || bytes.Contains(page, []byte("{{")) || bytes.Contains(page, []byte("http://")) || bytes.Contains(page, []byte("https://")) || bytes.Contains(page, []byte(c.Root)) || !bytes.Contains(page, []byte("slider.oninput")) || !bytes.Contains(page, []byte("1 из 253 440")) {
 				t.Fatal("broken comparison", err)
+			}
+			if bytes.Contains(page, []byte("Для кадра «После» выбрана подсветка лиц.")) != (mode == "materials") {
+				t.Fatal("incorrect portrait light label")
 			}
 			if bytes.Contains(page, []byte("untrusted_mesh")) || bytes.Contains(page, []byte("RGB-маска")) != (mode == "all") ||
 				bytes.Contains(page, []byte("Голова Траска (N_TraskH) — кожа, глаза, волосы")) != c.Portraits ||

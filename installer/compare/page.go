@@ -108,6 +108,9 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	if cfg.Portraits {
 		changes = append(changes, "Кожа, глаза и волосы")
 		info = append(info, after.materials.report())
+		if cfg.Shaders.Face {
+			info = append(info, "Для кадра «После» выбрана подсветка лиц. Она действует на кожу и глаза без карт материалов и масок.")
+		}
 	}
 	if cfg.Shaders.Water {
 		info = append(info, "Для обоих кадров выбран фильтр преломления на глубине.")

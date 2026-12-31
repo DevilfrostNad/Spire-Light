@@ -195,6 +195,12 @@ func TestSetupEXE(t *testing.T) {
 	click("Лёгкая")
 	control("STATIC", "Сглаживание моделей")
 	control("STATIC", "Кожа, глаза и волосы")
+	if state.edgeSupport {
+		click("Свет на лицах  ·  Выкл.")
+		button("Свет на лицах  ·  На паузе")
+	} else {
+		findControl("BUTTON", "Свет на лицах  ·  Недоступно", false)
+	}
 	click("Фоторежим")
 	control("STATIC", photoHint(""))
 	button("Папка снимков")
@@ -398,7 +404,7 @@ func TestSetupEXE(t *testing.T) {
 	if state.p.WaterGuard != state.edgeSupport || !state.p.LightmapGuard || state.settings["display.shadows"] != "high" || state.settings["display.exposure_bias"] != "0.0" {
 		t.Fatal("RT and colour choices did not persist")
 	}
-	if state.p.MetalFill != state.edgeSupport || !state.p.RoomGuard || state.settings["display.dark_room_light"] != "0.35" {
+	if state.p.MetalFill != state.edgeSupport || state.p.FaceFill != state.edgeSupport || !state.p.RoomGuard || state.settings["display.dark_room_light"] != "0.35" {
 		t.Fatal("room light did not persist")
 	}
 	if !state.p.MergeTransparency || state.p.GuardTransparency {

@@ -280,7 +280,9 @@ func (cfg Config) runScene(ctx context.Context, work string, settings []byte, pa
 	cmd := exec.CommandContext(ctx, cfg.Exe, append(base, args...)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work, after)
-	if err := cfg.Shaders.Attach(cmd, work, linked); err != nil {
+	guards := cfg.Shaders
+	guards.Face = guards.Face && after && cfg.Portraits
+	if err := guards.Attach(cmd, work, linked); err != nil {
 		return "", nil, err
 	}
 	cmd.WaitDelay = 2 * time.Second

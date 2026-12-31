@@ -87,8 +87,14 @@ func (h *hub) videoPage() {
 		h.change(func(s *session) { s.p.Geometry = !s.p.Geometry })
 	})
 	h.pair(video, "skin", "Кожа, глаза и волосы", 622, 381, 328, h.togglePortraits)
-	h.txt(video, "portraitHint", "", 264, 435, 686, 25, 15, ice, false)
-	h.txt(video, "detailHint", "", 264, 460, 686, 25, 15, soft, false)
+	h.btn(video, "faceFill", "", 706, 436, 244, 44, "", func() {
+		if h.s.base.Enhanced && h.s.edgeSupport {
+			h.change(func(s *session) { s.p.FaceFill = !s.p.FaceFill })
+			h.clearMeasurement()
+		}
+	})
+	h.txt(video, "portraitHint", "", 264, 435, 432, 25, 15, ice, false)
+	h.txt(video, "detailHint", "", 264, 460, 432, 25, 15, soft, false)
 	h.btn(video, "", "Детализация моделей", 264, 497, 191, 43, "accent", func() { h.show(detail) })
 	h.btn(video, "", "Эффекты", 464, 497, 98, 43, "accent", func() { h.show(effects) })
 	h.btn(video, "", "Движение", 571, 497, 103, 43, "accent", func() { h.show(movement) })
@@ -108,20 +114,47 @@ func (h *hub) togglePortraits() {
 	h.change(func(s *session) { s.setPortraits(enable) })
 }
 
+func (s session) faceLabel() (string, string) {
+	switch {
+	case !s.base.Enhanced || !s.edgeSupport:
+		return "Недоступно", ""
+	case !s.p.FaceFill:
+		return "Выкл.", ""
+	case !s.p.Portraits || !s.canUsePortraits():
+		return "На паузе", "Включите «Кожа, глаза и волосы» для подсветки лиц."
+	case !s.fillSupported():
+		return "На паузе", "В «Эффектах» задайте свет в тёмных зонах 35 % или 70 %."
+	default:
+		return "Вкл.", "В тени чуть светлее кожа и глаза без масок."
+	}
+}
+
 func (h *hub) refreshMaterials() {
 	on := h.s.effective().portraits
 	h.active[h.fields["skin"]] = on
 	h.put("skin", choose(on, "Вкл.", "Выкл."))
-	hint := "Сравнить материалы можно на Траске без замены моделей."
+	hint := "Сравните материалы на Траске без замены моделей."
 	switch {
 	case !h.s.base.Enhanced:
 		hint = "Для новых материалов нужен движок Spire Light."
 	case !h.s.canUsePortraits():
-		hint = "Для кожи, глаз и волос нужны PBR и освещение Enhanced."
+		hint = "Для этих материалов нужны PBR и свет Enhanced."
 	case on:
 		hint = "Режим активен. Отключение PBR также выключит его."
 	}
+	status, faceHint := h.s.faceLabel()
+	if faceHint != "" {
+		hint = faceHint
+	}
 	h.put("portraitHint", hint)
+	h.put("faceFill", "Свет на лицах  ·  "+status)
+	face := h.fields["faceFill"]
+	h.active[face] = h.s.faceFill()
+	var enabled uintptr
+	if !h.busy && h.s.base.Enhanced && h.s.edgeSupport {
+		enabled = 1
+	}
+	enableWin.Call(face, enabled)
 }
 func (h *hub) combatPage() {
 	h.head(combat, "Боевая система", "Для классического боя достаточно обеих игр KOTOR.")

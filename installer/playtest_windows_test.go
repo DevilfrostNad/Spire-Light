@@ -36,6 +36,7 @@ func TestPackagedK1(t *testing.T) {
 		t.Fatal("use absolute paths in SPIRE_TEST_K1, SPIRE_TEST_K2 and optional SPIRE_TEST_JA")
 	}
 	guard := os.Getenv("SPIRE_TEST_LAYER_GUARD") == "1"
+	face := os.Getenv("SPIRE_TEST_FACE_FILL") == "1"
 	aa := "taa"
 	if os.Getenv("SPIRE_TEST_FSR_QUALITY") == "1" {
 		aa = "fsr_quality"
@@ -76,6 +77,10 @@ func TestPackagedK1(t *testing.T) {
 			s.p.Motion.Speech = true
 			s.p.Detail = modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
 			s.setPortraits(true)
+			if face {
+				s.p.FaceFill = true
+				s.settings[roomFill.key] = "0.35"
+			}
 			for k, v := range map[string]string{
 				"game.combat_mode": classic, "game.autosave": "false", "feedback.tutorials": "false",
 				"display.msaa": aa, "display.size": "1280x720", "display.mode": "window",
@@ -91,7 +96,7 @@ func TestPackagedK1(t *testing.T) {
 			testOK(t, s.prepare(ctx))
 			s, err = loadSession(root, record)
 			testOK(t, err)
-			if s.settings["display.msaa"] != aa || !s.p.Motion.Speech || !s.p.Portraits || !s.p.Ship || !s.p.Haze || s.layerGuard() != guard {
+			if s.settings["display.msaa"] != aa || !s.p.Motion.Speech || !s.p.Portraits || !s.p.Ship || !s.p.Haze || s.layerGuard() != guard || s.faceFill() != face {
 				t.Fatal("lost profile options")
 			}
 			// Force the same line in both combat modes and compare the frozen state.
@@ -115,8 +120,15 @@ func TestPackagedK1(t *testing.T) {
 					shaderDir = path
 				}
 			}
-			if (shaderDir != "") != guard {
-				t.Fatal("strict shader selection disagrees with profile")
+			if (shaderDir != "") != (guard || face) {
+				t.Fatal("shader selection disagrees with profile")
+			}
+			if face {
+				source, err := os.ReadFile(filepath.Join(shaderDir, "odyssey_ambient.wesl"))
+				testOK(t, err)
+				if !bytes.Contains(source, []byte("let portrait =")) {
+					t.Fatal("missing face lighting shader")
+				}
 			}
 			if guard {
 				info, err := os.Lstat(filepath.Join(shaderDir, "legacy_blend.wesl"))
@@ -145,8 +157,12 @@ func TestPackagedK1(t *testing.T) {
 			if bytes.Contains(log, []byte("INFO game_render::legacy_blend: Spire Light layer guard active")) != guard {
 				t.Fatal("guard activation disagrees with profile")
 			}
-			if guard && !bytes.Contains(log, []byte("INFO kjk_game::shader_checks: KJK_SHADER_DIR: the shaders it holds are read from "+shaderDir)) {
-				t.Fatal("missing evidence of the strict shader directory")
+			if face && (!bytes.Contains(log, []byte("Spire Light portrait n_traskh/head material=skin")) ||
+				!bytes.Contains(log, []byte("Spire Light portrait n_traskh/eye"))) {
+				t.Fatal("missing Trask portrait evidence")
+			}
+			if (guard || face) && !bytes.Contains(log, []byte("INFO kjk_game::shader_checks: KJK_SHADER_DIR: the shaders it holds are read from "+shaderDir)) {
+				t.Fatal("missing evidence of the selected shader directory")
 			}
 			testOK(t, s.ready())
 		})

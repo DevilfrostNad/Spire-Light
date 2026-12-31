@@ -25,6 +25,12 @@ const ambientName = "odyssey_ambient.wesl"
 //go:embed odyssey_ambient.wesl
 var ambient []byte
 
+// Part of apply_dark_room_lift, embedded separately to leave the previously
+// tested room and metal shader bytes unchanged for existing installations.
+//
+//go:embed face.inc.wesl
+var face []byte
+
 const waterName = "odyssey_water.wesl"
 
 //go:embed odyssey_water.wesl
@@ -35,10 +41,10 @@ const layersName = "legacy_blend.wesl"
 //go:embed legacy_blend.wesl
 var layers []byte
 
-type Guards struct{ Lightmap, Room, Metal, Water, FullDepth, Layers bool }
+type Guards struct{ Lightmap, Room, Metal, Face, Water, FullDepth, Layers bool }
 
-// Compile one ambient shader for the requested combination. Only the two
-// built-in switches vary. No text from the player profile enters the source.
+// Compile one ambient shader for the requested combination. Only built-in
+// constants and the checked portrait fragment vary. No text from the player profile enters the source.
 func (g Guards) ambientSource() []byte {
 	body := ambient
 	if !g.Room {
@@ -46,6 +52,11 @@ func (g Guards) ambientSource() []byte {
 	}
 	if g.Metal {
 		body = bytes.Replace(body, []byte("const SPIRE_METAL_FILL: bool = false;"), []byte("const SPIRE_METAL_FILL: bool = true;"), 1)
+	}
+	if g.Face {
+		body = bytes.Replace(body, []byte("PROBED, UNLIT,"), []byte("PROBED, HAS_PBR_RM, PBR_BIT, UNLIT,"), 1)
+		at := []byte("    let regular = dark_w * weight;\n")
+		body = bytes.Replace(body, at, append(at, face...), 1)
 	}
 	return body
 }
@@ -64,7 +75,7 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 	if g.Lightmap {
 		wanted = append(wanted, shader{fileName, source})
 	}
-	if g.Room || g.Metal {
+	if g.Room || g.Metal || g.Face {
 		wanted = append(wanted, shader{ambientName, g.ambientSource()})
 	}
 	if g.Water {

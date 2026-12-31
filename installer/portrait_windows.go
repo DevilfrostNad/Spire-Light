@@ -10,7 +10,7 @@ import (
 )
 
 func (h *hub) portraitPage() {
-	h.head(portraits, "Траск   /   До и после", "Эндар Спайр    ·    Одна камера и одинаковый свет для обоих снимков")
+	h.head(portraits, "Траск   /   До и после", "Эндар Спайр    ·    Одна камера и те же настройки освещения")
 	h.sub(portraits, "До   ·   Исходные модели KOTOR I в KJK", 157)
 	h.txt(portraits, "", "Основная установка игры без Override, K1R и других дополнений.", 264, 190, 686, 26, 16, soft, false)
 	h.txt(portraits, "portraitPlan", "", 264, 243, 686, 30, 17, ice, true)

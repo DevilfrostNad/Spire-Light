@@ -76,6 +76,41 @@ func TestMetalFillRequiresLightAndRoomLevel(t *testing.T) {
 	}
 }
 
+func TestFaceFillDependencies(t *testing.T) {
+	s := session{settings: discover.Settings("high")}
+	s.base.Enhanced, s.edgeSupport = true, true
+	s.settings[roomFill.key] = "0.35"
+	s.setPortraits(true)
+	if status, _ := s.faceLabel(); status != "Выкл." || s.shaders().Face {
+		t.Fatal("enabled by default")
+	}
+	s.p.FaceFill = true
+	for _, c := range []struct {
+		enhanced, supported, portraits bool
+		pbr, light, level, status      string
+	}{
+		{true, true, true, "true", "enhanced", "0.35", "Вкл."},
+		{true, true, true, "true", "baked", "0.70", "Вкл."},
+		{true, true, true, "true", "enhanced", "0.00", "На паузе"},
+		{true, true, true, "true", "enhanced", "0.45", "На паузе"},
+		{true, true, true, "true", "classic", "0.35", "На паузе"},
+		{true, true, true, "false", "enhanced", "0.35", "На паузе"},
+		{true, true, false, "true", "enhanced", "0.35", "На паузе"},
+		{true, false, true, "true", "enhanced", "0.35", "Недоступно"},
+		{false, true, true, "true", "enhanced", "0.35", "Недоступно"},
+	} {
+		s.base.Enhanced, s.edgeSupport, s.p.Portraits = c.enhanced, c.supported, c.portraits
+		s.settings["display.lighting"], s.settings["display.pbr"], s.settings[roomFill.key] = c.light, c.pbr, c.level
+		orig := maps.Clone(s.settings)
+		status, hint := s.faceLabel()
+		g := s.shaders()
+		if status != c.status || (status == "На паузе" && hint == "") || g.Face != (status == "Вкл.") ||
+			!s.p.FaceFill || g.Room || g.Metal || !maps.Equal(orig, s.settings) {
+			t.Fatalf("unexpected state for %+v: %s %+v", c, status, g)
+		}
+	}
+}
+
 func TestParticleWorkaroundIsReversible(t *testing.T) {
 	s := session{settings: discover.Settings("high")}
 	s.p.Preset = "high"

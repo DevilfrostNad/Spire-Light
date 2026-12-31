@@ -80,14 +80,14 @@ func (h *hub) refreshDetail() {
 	enableWin.Call(h.fields["detailReport"], enabled)
 
 	note := "Режим «Персонажи и одежда» заменит базовое сглаживание моделей."
-	hint := "Лёгкая использует материалы Lite. Остальные используют Full."
+	hint := "В лёгком режиме материалы Lite, в остальных — Full."
 	if !available {
 		note = "Для детализации нужна сборка движка Spire Light."
 	} else if h.s.p.Detail.People {
 		h.active[h.fields["mesh"]] = false
 		h.put("mesh", "Замещено")
 		note = "Режим «Персонажи и одежда» заменил сглаживание. Настройка сохранена."
-		hint = "Чтобы вернуть прежнее сглаживание, отключите «Персонажи и одежда»."
+		hint = "Для сглаживания отключите «Персонажи и одежда»."
 	}
 	h.put("detailNote", note)
 	h.put("detailHint", hint)

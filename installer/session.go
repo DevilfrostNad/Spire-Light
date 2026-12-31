@@ -32,7 +32,7 @@ type preferences struct {
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
 	LightmapGuard, RoomGuard, WaterGuard         bool                 `json:",omitempty"`
-	MetalFill                                    bool                 `json:",omitempty"`
+	MetalFill, FaceFill                          bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
 	GuardTransparency                            bool                 `json:",omitempty"`
@@ -380,11 +380,19 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 }
 
 // Leave custom brightness values and the user's lighting preset alone.
-// A remembered metal preference resumes when a supported fill is selected.
-func (s session) metalFill() bool {
+// Remember opt-ins while their dependencies are temporarily inactive.
+func (s session) fillSupported() bool {
 	level := s.settings["display.dark_room_light"]
-	return s.p.MetalFill && s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
+	return s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
 		(level == "0.35" || level == "0.70")
+}
+
+func (s session) metalFill() bool {
+	return s.p.MetalFill && s.fillSupported()
+}
+
+func (s session) faceFill() bool {
+	return s.p.FaceFill && s.p.Portraits && s.canUsePortraits() && s.fillSupported()
 }
 
 // Share the exact same opt-in selection between play, comparison and FPS runs.
@@ -396,7 +404,7 @@ func (s session) shaders() shading.Guards {
 	active := s.p.WaterGuard && s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
 		(mode == "" || mode == "enhanced") && (msaa || selectedScale(aa) != "")
 	return shading.Guards{
-		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Metal: s.metalFill(),
+		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Metal: s.metalFill(), Face: s.faceFill(),
 		Water: active, FullDepth: active && msaa, Layers: s.layerGuard(),
 	}
 }
