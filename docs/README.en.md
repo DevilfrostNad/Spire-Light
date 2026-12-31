@@ -14,31 +14,13 @@
 
 [**Try 1.5 Preview 1**](preview-1.5.md) · Optional detail for characters, clothing, armour, weapons and droids. Manual installation. Guide in Russian.
 
-The [1.5 Preview 2 setup candidate](field-tests.md#кандидат-15-preview-2) uses engine 1.3.0-dev.4. The installer briefly waits for KJK to release its executable and rechecks the settings before an update or removal. The downloads above are unchanged.
-
-The source launcher includes [three external mod profiles](../installer/README.md#моды). Each slot saves the enabled packages in load order. Applying an empty slot disables external packages and keeps their files. The launcher checks package versions and contents before restoring a set. Built-in graphics, community models, translations and K1R are separate.
-
-## In-game testing
-
-The [K1 campaign simulation](field-tests.md#две-концовки-в-симуляции-k1) reached both endings and all 1,694 objectives across 29 scripted routes. The tests used a boosted character. A second run [alternating combat modes](field-tests.md#переключения-во-время-боя) completed all 29 routes with 491 combat starts. Both runs hit the AI instruction limit six times in the same loop. There were 13 unresolved script calls in the first run and 11 in the second. The installed player separately loaded [19 test saves](field-tests.md#загрузка-контрольных-точек) in both Classic and Jedi Academy mode with Spire Light enabled. A regular campaign, translations and K1R still need separate testing.
-
-In the source launcher, **Graphics → Effects** includes an optional setting to protect deep shadows when brightening dark areas. In [one Undercity conversation](field-tests.md#подсветка-в-подгороде), the doorway stayed dark while the character's face remained brighter. The subtitle area matched the reference at both 720p and 1080p.
-
-The optional [deep water filter](field-tests.md#просвечивание-пены-на-манаане) in the source launcher reduces the bright arc caused by foam showing through a second water surface at Ahto City. The FPS test now includes a Manaan camera. When used with MSAA, the filter requests a full depth prepass throughout the game, which may affect performance.
-
-The source launcher adds [photo controls and a Dantooine test shot](../installer/README.md#фоторежим). It can capture a local 720p landscape from your K1 installation without loading your campaign. The dev.2–dev.4 players add an Enter shutter and manual focus with native TAA. With dev.3, [two virtual mouse clicks](field-tests.md#клавиши-и-камера-в-130-dev3) captured the scene in Classic and Jedi Academy mode without rotating the camera. Physical mouse input and controllers still need testing.
-
-The source launcher now lets you adjust foot placement and disable cloth simulation or mesh sway separately. The [Dantooine movement test](../testing/dantooine/gait.md) compares male and female K1 models across both combat modes. It checks movement and simulation state outside combat. In [26 rifle duels on Taris](field-tests.md#исход-боя-на-тарисе) the outcome was consistent within each mode. Classic simulation hashes varied even in identical control runs.
-
-[Windows field results (RU)](field-tests.md) cover the opening dialogue, equipment, droids and rifle fire. On a Radeon 890M the new launcher kept particles at full resolution with no green blocks in 24 Endar Spire corridor frames. It disables transparent layer merging by default. With engine dev.4 and native TAA, try **Графика → Эффекты → Прозрачные слои → С защитой**. In [four paired tests](field-tests.md#взмах-клинков-в-dev4) with two lightsabers, green dots appeared in one of 124 frames with the guard enabled and 22 of 124 without it. This option is experimental and can reduce frame rate. In Preview 1 try **Effects Quality → Low**. In a separate bridge combat test the screen-space detector flagged 17 of 108 frames with merging and none of 108 without it.
-
-Source builds from `main` now include an Endar Spire FPS scene, [optional lightmap seam protection](field-tests.md#стыки-на-песке), tone mapping, exposure and [ray tracing controls](field-tests.md#трассировка-лучей). The FPS report checks for active tracing on both measurement boundaries. The experimental SSR and contact filters require a new engine build. The downloads above are the existing releases.
+[Quick start](#quick-start) · [Source builds](#source-builds) · [In-game testing](#in-game-testing) · [Roadmap (RU)](../ROADMAP.md)
 
 ## Quick start
 
 1. Install **KOTOR I and KOTOR II**. KJK uses the second game for its menus.
 2. Open the Russian-language EXE and check both paths. Select **Установить** to install or **Обновить установку** to upgrade.
-3. Select **Открыть лаунчер → Играть**. Complete the first import and use the **Spire Light** desktop shortcut for future sessions.
+3. Select **Открыть лаунчер → Играть**. Choose **Import and play** for the first import and use the **Spire Light** desktop shortcut for future sessions.
 
 Classic combat with tactical pause is the default. Real-time combat requires Jedi Academy.
 
@@ -57,6 +39,38 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
   <a href="assets/nexus-v13.png"><img src="assets/nexus-v13.png" width="32%" alt="Nexus Mods"></a>
   <a href="assets/restoration-v13.png"><img src="assets/restoration-v13.png" width="32%" alt="KotOR 1 Restoration"></a>
 </p>
+
+</details>
+
+## Source builds
+
+The [1.5 Preview 2 setup candidate](field-tests.md#кандидат-15-preview-2) uses engine 1.3.0-dev.4. The installer briefly waits for KJK to release its executable and rechecks the settings before an update or removal. The downloads above are unchanged.
+
+The source launcher includes [three external mod profiles](../installer/README.md#моды). Each slot saves the enabled packages in load order. Applying an empty slot disables external packages and keeps their files. The launcher checks package versions and contents before restoring a set. Built-in graphics, community models, translations and K1R are separate.
+
+The optional [deep water filter](field-tests.md#просвечивание-пены-на-манаане) in the source launcher reduces the bright arc caused by foam showing through a second water surface at Ahto City. The FPS test now includes a Manaan camera. When used with MSAA, the filter requests a full depth prepass throughout the game, which may affect performance.
+
+Source builds from `main` now include [FPS tests on the Endar Spire and on Manaan](../installer/README.md#тест-fps), [optional lightmap seam protection](field-tests.md#стыки-на-песке), tone mapping, exposure and [ray tracing controls](field-tests.md#трассировка-лучей). The FPS report checks for active tracing on both measurement boundaries. The experimental SSR and contact filters require a new engine build. The downloads above are the existing releases.
+
+## In-game testing
+
+[Windows field results (RU)](field-tests.md) cover the opening dialogue, equipment, droids and rifle fire. On a Radeon 890M the new launcher kept particles at full resolution with no green blocks in 24 Endar Spire corridor frames. It disables transparent layer merging by default. With engine dev.4 or newer and either TAA or FSR Quality, try **Графика → Эффекты → Прозрачные слои → С защитой**. In [four paired tests](field-tests.md#взмах-клинков-в-dev4) with two lightsabers, green dots appeared in one of 124 frames with the guard enabled and 22 of 124 without it. This option is experimental and can reduce frame rate. In Preview 1 try **Effects Quality → Low**. In a separate bridge combat test the screen-space detector [flagged 48 of 108 frames with merging and none of 108 without it](field-tests.md#прозрачность-в-повторе-боя) after adding a check for adjacent green and magenta pixels.
+
+<details>
+<summary><strong>Campaign and save compatibility</strong></summary>
+
+The [K1 campaign simulation](field-tests.md#две-концовки-в-симуляции-k1) reached both endings and all 1,694 objectives across 29 scripted routes. The tests used a boosted character. A second run [alternating combat modes](field-tests.md#переключения-во-время-боя) completed all 29 routes with 491 combat starts. Both runs hit the AI instruction limit six times in the same loop. There were 13 unresolved script calls in the first run and 11 in the second. The installed player separately loaded [19 test saves](field-tests.md#загрузка-контрольных-точек) in both Classic and Jedi Academy mode with Spire Light enabled. A regular campaign, translations and K1R still need separate testing.
+
+</details>
+
+<details>
+<summary><strong>Lighting, photo mode and motion</strong></summary>
+
+In the source launcher, **Graphics → Effects** includes an optional setting to protect deep shadows when brightening dark areas. In [one Undercity conversation](field-tests.md#подсветка-в-подгороде), the doorway stayed dark while the character's face remained brighter. The subtitle area matched the reference at both 720p and 1080p.
+
+The source launcher adds [photo controls and a Dantooine test shot](../installer/README.md#фоторежим). It can capture a local 720p landscape from your K1 installation without loading your campaign. The dev.2–dev.4 players add an Enter shutter and manual focus with native TAA. With dev.3, [two virtual mouse clicks](field-tests.md#клавиши-и-камера-в-130-dev3) captured the scene in Classic and Jedi Academy mode without rotating the camera. Physical mouse input and controllers still need testing.
+
+The source launcher now lets you adjust foot placement and disable cloth simulation or mesh sway separately. The [Dantooine movement test](../testing/dantooine/gait.md) compares male and female K1 models across both combat modes. It checks movement and simulation state outside combat. In [26 rifle duels on Taris](field-tests.md#исход-боя-на-тарисе) the outcome was consistent within each mode. Classic simulation hashes varied even in identical control runs.
 
 </details>
 
