@@ -181,7 +181,7 @@ func (files entries) validate(key string, family rule) error {
 			// texture variant and, if supplied, its own model from that set.
 			parent := files[name].parent
 			if image := files.image(base); image == nil || image.parent != parent {
-				return fmt.Errorf("Для карты %s нужна базовая текстура %s.tga или %s.tpc в той же папке.", name, base, base)
+				return fmt.Errorf("Для карты %s нужна базовая текстура %s.tga или %s.tpc в той же папке. Выберите текстуру из того же комплекта.", name, base, base)
 			}
 			if key != "gear" {
 				model := family.match.FindStringSubmatch(name)[1]

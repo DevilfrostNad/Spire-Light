@@ -98,16 +98,12 @@ func (files entries) copyOne(folder, name string, buf []byte) (string, error) {
 		return "", err
 	}
 	hash := sha256.New()
-	w := io.MultiWriter(target, hash)
-	n, err := w.Write(head)
-	// Read one byte beyond the declared length, also forcing ZIP CRC validation.
-	if err == nil {
-		left := e.size - int64(n)
-		var total int64
-		total, err = io.CopyBuffer(w, io.LimitReader(src, left+1), buf)
-		if err == nil && total != left {
-			err = errors.New("Размер исходного файла изменился.")
-		}
+	// The first read replays head from the start of buf. Read one byte
+	// beyond the declared length to force ZIP CRC and TGA validation.
+	stream := ResourceStream(name, head, src)
+	total, err := io.CopyBuffer(io.MultiWriter(target, hash), io.LimitReader(stream, e.size+1), buf)
+	if err == nil && total != e.size {
+		err = errors.New("Размер исходного файла изменился.")
 	}
 	closeErr := target.Close()
 	if err != nil {

@@ -269,7 +269,7 @@ def validate_group(files, key, family):
             require(not (stem.endswith("_slp") and base + "_rm" in images),
                     f"Для {base} выбери одну карту. Маска _slp.tga несовместима с _rm.")
             require(base in images and images[base].parent == image.parent,
-                    f"Для карты {stem} нужна базовая текстура {base} в той же папке.")
+                    f"Для карты {stem} нужна базовая текстура {base} в той же папке. Выбери текстуру из того же комплекта.")
             if key != "gear":
                 model = re.match(RULES[family][0], base).group()
                 require(model not in models or files[model + ".mdl"].parent == image.parent,
@@ -337,7 +337,8 @@ def check_header(name, head, size, sizes):
         require(valid and 0 < w <= 16384 and 0 < h <= 16384 and head[1] in (0, 1), invalid)
         palette = struct.unpack_from("<H", head, 5)[0] * ((head[7] + 7) // 8) if head[1] else 0
         pixels = 1 if kind >= 9 else w * h
-        require(18 + head[0] + palette + pixels * (depth // 8) <= size, invalid)
+        require(18 + head[0] + palette + pixels * (depth // 8) <= size,
+                invalid + " Недостаточно данных TGA. Экспортируй текстуру заново.")
     elif ext == "tpc":
         require(size > 128, invalid)
         compressed = struct.unpack_from("<I", head)[0]
@@ -358,8 +359,49 @@ def check_header(name, head, size, sizes):
         require(size <= 1 << 20 and not head.startswith((b"MZ", b"\x7fELF")), invalid)
 
 
+class TgaImage:
+    """Track pixel and packet boundaries while streaming the original file."""
+
+    def __init__(self, name, head):
+        self.name = name
+        self.offset = 0
+        self.tail = b""
+        w, h, depth = struct.unpack_from("<HHB", head, 12)
+        self.stride = depth // 8
+        self.left = w * h
+        palette = struct.unpack_from("<H", head, 5)[0] * ((head[7] + 7) // 8) if head[1] else 0
+        self.next = 18 + head[0] + palette
+        if head[2] < 9:
+            self.next += self.left * self.stride
+            self.left = 0
+
+    def feed(self, block):
+        self.tail = (self.tail + block[-26:])[-26:]
+        end = self.offset + len(block)
+        while self.left and self.next < end:
+            packet = block[self.next - self.offset]
+            count = (packet & 127) + 1
+            if count > self.left:
+                raise ValueError(f"Пакет RLE выходит за границы TGA в {self.name}. "
+                                 "Экспортируй текстуру заново без сжатия.")
+            self.left -= count
+            self.next += 1 + (1 if packet & 128 else count) * self.stride
+        self.offset = end
+
+    def finish(self):
+        last = self.offset
+        if last >= 18 + 26 and self.tail[8:] == b"TRUEVISION-XFILE.\x00":
+            last -= 26
+            for offset in struct.unpack_from("<II", self.tail):
+                if offset:
+                    last = min(last, offset)
+        require(not self.left and self.next <= last,
+                f"Недостаточно данных пикселей TGA в {self.name}. Проверь исходную текстуру или экспортируй её заново.")
+
+
 def transfer(entry, dest, sizes, shapes):
     digest = hashlib.sha256()
+    image = None
     total = 0
     with ExitStack() as stack:
         src = stack.enter_context(entry.open())
@@ -372,14 +414,19 @@ def transfer(entry, dest, sizes, shapes):
                     shapes[entry.name[:-4]] = (w, h, fmt == 1, h == 6 * w)
                 elif entry.name.endswith(".tga"):
                     w, h, depth = struct.unpack_from("<HHB", block, 12)
+                    image = TgaImage(entry.name, block)
                     kind = block[2] & ~8
                     shapes[entry.name[:-4]] = (w, h, kind == 3 or (kind == 2 and depth == 8), False)
             total += len(block)
             require(total <= entry.size, f"Размер изменился. {entry.name}")
+            if image:
+                image.feed(block)
             digest.update(block)
             if target:
                 target.write(block)
     require(total == entry.size, f"Недостаточно данных. {entry.name}")
+    if image:
+        image.finish()
     return dict(name=entry.name, source=entry.source, family=entry.family,
                 size=total, sha256=digest.hexdigest())
 
@@ -390,7 +437,8 @@ def validate_maps(shapes):
             base = stem.rpartition("_")[0]
             bw, bh, _, bcube = shapes[base]
             require(not (cube or bcube) and w * bh == h * bw,
-                    f"Проверь пропорции и формат карты {stem} для текстуры {base}.")
+                    f"Проверь пропорции и формат карты {stem} ({w}×{h}) для текстуры {base} ({bw}×{bh}). "
+                    "Выбери двумерные изображения с одинаковым соотношением сторон.")
             require(not (grey and stem.endswith(("_n", "_rm"))), f"Для карты {stem} нужны цветовые каналы.")
 
 

@@ -65,6 +65,25 @@ func verifyNexusImport(t *testing.T, root string, number int, entry Entry, want 
 	}
 }
 
+func TestNexusTruncatedStars(t *testing.T) {
+	root, source := t.TempDir(), t.TempDir()
+	data := make([]byte, 132)
+	data[0], data[2], data[12], data[14], data[16] = 110, 10, 2, 1, 24
+	data[128] = 0x80 // one pixel, missing the second packet
+	input := filepath.Join(source, "LSP_stars02.tga")
+	write(t, input, data)
+	_, err := ImportNexus(context.Background(), root, source, 41, nil)
+	if err == nil || !strings.Contains(err.Error(), "TGA в lsp_stars02.tga") {
+		t.Fatal(err)
+	}
+	unchanged(t, input, data)
+	entries, err := List(root)
+	check(t, err)
+	if len(entries) != 0 {
+		t.Fatal(entries)
+	}
+}
+
 func TestNexusStarsFromFolder(t *testing.T) {
 	root, source := t.TempDir(), t.TempDir()
 	input := filepath.Join(source, "LSP_stars02.tga")

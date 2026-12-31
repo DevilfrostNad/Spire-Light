@@ -44,7 +44,7 @@ func (files entries) validateMaps() error {
 		}
 		// Lower resolution companions use the same normalized UV coordinates.
 		if shape.w*diffuse.h != shape.h*diffuse.w {
-			return fmt.Errorf("Пропорции карты %s (%d×%d) не совпадают с текстурой %s (%d×%d).",
+			return fmt.Errorf("Пропорции карты %s (%d×%d) не совпадают с текстурой %s (%d×%d). Выберите карту с тем же соотношением сторон.",
 				name, shape.w, shape.h, base, diffuse.w, diffuse.h)
 		}
 		if shape.grey && (stem == base+"_n" || stem == base+"_rm") {
@@ -121,7 +121,7 @@ func ValidateHeader(name string, head []byte, size, mdxSize int64) error {
 			pixels = 1
 		}
 		if 18+int64(head[0])+palette+pixels*(depth/8) > size {
-			return invalid
+			return fmt.Errorf("Файл %s повреждён. Недостаточно данных TGA. Экспортируйте текстуру заново.", name)
 		}
 	case ".tpc":
 		if size <= 128 {

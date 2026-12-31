@@ -1,7 +1,6 @@
 package mods
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -212,5 +211,5 @@ func checkedResource(ctx context.Context, p part, name string, mdxSize int64) (i
 		f.Close()
 		return nil, err
 	}
-	return resourceReader{ctx, io.MultiReader(bytes.NewReader(head), f), f}, nil
+	return resourceReader{ctx, characters.ResourceStream(name, head, f), f}, nil
 }

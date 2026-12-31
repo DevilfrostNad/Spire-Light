@@ -24,9 +24,40 @@ class MaterialCheck(unittest.TestCase):
         self.assertRaises(ValueError, m.materials, rows, "trask", False)
         self.assertEqual(m.materials("", "trask", False), [])
 
+    def test_mask_requires_same_subject_and_no_skin_fallback(self):
+        eyes = "Spire Light portrait n_traskh/eyera material=eyes\n"
+        mask = "Spire Light portrait N_TraskH/head material=mask\n"
+        skin = "Spire Light portrait N_TraskH/head material=skin\n"
+        self.assertEqual(m.materials(eyes + mask, "trask", True, True), ["eyes", "mask"])
+        for rows in (eyes, mask, eyes + skin, eyes + mask + skin, eyes + mask.replace("N_TraskH", "P_CarthH")):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                m.materials(rows, "trask", True, True)
+        self.assertRaises(ValueError, m.materials, eyes + mask, "trask", True)
+
+    def test_pair_modes_before_loading_images(self):
+        for pair, states in {"portraits": [(False, False), (True, False)],
+                             "mask": [(True, False), (True, True)],
+                             "masks": [(True, True), (True, True)]}.items():
+            with self.subTest(pair=pair), patch.object(m, "capture", side_effect=[(1, []), (2, [])]) as captures:
+                self.assertRaisesRegex(ValueError, "Unmatched", m.measure, "trask", "ja", None, None, pair)
+                self.assertEqual([call.args[-2:] for call in captures.call_args_list], states)
+        self.assertRaisesRegex(ValueError, "Unknown", m.measure, "trask", "ja", None, None, "skip")
+
     def test_mismatch_before_loading_images(self):
         with patch.object(m, "capture", side_effect=[(("hash", 90), []), (("hash", 91), ["skin", "eyes"])]):
             self.assertRaisesRegex(ValueError, "Unmatched", m.measure, "carth", "classic", None, None)
+
+    def test_strict_rgb_thresholds(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow required for image comparison")
+        a = Image.new("RGB", (4, 1))
+        b = a.copy()
+        b.putdata([(1, 0, 0), (0, 2, 0), (0, 0, 8), (9, 9, 9)])
+        self.assertEqual(m.count(a, b, (0, 0, 4, 1)), 1)
+        self.assertEqual(m.count(a, b, (0, 0, 4, 1), 1), 3)
+        self.assertEqual(m.count(a, b, (0, 0, 3, 1)), 0)
 
     def test_bounds(self):
         self.assertEqual(m.REGIONS.keys(), m.SHOTS.keys())

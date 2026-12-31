@@ -26,6 +26,38 @@ class Pack(unittest.TestCase):
         sources = {key: self.files[key] for key in keys} if keys else self.files
         return app.build(sources, self.dest, progress=lambda *_: None, **kwargs)
 
+    def test_tga_rle_and_footer_boundaries(self):
+        src = self.home / "Пакет"
+        src.mkdir()
+        self.files["redrob"] = src
+        (src / "pmha01.tga").write_bytes(fixture.tga())
+        mask = src / "pmha01_slp.tga"
+        # The first RLE header is the last byte of the first chunk.
+        header = struct.pack("<BxB9xHHBB", 109, 10, 2, 2, 24, 0) + bytes(109)
+        body = bytes([129, 1, 2, 3, 1, 4, 5, 6, 7, 8, 9])
+        footer = bytes(8) + b"TRUEVISION-XFILE.\x00"
+        valid = header + body + footer
+        with patch.object(app, "CHUNK", 128):
+            for bad in (header + body[:4], header + bytes([132, 1, 2, 3]),
+                        header + body[:-1], header + body[:-1] + footer,
+                        fixture.tga()[:-1] + footer,
+                        fixture.tga() + struct.pack("<I", 29) + footer[4:],
+                        fixture.tga() + struct.pack("<II", 0, 29) + footer[8:]):
+                mask.write_bytes(bad)
+                for dry in (True, False):
+                    with self.subTest(size=len(bad), dry=dry), self.assertRaisesRegex(ValueError, "TGA в pmha01_slp"):
+                        self.build("redrob", dry_run=dry)
+                    self.assertFalse(self.dest.exists())
+                    self.assertEqual(mask.read_bytes(), bad)
+            mask.write_bytes(valid)
+            self.build("redrob")
+            target = self.override / mask.name
+            self.assertEqual(target.read_bytes(), valid)
+            app.verify(self.dest, progress=lambda *_: None)
+            target.write_bytes(header + bytes([132]) + body[1:] + footer)
+            with self.assertRaisesRegex(ValueError, "RLE"):
+                app.verify(self.dest, progress=lambda *_: None)
+
     def test_combine_by_family(self):
         self.build()
         app.verify(self.dest)
