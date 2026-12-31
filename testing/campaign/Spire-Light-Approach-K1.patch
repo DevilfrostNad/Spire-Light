@@ -1,0 +1,91 @@
+diff --git a/crates/sim/src/world/minds.rs b/crates/sim/src/world/minds.rs
+--- a/crates/sim/src/world/minds.rs
++++ b/crates/sim/src/world/minds.rs
+@@ -1096,6 +1096,39 @@
+             &player_avoid,
+             rulebook,
+         );
++        // QA only. Try the near edge of a living target's approach range
++        // after pathfinding to its centre has already failed. The existing
++        // motion step still handles all collisions, bumps and arrival.
++        let command = if mod_goal.is_some()
++            && ground_nav && !held_still && !carried(&player.0)
++            && command.forward == 0 && command.right == 0
++            && let Some(walk) = mind.walker.as_mut()
++            && walk.waypoint.is_none() && walk.since_ms > now
++            && walk.link.is_none() && !walk.arrived_beside && !walk.stuck()
++            && !walk.rounding && walk.stage == 0 && walk.bumps == 0
++            && let Some(foe) = mod_nav_goals.0.get(&id.0.0).and_then(|entry| entry.target)
++            && seen.iter().any(|s| s.id == foe && s.alive)
++            && std::env::var("KJK_SPIRE_K1_APPROACH").as_deref() == Ok("1")
++            && let Some(stop) = crate::walk::spire_approach(
++                &level.0, player.0.origin, goal.point, goal.range, &ways, rulebook,
++            )
++        {
++            walk.waypoint = Some(stop);
++            walk.next = None;
++            walk.best = math::flat_distance(player.0.origin, stop);
++            walk.since_ms = now;
++            walk.route_left_mm = 0;
++            let mut step = crate::walk::toward(&player.0, stop);
++            if !goal.run {
++                step.walk_with_rules(rulebook);
++            }
++            if std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1") {
++                eprintln!("spire-qa approach ms={now} actor={} foe={}", id.0.0, foe.0);
++            }
++            step
++        } else {
++            command
++        };
+         if mod_goal.is_some()
+             && now % 512 < 8
+             && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1")
+diff --git a/crates/sim/src/walk.rs b/crates/sim/src/walk.rs
+--- a/crates/sim/src/walk.rs
++++ b/crates/sim/src/walk.rs
+@@ -1898,6 +1898,44 @@
+             book,
+         )
+     })
++}
++
++/// QA only. Approach by at most one metre, on a single walkable leg.
++/// Don't use links, plan through shut doors or make unreachable targets
++/// attackable. Distance to the enemy is still checked by Classic combat.
++pub(crate) fn spire_approach(
++    level: &Level,
++    at: Vec3,
++    target: Vec3,
++    range: f32,
++    ways: &dyn Ways,
++    book: &rules::RuleBook,
++) -> Option<Vec3> {
++    let distance = math::flat_distance(at, target);
++    let advance = distance - range + 0.05 / UNIT;
++    if !(1.0..=2.0).contains(&(range * UNIT))
++        || distance <= range || advance * UNIT > 1.0
++        || !on_floor_of(at, target, book)
++    {
++        return None;
++    }
++    let p = math::mad(at, advance / distance, math::sub(target, at));
++    let nav = level.nav()?;
++    let profile = collision::nav::NavProfile::Walkmesh;
++    let h = nav.height_profile(
++        soles(p), book.walking.searches.floor_below_m,
++        book.walking.searches.floor_above_m, profile,
++    )?;
++    let stop = [p[0], p[1], h / UNIT + book.walking.walker.lift - motion::SOLE_Z];
++    (on_floor_of(at, stop, book)
++        && straight_with_rules(level, at, stop, book)
++        && !ways.leads_out(math::scale(stop, UNIT))
++        && nav.keeps_to_through_profile(
++            soles(at), soles(stop),
++            &|index| passable(level, index, ways.door(index)),
++            &|face| ways.walls(face), profile,
++        ))
++    .then_some(stop)
+ }
+ 
+ /// How long a walker may go without getting closer to its waypoint

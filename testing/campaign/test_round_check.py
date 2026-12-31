@@ -50,9 +50,17 @@ class SteeringCheck(unittest.TestCase):
         s = summarize(rows, steering=True)["longest_pursuit"]["steering"]
         self.assertEqual((s["distinct_positions_mm"], s["zero_input"]), (2, 10))
         self.assertEqual(s["walker"], dict(with_waypoint=0, beside=11, stuck=0, direct=10, unchecked=1,
-                                          goal_differs=0, stages=[0]))
+                                          goal_differs=0, stages=[0], waiting=0, deadlines=0, max_remaining_ms=0))
         with self.assertRaisesRegex(ValueError, "Incomplete walker"):
             summarize(rows[:1] + rows[2:], steering=True)
+
+
+    def test_wait_for_new_route(self):
+        rows = [s.replace("since=123", "since=2048").replace("beside=true", "beside=false") for s in movement(True)]
+        rows[1] = rows[1].replace("has_waypoint=false", "has_waypoint=true")
+        rows[-7] = rows[-7].replace("since=2048", "since=6500")
+        w = summarize(rows, steering=True)["longest_pursuit"]["steering"]["walker"]
+        self.assertEqual((w["waiting"], w["deadlines"], w["max_remaining_ms"]), (3, 2, 1024))
 
 
 class RoundCheck(unittest.TestCase):

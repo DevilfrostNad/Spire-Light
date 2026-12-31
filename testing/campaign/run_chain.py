@@ -31,6 +31,7 @@ def verify_binary(exe, expected, *, trace=False, next_candidate=False):
     # Keep the original QA build usable for baseline runs. An explicit
     # diagnostic request must never silently run a player without tracing.
     allowed = {rules(next_candidate=True).SPIRE, rules(rounds=True).SPIRE, rules(steer=True).SPIRE}
+    allowed.add(rules(approach=True).SPIRE)
     # The first steering probe records input and nearby bodies only.
     allowed.add(rules(rounds=True).SPIRE + ".steer.e5071987eb5c")
     if not next_candidate:

@@ -113,7 +113,12 @@ def motion_summary(observed, end, foe, length):
     if walkers:
         if len(walkers) != length:
             raise ValueError("Incomplete walker samples.")
+        # A future since_ms with no waypoint is KOTOR's pathfinding wait.
+        waits = [(int(w[14]), int(w[14]) - int(w[0])) for w in walkers
+                 if w[5] == "false" and int(w[14]) > int(w[0])]
         data["walker"] = dict(
+            waiting=len(waits), deadlines=len({deadline for deadline, _ in waits}),
+            max_remaining_ms=max((ms for _, ms in waits), default=0),
             with_waypoint=sum(w[5] == "true" for w in walkers),
             beside=sum(w[9] == "true" for w in walkers), stuck=sum(w[10] == "true" for w in walkers),
             direct=sum(w[15] == "1" for w in walkers), unchecked=sum(w[15] == "-1" for w in walkers),

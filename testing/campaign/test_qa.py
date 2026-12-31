@@ -6,7 +6,7 @@ import struct
 import tempfile
 import unittest
 
-from build_qa import NEXT, NEXT_SHA, ROOT, ROUND, ROUND_SHA, STEER, STEER_SHA, TRACE, TRACE_SHA, rules
+from build_qa import APPROACH, APPROACH_SHA, NEXT, NEXT_SHA, ROOT, ROUND, ROUND_SHA, STEER, STEER_SHA, TRACE, TRACE_SHA, rules
 from run_chain import count_experiments, verify_binary
 
 
@@ -47,6 +47,18 @@ class CampaignBuild(unittest.TestCase):
         self.assertIn(b"straight_with_rules", blob)
         self.assertNotIn(b"walker.as_mut()", blob)
         self.assertEqual(rules(steer=True).SPIRE, rules(rounds=True).SPIRE + ".steer." + STEER_SHA[:12])
+
+    def test_approach_is_qa_only(self):
+        blob = APPROACH.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), APPROACH_SHA)
+        self.assertEqual([s for s in blob.splitlines() if s.startswith(b"+++ ")],
+                         [b"+++ b/crates/sim/src/world/minds.rs", b"+++ b/crates/sim/src/walk.rs"])
+        self.assertFalse(any(s.startswith(b"-") and not s.startswith(b"--- ") for s in blob.splitlines()))
+        for guard in (b'var("KJK_SPIRE_K1_APPROACH").as_deref() == Ok("1")', b"ground_nav && !held_still",
+                      b"walk.waypoint.is_none() && walk.since_ms > now", b"keeps_to_through_profile",
+                      b"ways.walls(face)", b"passable(level, index, ways.door(index))", b"straight_with_rules"):
+            self.assertIn(guard, blob)
+        self.assertEqual(rules(approach=True).SPIRE, rules(steer=True).SPIRE + ".approach." + APPROACH_SHA[:12])
 
     def test_load_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -104,6 +116,10 @@ class CampaignBuild(unittest.TestCase):
             verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(stage / "steer.zip", standard=False)
+            rules(approach=True).pack(stage, stage / "approach.zip")
+            verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
+            with self.assertRaisesRegex(ValueError, "Engine metadata"):
+                prepare.verify_player(stage / "approach.zip", standard=False)
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 verify_binary(player, "0" * 64)
             (stage / "SPIRE-ENGINE.json").write_text("{}")
