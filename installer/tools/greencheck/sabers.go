@@ -39,7 +39,7 @@ func sparkReport(out io.Writer, dir string, threshold, cluster int) (bool, error
 	if err := saberManifest(dir, sparkScript()); err != nil {
 		return false, err
 	}
-	rows := [][]string{{"frame", "tick", "hash", "samples", "view_pixels", "volumetrics", "active", "green", "review", "paired", "tile_x", "tile_y"}}
+	rows := [][]string{{"frame", "tick", "hash", "samples", "view_pixels", "volumetrics", "active", "green", "review", "paired", "tile_x", "tile_y", "projected", "core", "red", "blue"}}
 	var prev timingDump
 	flagged := false
 	for i := 1; i <= sparkFrames; i++ {
@@ -66,17 +66,19 @@ func sparkReport(out io.Writer, dir string, threshold, cluster int) (bool, error
 				return false, fmt.Errorf("%s: inconsistent sampling, resolution or volumetric lighting", name)
 			}
 		}
-		r, err := inspect(dir, name)
+		pixels, err := loadPNG(dir, name)
 		if err != nil {
 			return false, err
 		}
+		r := scan(pixels)
 		if r.size != image.Pt(1920, 1080) {
 			return false, fmt.Errorf("%s: expected a 1080p capture", name)
 		}
 		review := r.review(threshold, cluster)
 		flagged = flagged || review
 		row := []string{name, strconv.Itoa(f.Sim.Tick), f.Sim.Hash, strconv.Itoa(p.Samples), strconv.FormatFloat(p.Pixels, 'f', 0, 64), f.Light.Quality, strconv.FormatBool(*f.Light.Active), strconv.Itoa(r.green), strconv.FormatBool(review)}
-		rows = append(rows, append(row, r.location()...))
+		row = append(row, r.location()...)
+		rows = append(rows, append(row, strikeSamples(pixels, f.Ends)...))
 		prev = d
 	}
 	return flagged, csv.NewWriter(out).WriteAll(rows)
@@ -106,8 +108,7 @@ func project(p []float64, size image.Point) (image.Point, error) {
 func bladeSamples(img image.RGBA64Image, ends []blade) ([3]string, error) {
 	var out [3]string
 	bounds := img.Bounds()
-	radius := bounds.Dy() / 90
-	core, red, blue := 0, 0, 0
+	var hits bladeHits
 	for _, b := range ends {
 		start, err := project(b.Hilt, bounds.Size())
 		if err != nil {
@@ -122,35 +123,64 @@ func bladeSamples(img image.RGBA64Image, ends []blade) ([3]string, error) {
 		}
 		for i := 1; i <= 9; i++ {
 			pt := start.Mul(10 - i).Add(end.Mul(i)).Div(10).Add(bounds.Min)
-			white, rimR, rimB := false, false, false
-			for y := -radius; y <= radius; y++ {
-				for x := -radius; x <= radius; x++ {
-					q := pt.Add(image.Pt(x, y))
-					if x*x+y*y > radius*radius || !q.In(bounds) {
-						continue
-					}
-					p := img.RGBA64At(q.X, q.Y)
-					if p.A != 65535 {
-						continue
-					}
-					r, g, b := p.R>>8, p.G>>8, p.B>>8
-					white = white || min(r, g, b) >= 210
-					rimR = rimR || r >= 210 && r >= max(g, b)+45
-					rimB = rimB || b >= 210 && b >= max(r, g)+35
-				}
+			hits.sample(img, pt)
+		}
+	}
+	return [3]string{strconv.Itoa(hits.core), strconv.Itoa(hits.red), strconv.Itoa(hits.blue)}, nil
+}
+
+type bladeHits struct {
+	inside, core, red, blue int
+}
+
+func (hits *bladeHits) sample(img image.RGBA64Image, pt image.Point) {
+	bounds := img.Bounds()
+	radius := bounds.Dy() / 90
+	hits.inside++
+	white, rimR, rimB := false, false, false
+	for y := -radius; y <= radius; y++ {
+		for x := -radius; x <= radius; x++ {
+			q := pt.Add(image.Pt(x, y))
+			if x*x+y*y > radius*radius || !q.In(bounds) {
+				continue
 			}
-			if white {
-				core++
-				if rimR {
-					red++
-				}
-				if rimB {
-					blue++
-				}
+			p := img.RGBA64At(q.X, q.Y)
+			if p.A != 65535 {
+				continue
+			}
+			r, g, b := p.R>>8, p.G>>8, p.B>>8
+			white = white || min(r, g, b) >= 210
+			rimR = rimR || r >= 210 && r >= max(g, b)+45
+			rimB = rimB || b >= 210 && b >= max(r, g)+35
+		}
+	}
+	if white {
+		hits.core++
+		if rimR {
+			hits.red++
+		}
+		if rimB {
+			hits.blue++
+		}
+	}
+}
+
+// Project evenly spaced world positions, not clamped endpoints. The
+// denominator changes when part of the blade passes outside the picture.
+func strikeSamples(img image.RGBA64Image, ends []blade) []string {
+	var hits bladeHits
+	for _, b := range ends {
+		for step := 1; step <= 9; step++ {
+			var p [3]float64
+			for i := range p {
+				p[i] = b.Hilt[i] + (b.Tip[i]-b.Hilt[i])*float64(step)/10
+			}
+			if pt, err := project(p[:], img.Bounds().Size()); err == nil {
+				hits.sample(img, pt.Add(img.Bounds().Min))
 			}
 		}
 	}
-	return [3]string{strconv.Itoa(core), strconv.Itoa(red), strconv.Itoa(blue)}, nil
+	return []string{strconv.Itoa(hits.inside), strconv.Itoa(hits.core), strconv.Itoa(hits.red), strconv.Itoa(hits.blue)}
 }
 
 func checkSaber(d timingDump, scene string) error {

@@ -41,6 +41,25 @@ func TestBladeProjection(t *testing.T) {
 	}
 }
 
+func TestStrikePartiallyVisible(t *testing.T) {
+	bounds := image.Rect(20, 30, 1300, 750)
+	img := image.NewRGBA(bounds)
+	// The projected hilt is at x=640, and the tip projects beyond x=1280.
+	// The first five of nine interior points are still in frame.
+	for x := bounds.Min.X; x < bounds.Max.X; x++ {
+		img.Set(x, bounds.Min.Y+283, color.RGBA{255, 255, 255, 255})
+		img.Set(x, bounds.Min.Y+284, color.RGBA{0, 0, 255, 255})
+	}
+	ends := []blade{{[]float64{93.25, 146.35, 5.41}, []float64{93.25, 136.35, 5.41}},
+		{[]float64{84, 145, 5.41}, []float64{85, 145, 5.41}}}
+	if got := strings.Join(strikeSamples(img, ends), ","); got != "5,5,0,5" {
+		t.Fatal(got)
+	}
+	if got := strings.Join(strikeSamples(image.NewRGBA(bounds), ends), ","); got != "5,0,0,0" {
+		t.Fatal(got)
+	}
+}
+
 func TestSparkCommand(t *testing.T) {
 	s, err := commands("sparks")
 	if err != nil || !strings.HasPrefix(s, saberSetup+"tick 1820; wait 4s; tick 1890; dump s1; screenshot s1; ") || strings.Count(s, "screenshot ") != 31 || !strings.HasSuffix(s, "tick 1980; dump s31; screenshot s31; dump last; quit") {
