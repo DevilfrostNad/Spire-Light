@@ -72,3 +72,12 @@ python -B installer/engine/build.py --out artifacts/Spire-Light-Engine-K1-1.3.0-
 | --- | --- |
 | `Spire-Light-Engine-K1-1.3.0-dev.7-windows-x64.zip` | `f090fb1fff64d58cf6acf392d0890e99ce7d22460400acfafa2fae61d8748b8b` |
 | `kjk.exe` | `ea139c101bec654860435e6ae1ec7cea030871ca780dc440ee9217298efb540d` |
+
+## Проверка архива dev.8
+
+В [сборке 52957074975](https://github.com/DevilfrostNad/Spire-Light/actions/runs/52957074975) прошли сборка для Windows, проверка шейдеров, тесты выбора предметов и размеров подписей. На 27 архивах упаковщик принял версии от `dev.1` до `dev.8` и отклонил 19 других сборок.
+
+| Файл | SHA-256 |
+| --- | --- |
+| `Spire-Light-Engine-K1-1.3.0-dev.8-windows-x64.zip` | `08bf6b566e2e8ad1d3c0b68279a3ed7e9f405c08a4fc93be95c6bebd18e3281b` |
+| `kjk.exe` | `e581dd4c02a142f07e313aac6df5aa4bf9c84ef9c1c5e3283d3ba86e16fd70cf` |
