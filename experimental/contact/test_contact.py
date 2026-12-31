@@ -24,16 +24,24 @@ class ContactPatch(unittest.TestCase):
         self.assertNotIn(".write(", added)
         self.assertNotIn(".bend(", added)
 
-    def test_protocol_droid_is_read_only(self):
+    def test_protocol_droid_probe_is_read_only(self):
         blob = DROID.read_bytes().replace(b"\r\n", b"\n")
         self.assertEqual(hashlib.sha256(blob).hexdigest(), DROID_SHA)
         lines = blob.decode().splitlines()
         self.assertEqual([s[6:] for s in lines if s.startswith("+++ b/")],
-                         ["crates/game/src/play_view.rs"])
+                         ["crates/game/src/play_view.rs", "crates/game/src/viewer/spire_models.rs"])
         self.assertFalse(any(s.startswith("-") and not s.startswith("--- a/") for s in lines))
         added = "\n".join(s[1:] for s in lines if s.startswith("+") and not s.startswith("+++"))
         self.assertIn('dump_due.0 && std::env::var("KJK_SPIRE_DROID_CONTACT")', added)
         self.assertIn('eq_ignore_ascii_case("c_drdprot")', added)
+        self.assertIn('eq_ignore_ascii_case("l_drdprot")', added)
+        self.assertIn('"vertices": ir.meshes.iter()', added)
+        self.assertIn('foot("rfoot02")', added)
+        self.assertIn('foot("lfoot02")', added)
+        # In this private build only the additional droid name may change
+        # model selection. Keep the existing refinement rules and cap.
+        scope = lines[lines.index("+++ b/crates/game/src/viewer/spire_models.rs")+1:]
+        self.assertEqual([s[1:].strip() for s in scope if s.startswith("+")], ['| "l_drdprot"'])
         self.assertIn('mesh.node == ix && !mesh.skinned', added)
         self.assertIn('first_person::place(', added)
         self.assertIn('foot("lfoot")', added)

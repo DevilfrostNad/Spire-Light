@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PATCH = Path(__file__).with_name("Spire-Light-Contact-K1.patch")
 PATCH_SHA = "bdb301dfc611594a1502a5acad94273b69c67a1c85e563e4b5c44d132519985d"
 DROID = Path(__file__).with_name("Spire-Light-Droid-K1.patch")
-DROID_SHA = "de0063de8d0260eece50586586171200b3127941a460ca1cf138cf5464302903"
+DROID_SHA = "fac457a97e60ed5bafd118c8890c1614778f04f25cb35cf30a858b320b44d62d"
 
 
 def rules():

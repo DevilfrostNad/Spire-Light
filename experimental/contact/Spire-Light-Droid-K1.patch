@@ -1,7 +1,7 @@
 diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
 --- a/crates/game/src/play_view.rs
 +++ b/crates/game/src/play_view.rs
-@@ -3789,6 +3789,65 @@
+@@ -3789,6 +3789,72 @@
      }
      let (weapons, blades_lit) = view.cast.arms_drawn();
      if facts.wanted() {
@@ -17,7 +17,9 @@ diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
 +                };
 +                let Some(model) = scene.models.get(index) else { continue };
 +                let ir = &model.ir;
-+                if !ir.name.eq_ignore_ascii_case("c_drdprot") {
++                if !ir.name.eq_ignore_ascii_case("c_drdprot")
++                    && !ir.name.eq_ignore_ascii_case("l_drdprot")
++                {
 +                    continue;
 +                }
 +                let foot = |name: &str| -> Option<serde_json::Value> {
@@ -58,6 +60,11 @@ diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
 +                };
 +                rows.push(serde_json::json!({
 +                    "id": id.0,
++                    "model": ir.name.to_ascii_lowercase(),
++                    "vertices": ir.meshes.iter().map(|mesh| mesh.positions.len()).sum::<usize>(),
++                    // The Lite variant has a second rigid piece on each foot.
++                    "left_extra": foot("lfoot02"),
++                    "right_extra": foot("rfoot02"),
 +                    "left": foot("lfoot"),
 +                    "right": foot("rfoot"),
 +                }));
@@ -67,3 +74,14 @@ diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
          facts.0.insert(
              "characters".into(),
              serde_json::json!({
+diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
+--- a/crates/game/src/viewer/spire_models.rs
++++ b/crates/game/src/viewer/spire_models.rs
+@@ -494,6 +494,7 @@
+                 "p_t3m3"
+                     | "p_hk47"
+                     | "c_drdprot"
++                    | "l_drdprot"
+                     | "c_drdwar"
+                     | "c_drdprobe"
+                     | "c_drdast"
