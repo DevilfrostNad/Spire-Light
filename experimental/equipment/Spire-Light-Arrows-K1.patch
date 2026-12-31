@@ -1,0 +1,125 @@
+--- a/crates/ui/src/paint.rs
++++ b/crates/ui/src/paint.rs
+@@ -465,8 +465,10 @@
+     /// are taller than the inside of the row's frame.
+     pub over_frame: bool,
+     /// Fit a short equipment label in its fixed box without breaking words.
+     pub fit_label: bool,
++    /// Keep a stepped combat option's words between the row's arrows.
++    pub fit_arrows: bool,
+ }
+ 
+ /// What a screen says of a control this frame.
+ #[derive(Debug, Clone, Default, PartialEq)]
+@@ -1510,9 +1512,16 @@
+             if let Some(hint) = control.own.hint.as_ref().filter(|_| state.empty) {
+                 self.hint(control, (&font, size), hint, inner, out);
+             }
+             let mut size = size;
+-            if state.look.fit_label && size == 1.0 && !words.is_empty()
++            let inner = if state.look.fit_arrows {
++                spire_arrow_text(control, inner)
++            } else {
++                inner
++            };
++            if (state.look.fit_label || state.look.fit_arrows)
++                && size == 1.0
++                && !words.is_empty()
+                 && let Some((_, own)) = self.font_at(&font, size)
+             {
+                 let pixel = self.textures.sizing().pixel;
+                 size = spire_label_size(&own, pixel, &words, inner, |by| {
+@@ -2513,8 +2522,44 @@
+     }
+     lines
+ }
+ 
++/// Only the text box changes. The arrows and their pointer targets use
++/// the whole row. Their size follows the row height at each text scale.
++fn spire_arrow_text(row: &Control, inner: [f32; 4]) -> [f32; 4] {
++    let [minus, plus] = arrow_rects(row);
++    let [x, y, width, height] = inner;
++    let left = x.max(minus[0] + minus[2] + 2.0);
++    let right = (x + width).min(plus[0] - 2.0);
++    [left, y, (right - left).max(0.0), height]
++}
++
++#[cfg(test)]
++mod spire_arrow_layout {
++    use super::*;
++
++    #[test]
++    fn text_clears_the_hit_areas_and_respects_the_original_insets() {
++        let mut row = Control::default();
++        row.extent.left = 20;
++        row.extent.width = 300;
++        for height in [36, 43, 54] {
++            row.extent.height = height;
++            let [minus, plus] = arrow_rects(&row);
++            let inner = [20.0, 3.0, 300.0, height as f32 - 6.0];
++            let [l, t, w, h] = spire_arrow_text(&row, inner);
++            assert!(w > 0.0 && l > minus[0] + minus[2] && l + w < plus[0]);
++            assert_eq!((t, h), (inner[1], inner[3]));
++            assert_eq!(arrow_at(&row, l), 0);
++            assert_eq!(arrow_at(&row, l + w), 0);
++            let inset = [92.0, 3.0, 144.0, inner[3]];
++            assert_eq!(spire_arrow_text(&row, inset), inset);
++        }
++        row.extent.width = 40;
++        assert_eq!(spire_arrow_text(&row, rect_of(&row))[2], 0.0);
++    }
++}
++
+ /// In a proportional font the two set numbers can wrap differently.
+ /// Use the wider digit to decide both breaks, only when two rows fit.
+ fn spire_pair(words: &mut [u8], font: &Font, rect: [f32; 4]) {
+     let [_, _, width, height] = rect;
+--- a/crates/ui/src/screens/combat_options.rs
++++ b/crates/ui/src/screens/combat_options.rs
+@@ -490,8 +490,9 @@
+                 text: strings::option(&line.name, &words),
+                 look: Look {
+                     unmarked: true,
+                     greyed: alone,
++                    fit_arrows: true,
+                     ..Look::default()
+                 },
+                 arrows: true,
+                 ..Row::default()
+@@ -504,8 +505,9 @@
+         } => Row {
+             text: strings::option(&line.name, &values[step_at(vm, key, values, default)].1),
+             look: Look {
+                 unmarked: true,
++                fit_arrows: key == CONTROLS_PRESET_KEY,
+                 ..Look::default()
+             },
+             arrows: true,
+             ..Row::default()
+@@ -565,8 +567,26 @@
+     };
+     ListView {
+         rows: lines(vm).iter().map(row).collect(),
+         ..ListView::default()
++    }
++}
++
++#[cfg(test)]
++mod spire_arrow_options {
++    use super::*;
++
++    #[test]
++    fn selector_and_preset_fit_even_when_switching_is_locked() {
++        let mut vm = ViewModel::default();
++        for fixed in [false, true] {
++            vm.combat.combat_mode_fixed = fixed;
++            let rows = list_rows(&vm).rows;
++            let count = if fixed { 1 } else { 2 };
++            assert!(rows.len() > count);
++            assert!(rows[..count].iter().all(|row| row.arrows && row.look.fit_arrows));
++            assert!(rows[count..].iter().all(|row| !row.look.fit_arrows));
++        }
+     }
+ }
+ 
+ #[cfg(test)]

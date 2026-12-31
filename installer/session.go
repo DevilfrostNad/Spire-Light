@@ -78,7 +78,7 @@ func loadSession(root string, i installation) (session, error) {
 	variant := installedVariant(root, i)
 	s.edgeSupport = variant != ""
 	s.guardSupport = guardedPlayer(variant)
-	s.tapSupport = variant == tapVersion
+	s.tapSupport = tapPlayer(variant)
 	s.lensSupport = variant == testLens || combinedPlayer(variant)
 	s.speechSupport = variant == testSpeech || combinedPlayer(variant)
 	if !i.Enhanced {
