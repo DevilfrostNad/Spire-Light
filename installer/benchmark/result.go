@@ -22,6 +22,9 @@ type Result struct {
 	BakedFallback                        bool
 	EdgeFilters, Motion                  string
 	LightmapGuard, RoomGuard, WaterGuard bool
+	ReflectionSample                     bool
+	ReflectionsRequested                 bool
+	measuredSize                         string
 	MetalFill                            bool
 	RaysRequested, RaysActive            bool
 	RayOptions                           string
@@ -283,7 +286,12 @@ type snapshot struct {
 			Module string
 			Tick   int64
 		}
-		Pipelines  struct{ Failed int }
+		Pipelines struct{ Failed, Waiting, Total int }
+		UI        struct{ Window []float64 }
+		FrameGen  struct {
+			Action    string
+			Generated *int `json:"generated_frames"`
+		} `json:"frame_gen"`
 		Characters poseTotals
 		Water      waterStats `json:"spire_water"`
 		Depth      depthStats `json:"depth_prepass"`
@@ -334,6 +342,19 @@ func (scene Scene) readDump(path string) (snapshot, error) {
 	return s, nil
 }
 
+// A paired reflection measurement needs evidence of native rendered frames
+// at the requested size. Keep legacy single runs usable without these fields.
+func (s snapshot) sampleSize() string {
+	f := s.Facts
+	w := f.UI.Window
+	if len(w) != 2 || w[0] < 16 || w[1] < 16 || w[0] > 8192 || w[1] > 8192 ||
+		f.Pipelines.Total <= 0 || f.Pipelines.Waiting != 0 || f.Pipelines.Failed != 0 ||
+		f.FrameGen.Action != "disabled" || f.FrameGen.Generated == nil || *f.FrameGen.Generated != 0 {
+		return ""
+	}
+	return fmt.Sprintf("%gx%g", w[0], w[1])
+}
+
 func (scene Scene) readResult(folder string) (Result, error) {
 	start, err := scene.readDump(filepath.Join(folder, "start.json"))
 	if err != nil {
@@ -359,9 +380,14 @@ func (scene Scene) readResult(folder string) (Result, error) {
 	if scene == Taris {
 		poseMS, posed = poseMeans(start.Facts.Characters, end.Facts.Characters, frames)
 	}
+	measured := start.sampleSize()
+	if measured != end.sampleSize() {
+		measured = ""
+	}
 	water := scene == Manaan && start.Facts.Water.active() && end.Facts.Water.active()
 	return Result{
-		PoseMS: poseMS, Posed: posed,
+		measuredSize: measured,
+		PoseMS:       poseMS, Posed: posed,
 		WaterActive:  water,
 		DepthFull:    scene == Manaan && fullDepth(start.Facts.Depth, end.Facts.Depth, frames),
 		WaterSSR:     water && start.Facts.Water.SSR && end.Facts.Water.SSR,

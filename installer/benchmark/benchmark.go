@@ -167,6 +167,8 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 		return Result{}, err
 	}
 	res.Size = size
+	res.ReflectionsRequested = settings["display.rt_reflections"] == "true"
+	res.ReflectionSample = cfg.Scene == Manaan && res.measuredSize == size && settings["display.msaa"] == "taa" && settings["display.frame_gen"] == "off"
 	res.MergeTransparency = cfg.MergeTransparency
 	res.GuardTransparency = cfg.GuardTransparency && !cfg.MergeTransparency
 	if res.GuardTransparency {

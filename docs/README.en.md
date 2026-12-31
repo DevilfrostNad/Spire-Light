@@ -52,6 +52,8 @@ To bring out details on armor and droids in shadow, try **Графика → Э�
 
 The optional [deep water filter](field-tests.md#просвечивание-пены-на-манаане) in the source launcher reduces the bright arc caused by foam showing through a second water surface at Ahto City. The FPS test now includes a Manaan camera. When used with MSAA, the filter requests a full depth prepass throughout the game, which may affect performance.
 
+Under **Трассировка лучей**, select **Сравнить отражения RT** for [four Manaan timing runs](field-tests.md#сравнение-времени-кадра-с-отражениями-rt). The test keeps ray-traced shadows on and switches RT reflections off, on, on and off in temporary profiles. A separate [image comparison](field-tests.md#отражения-за-границей-экрана) measured the contribution of off-screen geometry on Manaan and Lehon.
+
 Source builds from `main` now include [FPS tests on Dantooine, the Endar Spire, Manaan and Taris](../installer/README.md#тест-fps), [optional lightmap seam protection](field-tests.md#стыки-на-песке), tone mapping, exposure and [ray tracing controls](field-tests.md#трассировка-лучей). On [Taris](field-tests.md#патруль-в-верхнем-городе), the report shows the time spent updating character poses per frame. The FPS report also checks for active tracing on both measurement boundaries. The experimental SSR and contact filters require a new engine build. The downloads above are the existing releases.
 
 ## In-game testing

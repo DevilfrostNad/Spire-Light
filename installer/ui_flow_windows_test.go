@@ -295,6 +295,7 @@ func TestSetupEXE(t *testing.T) {
 	click("Сбросить цвет")
 	button("0 EV")
 	click("Трассировка лучей")
+	button("Сравнить отражения RT")
 	click("Тени · Ультра")
 	control("STATIC", "Выбрано «Ультра». Проверьте статус трассировки в отчёте теста FPS.")
 	click("Тени · Высокие")

@@ -96,10 +96,11 @@ func (h *hub) rayPage() {
 	h.lightPairs(rays, 226, rayRows)
 	h.sub(rays, "Проверка работы", 344)
 	h.line(rays, "rayHint", "", 383)
-	h.line(rays, "", "На видеокарте без поддержки RT движок может сохранить обычные тени.", 411)
-	h.line(rays, "", "Для отражений RT включите отражения в разделе «Графика».", 439)
-	h.btn(rays, "", "К свету и воде", 264, 497, 328, 43, "", func() { h.show(colour) })
-	h.btn(rays, "", "Тест FPS", 622, 497, 328, 43, "accent", func() { h.show(speed) })
+	h.line(rays, "", "Для отражений RT включите отражения в разделе «Графика».", 411)
+	h.line(rays, "", "Сравнение на Манаане запустит 4 теста с TAA и тенями «Ультра» без записи настроек.", 439)
+	h.btn(rays, "", "К свету и воде", 264, 497, 211, 43, "", func() { h.show(colour) })
+	h.btn(rays, "", "Сравнить отражения RT", 487, 497, 269, 43, "accent", h.measureReflections)
+	h.btn(rays, "", "Тест FPS", 768, 497, 182, 43, "", func() { h.show(speed) })
 }
 
 func (s session) canEnableRays() bool {

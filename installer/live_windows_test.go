@@ -243,6 +243,17 @@ func TestLiveTaris(t *testing.T) {
 	}
 }
 
+func TestLiveReflections(t *testing.T) {
+	s := liveBenchmarkProfile(t, "SPIRE_LIVE_REFLECTIONS")
+	s.settings["game.combat_mode"] = classic
+	for _, size := range []string{"1280x720", "1920x1080"} {
+		s.settings["display.size"] = size
+		r, err := s.compareReflections(context.Background(), nil)
+		testOK(t, err)
+		t.Log(r.String())
+	}
+}
+
 func TestLiveMetal(t *testing.T) {
 	s := liveBenchmarkProfile(t, "SPIRE_LIVE_METAL")
 	s.settings["display.msaa"] = "taa"
