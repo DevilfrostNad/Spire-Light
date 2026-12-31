@@ -354,23 +354,32 @@ func (h *hub) applyUpdates(automatic bool) {
 			}
 		}
 		r.local, _ = mods.Catalog(s.root)
+		var launchErr error
+		if path != "" {
+			launchErr = h.beginUpgrade(ctx, path, r.app, notices, prog)
+			notices = nil
+		}
+		cancelled := ctx.Err() != nil
 		return func() {
 			h.s = s
 			h.versions = r
+			if launchErr == nil && path != "" {
+				postMsg.Call(h.hwnd, 0x10, 0, 0)
+				return
+			}
 			h.refresh()
+			if cancelled {
+				h.message("Операция отменена")
+				return
+			}
+			if launchErr != nil {
+				h.fail(launchErr)
+				return
+			}
 			if len(notices) > 0 {
 				alert(h.hwnd, strings.Join(notices, "\n\n"), 0x40)
 			}
-			if path != "" {
-				if err := beginUpgrade(path, r.app); err != nil {
-					feed.Cleanup(path)
-					h.fail(err)
-					return
-				}
-				postMsg.Call(h.hwnd, 0x10, 0, 0)
-			} else {
-				h.message("Проверка завершена")
-			}
+			h.message("Проверка завершена")
 		}, nil
 	})
 }

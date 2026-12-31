@@ -32,7 +32,11 @@ func smokeHandoff(t *testing.T, ctx context.Context, exe, local, root string, ol
 	child := exec.CommandContext(ctx, path, "--apply-release", old.Version, hash)
 	child.Env = append(os.Environ(), "LOCALAPPDATA="+local)
 	child.Dir = work
-	testOK(t, child.Run())
+	testOK(t, withInstallerLock(path, func() error {
+		checkReadLock(t, path)
+		return child.Start()
+	}))
+	testOK(t, child.Wait())
 	now, err := readRecord(root)
 	testOK(t, err)
 	if now.Version != version || now.Preset != "lite" || now.Files["Spire Light.exe"] != hash {

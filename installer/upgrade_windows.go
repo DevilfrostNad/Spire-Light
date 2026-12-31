@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"spirelight/feed"
@@ -24,17 +25,88 @@ func acquire(wait bool) (func(), bool) {
 		time.Sleep(120 * time.Millisecond)
 	}
 }
-func beginUpgrade(path string, r feed.Release) error {
-	if err := feed.Verify(context.Background(), r, path); err != nil {
+
+// Keep the downloaded EXE read-only through the final digest check, UI
+// handoff and process creation. The caller owns cleanup until Start succeeds.
+func withVerifiedInstaller(ctx context.Context, path string, r feed.Release, start func(*exec.Cmd) error) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	cmd := exec.Command(path, "--apply-release", version, r.SHA256)
-	cmd.Dir = filepath.Dir(path)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
+	return withInstallerLock(path, func() error {
+		if err := feed.Verify(ctx, r, path); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		cmd := exec.Command(path, "--apply-release", version, r.SHA256)
+		cmd.Dir = filepath.Dir(path)
+		return start(cmd)
+	})
 }
+
+func withInstallerLock(path string, fn func() error) error {
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	handle, err := syscall.CreateFile(name, syscall.GENERIC_READ, syscall.FILE_SHARE_READ,
+		nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		return err
+	}
+	defer syscall.CloseHandle(handle)
+	return fn()
+}
+
+// Acknowledge a window action on the UI thread. The worker keeps the
+// launcher busy, so the existing event timer can recover a lost wake-up.
+func (h *hub) upgradeStep(ctx context.Context, action func()) error {
+	done := make(chan struct{})
+	h.async(func() {
+		defer close(done)
+		if ctx.Err() == nil {
+			action()
+		}
+	})
+	<-done
+	return ctx.Err()
+}
+
+// Run on the update worker. Present any mod notices before starting the
+// installer's 20-second wait for this launcher to release its instance lock.
+func (h *hub) beginUpgrade(ctx context.Context, path string, r feed.Release, notices []string, progress func(int, string)) (err error) {
+	defer func() {
+		if err != nil {
+			_ = feed.Cleanup(path)
+		}
+	}()
+	if len(notices) > 0 {
+		if err := h.upgradeStep(ctx, func() {
+			alert(h.hwnd, strings.Join(notices, "\n\n"), 0x40)
+		}); err != nil {
+			return err
+		}
+	}
+	progress(100, "Повторно проверяем установщик перед запуском…")
+	return withVerifiedInstaller(ctx, path, r, func(cmd *exec.Cmd) error {
+		// Respect Cancel even if the click arrived during final verification.
+		// Once the handoff is committed the installer owns the next step.
+		if err := h.upgradeStep(ctx, func() {
+			h.cancel = nil
+			enableWin.Call(h.cancelButton, 0)
+			h.message("Запускаем установщик…")
+		}); err != nil {
+			return err
+		}
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		_ = cmd.Process.Release()
+		return nil
+	})
+}
+
 func (s installer) applyRelease(previous, expected string) error {
 	// This local executable may itself be a preview during the installer
 	// smoke test. Network upgrades always select stable releases only.
