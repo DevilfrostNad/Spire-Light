@@ -48,6 +48,8 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 
 **Green flashes behind the first door.** When turning the camera on a Radeon 890M, we found large green patches in [40 of 64 frames](field-tests.md#дым-при-повороте-камеры) with transparent layers merged. We found none in 64 frames with separate layers, the default in the candidate. Isolated dots still appeared against the planet outside the bridge windows.
 
+To enlarge subtitles and menus, go to **Графика → Эффекты → Масштаб и кадры → Текст меню и диалогов**. Use **−** and **+** for 80–150 % or click the percentage to reset to 100 %. At 720p, try [120 %](field-tests.md#масштаб-текста-в-диалоге-и-экипировке) first. Higher settings can hide weapon set numbers. To brighten faces in shadow, enable **Кожа, глаза и волосы**, set **Свет в тёмных зонах** to 35 % and turn on **[Свет на лицах](field-tests.md#свет-на-лицах-в-первой-беседе)** on the Graphics page.
+
 The source launcher includes [three external mod profiles](../installer/README.md#моды). Each slot saves the enabled packages in load order. Applying an empty slot disables external packages and keeps their files. The launcher checks package versions and contents before restoring a set. Built-in graphics, community models, translations and K1R are separate.
 
 To bring out details on armor and droids in shadow, try **Графика → Эффекты → Свет в тёмных зонах → 35 %** and enable **Подсветка металла**. This optional [lighting adjustment](field-tests.md#подсветка-металла-на-тарисе) requires Enhanced lighting and the 1.3 development engine. It uses environment maps as a material hint, so it may affect other reflective surfaces.

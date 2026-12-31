@@ -7,6 +7,47 @@ import (
 	"spirelight/discover"
 )
 
+func TestTextScaleIndependentAndBounded(t *testing.T) {
+	s := session{settings: discover.Settings("high")}
+	s.settings["display.small_fonts"] = "large"
+	s.settings["display.msaa"] = "fsr_quality"
+	s.settings["display.size"] = "1280x720"
+	orig := maps.Clone(s.settings)
+	if s.textPercent() != 100 || !maps.Equal(s.settings, orig) {
+		t.Fatal("reading text scale changed defaults")
+	}
+	for _, v := range []string{"110", "120", "130", "140", "150", "150"} {
+		s.changeText(1)
+		orig[textScaleKey] = v
+		if !maps.Equal(s.settings, orig) {
+			t.Fatal("increase", v)
+		}
+	}
+	for _, v := range []string{"140", "130", "120", "110", "100", "90", "80", "80"} {
+		s.changeText(-1)
+		orig[textScaleKey] = v
+		if !maps.Equal(s.settings, orig) {
+			t.Fatal("decrease", v)
+		}
+	}
+	for _, unexpected := range []string{"", "085", "090", " 80", "110%", "99", "115", "200", "auto"} {
+		s.settings[textScaleKey] = unexpected
+		if s.textPercent() != 100 || s.settings[textScaleKey] != unexpected {
+			t.Fatal("changed unknown setting", unexpected)
+		}
+		s.changeText(0)
+		orig[textScaleKey] = "100"
+		if !maps.Equal(s.settings, orig) {
+			t.Fatal("reset changed other settings")
+		}
+	}
+	s.changeText(1)
+	s.portable60()
+	if s.textPercent() != 110 {
+		t.Fatal("portable mode changed text scale")
+	}
+}
+
 func TestScaleModes(t *testing.T) {
 	s := session{settings: discover.Settings("high")}
 	for _, v := range []string{"taa", "fsr_native", "fsr_quality", "fsr_balanced", "fsr_performance", "fsr_ultra_performance"} {

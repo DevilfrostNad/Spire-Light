@@ -312,6 +312,17 @@ func TestSetupEXE(t *testing.T) {
 	click("К эффектам")
 	click("Масштаб и кадры")
 	button("FSR · Качество")
+	control("STATIC", "Текст меню и диалогов")
+	button("100 %")
+	click("−")
+	control("STATIC", "Нажмите на число для сброса.")
+	click("90 %")
+	button("100 %")
+	click("+")
+	button("110 %")
+	control("STATIC", "Текст обрезан? Нажмите на число.")
+	click("+")
+	button("120 %")
 	click("MSAA 2×")
 	control("STATIC", "Выбрано MSAA 2×. Чтобы вернуть объёмный свет и отражения, выберите TAA.")
 	click("MSAA 4×")
@@ -329,6 +340,7 @@ func TestSetupEXE(t *testing.T) {
 	click("TAA · Исходное")
 	control("STATIC", "Выбран режим «TAA · Исходное». Генерация может увеличить задержку.")
 	click("Профиль 60 FPS")
+	button("120 %")
 	button("60")
 	control("STATIC", "Выбран режим «FSR · Качество». Генерация может увеличить задержку.")
 	click("К эффектам")
@@ -395,7 +407,7 @@ func TestSetupEXE(t *testing.T) {
 	if state.p.Preset != "lite" || state.settings["game.combat_mode"] != classic {
 		t.Fatal("launcher did not persist changes")
 	}
-	if state.settings["display.msaa"] != "fsr_quality" || state.settings["display.frame_gen"] != "off" || state.settings["display.frame_limit"] != "60" || state.settings["display.effects"] != "low" {
+	if state.settings[textScaleKey] != "120" || state.settings["display.msaa"] != "fsr_quality" || state.settings["display.frame_gen"] != "off" || state.settings["display.frame_limit"] != "60" || state.settings["display.effects"] != "low" {
 		t.Fatal("portable settings did not persist")
 	}
 	if state.p.Motion.Feet != "collision" || state.p.Motion.FreezeCloth || state.p.Motion.FreezeSway {

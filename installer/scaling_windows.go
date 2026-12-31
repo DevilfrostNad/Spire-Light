@@ -1,6 +1,60 @@
 package main
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
+
+// Match KJK TextScale::PERCENTS. This setting changes menu and dialogue
+// text together and is independent of the render resolution and presets.
+const textScaleKey = "display.text_scale"
+
+func (s session) textPercent() int {
+	value, err := strconv.Atoi(s.settings[textScaleKey])
+	if err == nil && value >= 80 && value <= 150 && value%10 == 0 && strconv.Itoa(value) == s.settings[textScaleKey] {
+		return value
+	}
+	return 100
+}
+
+func (s *session) changeText(step int) {
+	switch step {
+	case -1, 1:
+		s.settings[textScaleKey] = strconv.Itoa(min(150, max(80, s.textPercent()+step*10)))
+	case 0:
+		s.settings[textScaleKey] = "100"
+	}
+}
+
+func (h *hub) textControls() {
+	h.txt(scaling, "", "Текст меню и диалогов", 264, 380, 192, 40, 16, snow, false)
+	for _, button := range []struct {
+		key, caption   string
+		x, width, step int
+	}{
+		{"textDown", "−", 460, 48, -1},
+		{"textReset", "", 516, 96, 0},
+		{"textUp", "+", 620, 48, 1},
+	} {
+		h.btn(scaling, button.key, button.caption, button.x, 380, button.width, 40, "", func() {
+			h.change(func(s *session) { s.changeText(button.step) })
+		})
+	}
+	h.txt(scaling, "textHint", "", 682, 380, 268, 40, 15, soft, false)
+}
+
+func (h *hub) refreshText() {
+	pct := h.s.textPercent()
+	h.put("textReset", strconv.Itoa(pct)+" %")
+	h.put("textHint", choose(pct > 100, "Текст обрезан? Нажмите на число.", "Нажмите на число для сброса."))
+	for key, available := range map[string]bool{"textDown": pct > 80, "textUp": pct < 150} {
+		var enabled uintptr
+		if available && !h.busy {
+			enabled = 1
+		}
+		enableWin.Call(h.fields[key], enabled)
+	}
+}
 
 var frameLimit = graphicOption{"display.frame_limit", "Лимит FPS", []string{"0", "30", "40", "60", "90", "120", "144"}, []string{"Выкл.", "30", "40", "60", "90", "120", "144"}}
 
@@ -75,8 +129,8 @@ func (h *hub) scalingPage() {
 		h.change(func(s *session) { s.nextLimit() })
 	})
 	h.line(scaling, "scaleHint", "", 327)
-	h.line(scaling, "", "Тест FPS всегда измеряет базовую частоту без генерации и лимита.", 357)
-	h.sub(scaling, "Готовые настройки", 391)
+	h.line(scaling, "", "Тест FPS всегда измеряет базовую частоту без генерации и лимита.", 352)
+	h.textControls()
 	h.line(scaling, "", "MSAA 2× и 4× отключают генерацию кадров, объёмный свет, SSR и RT.", 426)
 	h.line(scaling, "", "Профиль 60 FPS включает FSR «Качество» и низкие эффекты без генерации.", 454)
 	h.btn(scaling, "", "К эффектам", 264, 497, 222, 43, "", func() { h.show(effects) })
@@ -91,6 +145,7 @@ func (h *hub) scalingPage() {
 }
 
 func (h *hub) refreshScaling() {
+	h.refreshText()
 	aa := strings.TrimSpace(h.s.settings["display.msaa"])
 	for _, m := range scaleModes {
 		h.active[h.fields["scale_"+m.value]] = aa == m.value
