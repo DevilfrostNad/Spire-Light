@@ -134,13 +134,14 @@ func (h *hub) selectMod(delta int) {
 	}
 }
 func (h *hub) refreshMods() {
-	if !h.demo && h.page == addons {
+	if !h.demo && (h.page == addons || h.page == catalog) {
 		rows, err := mods.List(h.root)
 		if err != nil {
 			h.message(err.Error())
 		}
 		h.items = rows
 	}
+	h.put("containerPack", choose(h.containerIndex() >= 0, "К пакету звуков", "Добавить звуки K1"))
 	allowed := func(k string, ok bool) {
 		var x uintptr
 		if ok {
@@ -165,6 +166,33 @@ func (h *hub) refreshMods() {
 	h.put("modName", fmt.Sprintf("%d / %d    ·    %s    ·    %s    %s", h.cursor+1, n, choose(m.Enabled, "Вкл.", "Выкл."), m.Name, choose(m.IsNexus(), "·  Nexus", m.Version)))
 	h.put("enable", choose(m.Enabled, "Отключить", "Включить"))
 }
+func (h *hub) containerIndex() int {
+	for n, m := range h.items {
+		if m.ID == mods.ContainerID {
+			return n
+		}
+	}
+	return -1
+}
+
+func (h *hub) containerPack() {
+	// Jump to an existing import, even one the player disabled. Never
+	// replace or re-enable a mod based on its ID alone.
+	if n := h.containerIndex(); n >= 0 {
+		h.cursor = n
+		h.show(addons)
+		return
+	}
+	h.work("Добавляем звуки K1…", false, func(_ context.Context, s session, _ func(int, string)) (func(), error) {
+		_, err := mods.AddContainerSounds(s.root)
+		return func() {
+			h.cursor = h.containerIndex()
+			h.show(addons)
+			h.message("Звуки ящика и шкафа включены. Проверьте конфликты модов.")
+		}, err
+	})
+}
+
 func (h *hub) importMod(path string) {
 	h.work("Проверяем файлы мода…", false, func(_ context.Context, s session, _ func(int, string)) (func(), error) {
 		entry, err := mods.Import(s.root, path)

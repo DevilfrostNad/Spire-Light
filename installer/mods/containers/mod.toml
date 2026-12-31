@@ -1,0 +1,12 @@
+[mod]
+id = "sl-container-sounds"
+name = "Spire Light - Container sounds"
+version = "0.1.0"
+game = "k1"
+engine_api = "0.4"
+tier = 1
+description = "Use existing K1 sounds for a plastic crate lock and a large locker closing."
+authors = ["Spire Light"]
+
+[capabilities]
+records = true

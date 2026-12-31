@@ -1,0 +1,9 @@
+[[records]]
+record = "k1:2da/placeableobjsnds/plc_plstccrt"
+[records.fields]
+locked = "pl_plastic_lock"
+
+[[records]]
+record = "k1:2da/placeableobjsnds/plc_lockerlg"
+[records.fields]
+closed = "pl_lockrlg_close"
