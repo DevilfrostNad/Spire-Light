@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from build_contact import DROID, DROID_SHA, PATCH, PATCH_SHA, SUPPORT, SUPPORT_SHA, rules
+from build_contact import DROID, DROID_SHA, FAR, FAR_SHA, PATCH, PATCH_SHA, SUPPORT, SUPPORT_SHA, rules
 
 
 class ContactPatch(unittest.TestCase):
@@ -63,6 +63,26 @@ class ContactPatch(unittest.TestCase):
                       '!self.staged', 'grounding.is_none()', 'visible.normal.z >= 0.999'):
             self.assertIn(token, added)
         self.assertEqual(rules(support=True).SPIRE, rules().SPIRE + ".support." + SUPPORT_SHA[:12])
+
+    def test_off_screen_pose_trial(self):
+        blob = FAR.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), FAR_SHA)
+        lines = blob.decode().splitlines()
+        self.assertEqual([s[6:] for s in lines if s.startswith("+++ b/")],
+                         ["crates/game/src/cast.rs", "crates/game/src/play_view.rs"])
+        self.assertFalse(any(s.startswith("-") and not s.startswith("--- a/") for s in lines))
+        added = "\n".join(s[1:] for s in lines if s.startswith("+") and not s.startswith("+++"))
+        for token in ('var("KJK_SPIRE_FAR_POSES").is_ok_and(|v| v == "1")', 'fast && distance > POSE_RANGE',
+                      '!shows && !seen(at, IN_VIEW_RADIUS)', 'std::time::Duration::from_millis(32)',
+                      'if self.spire_far_trial', 'is_multiple_of(2 * FAR_EVERY)', 'self.spire_far_held += 1',
+                      'self.spire_times = [None; FAR_EVERY]', '"spire_far_due": view.cast.spire_far_due'):
+            self.assertIn(token, added)
+        self.assertEqual(added.count("continue;"), 1)
+        self.assertIn("} else if (id.0 as usize + round).is_multiple_of(FAR_EVERY) {", blob.decode())
+        with self.assertRaises(ValueError):
+            rules(far=True)
+        self.assertEqual(rules(support=True, far=True).SPIRE,
+                         rules(support=True).SPIRE + ".far." + FAR_SHA[:12])
 
     def test_private_version(self):
         build = rules()

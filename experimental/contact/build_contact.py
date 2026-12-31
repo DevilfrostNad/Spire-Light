@@ -11,20 +11,25 @@ DROID = Path(__file__).with_name("Spire-Light-Droid-K1.patch")
 DROID_SHA = "fac457a97e60ed5bafd118c8890c1614778f04f25cb35cf30a858b320b44d62d"
 SUPPORT = Path(__file__).with_name("Spire-Light-Support-K1.patch")
 SUPPORT_SHA = "765ab18b89306783442b9fec830747f1d6a6939323c0551c0eb6c7d7dabb9afa"
+FAR = Path(__file__).with_name("Spire-Light-FarPoses-K1.patch")
+FAR_SHA = "a528e5f22abd71e1a42344c8cdf3638a9eaae57a44b0089f571e98f21333972c"
 
 
-def rules(*, support=False):
+def rules(*, support=False, far=False):
     spec = importlib.util.spec_from_file_location("contact_engine", ROOT / "installer/engine/build.py")
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
     build.SPIRE += "-contact." + PATCH_SHA[:12] + ".droid." + DROID_SHA[:12]
     if support:
         build.SPIRE += ".support." + SUPPORT_SHA[:12]
+    if far:
+        build.require(support, "Use far poses only after the support patch")
+        build.SPIRE += ".far." + FAR_SHA[:12]
     return build
 
 
 def main():
-    build = rules(support=True)
+    build = rules(support=True, far=True)
     build.require(sys.platform == "win32", "Build the contact player on Windows x64")
     out = ROOT / "artifacts/Spire-Light-Contact-Test.zip"
     out.parent.mkdir(exist_ok=True)
@@ -37,6 +42,7 @@ def main():
         build.apply_checked(source, PATCH, PATCH_SHA, "contact")
         build.apply_checked(source, DROID, DROID_SHA, "droid contact")
         build.apply_checked(source, SUPPORT, SUPPORT_SHA, "visible floor and droid stance trial")
+        build.apply_checked(source, FAR, FAR_SHA, "off-screen posing trial")
         build.compile_player(source, stage)
         build.smoke(stage, work)
         build.pack(stage, out)

@@ -1,0 +1,76 @@
+--- a/crates/game/src/cast.rs
++++ b/crates/game/src/cast.rs
+@@ -4006,6 +4006,10 @@
+     /// Frames posed so far: whose turn it is beyond the nearest.
+     round: usize,
+     small_posed: BTreeMap<SimId, std::time::Instant>,
++    pub spire_far_trial: bool,
++    pub spire_far_due: u64,
++    pub spire_far_held: u64,
++    spire_times: [Option<std::time::Instant>; FAR_EVERY],
+     /// The dead, falling and fallen.
+     pub ragdolls: Ragdolls,
+     /// Limbs cut off this frame, for the scene to part their bodies'
+@@ -4181,6 +4185,10 @@
+             totals: PoseTotals::default(),
+             round: 0,
+             small_posed: BTreeMap::new(),
++            spire_far_trial: std::env::var("KJK_SPIRE_FAR_POSES").is_ok_and(|v| v == "1"),
++            spire_far_due: 0,
++            spire_far_held: 0,
++            spire_times: [None; FAR_EVERY],
+             ragdolls: Ragdolls::default(),
+             cuts: Vec::new(),
+             eye: None,
+@@ -4356,6 +4364,9 @@
+         }
+         self.cuts.clear();
+         self.small_posed.clear();
++        self.spire_far_due = 0;
++        self.spire_far_held = 0;
++        self.spire_times = [None; FAR_EVERY];
+         self.holdings.reset(kept, commands)
+     }
+ 
+@@ -5626,6 +5637,10 @@
+         small_posed.retain(|id, _| near.iter().any(|&(_, near, ..)| near == *id));
+         self.round = self.round.wrapping_add(1);
+         let round = self.round;
++        // Only thin the last, round-robin group if its previous four
++        // frames together took less than 32 ms. A pause resets the test.
++        let prior = self.spire_times[round % FAR_EVERY].replace(now);
++        let fast = prior.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_millis(32));
+         let mut posed: Vec<SimId> = me.into_iter().collect();
+         let (mut close, mut in_view) = (0, 0);
+         for &(distance, id, at, height) in &near {
+@@ -5647,6 +5662,18 @@
+                 in_view += 1;
+                 posed.push(id);
+             } else if (id.0 as usize + round).is_multiple_of(FAR_EVERY) {
++                // Trial on a separate QA player. Never defer someone near
++                // the camera, in view, or able to cast into it. If the
++                // view or distance changes, the earlier branches take over.
++                if fast && distance > POSE_RANGE && !shows && !seen(at, IN_VIEW_RADIUS) {
++                    self.spire_far_due += 1;
++                    if self.spire_far_trial
++                        && !(id.0 as usize + round).is_multiple_of(2 * FAR_EVERY)
++                    {
++                        self.spire_far_held += 1;
++                        continue;
++                    }
++                }
+                 // Turns by id, which stays put as the order by distance shifts.
+                 posed.push(id);
+             }
+--- a/crates/game/src/play_view.rs
++++ b/crates/game/src/play_view.rs
+@@ -3854,6 +3854,9 @@
+                 "posed_sum": view.cast.totals.posed,
+                 "pose_ms_sum": view.cast.totals.ms,
+                 "pose_frames": view.cast.totals.frames,
++                "spire_far_trial": view.cast.spire_far_trial,
++                "spire_far_due": view.cast.spire_far_due,
++                "spire_far_held": view.cast.spire_far_held,
+                 "arms_ms": view.cast.arms_ms,
+                 "ragdolls": view.cast.ragdolls.counts(),
+                 "lying": fading.lying(),
