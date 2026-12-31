@@ -84,8 +84,7 @@ func TestPackagedK1(t *testing.T) {
 				s.settings[k] = v
 			}
 			if mode == "ja" {
-				s.settings["install.ja"] = ja
-				s.settings["game.combat_mode"] = "ja"
+				s.selectAcademy(ja, true)
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 			defer cancel()
@@ -108,6 +107,24 @@ func TestPackagedK1(t *testing.T) {
 			if !slices.Contains(cmd.Env, "KJK_SPIRE_LAYER_GUARD="+map[bool]string{true: "on", false: "off"}[guard]) {
 				t.Fatal("incorrect guard option")
 			}
+			// Exercise the exact shader selection used by the launcher.
+			testOK(t, s.shaders().Attach(cmd, filepath.Join(root, "User"), reparse))
+			var shaderDir string
+			for _, entry := range cmd.Environ() {
+				if path, ok := strings.CutPrefix(entry, "KJK_SHADER_DIR="); ok {
+					shaderDir = path
+				}
+			}
+			if (shaderDir != "") != guard {
+				t.Fatal("strict shader selection disagrees with profile")
+			}
+			if guard {
+				info, err := os.Lstat(filepath.Join(shaderDir, "legacy_blend.wesl"))
+				testOK(t, err)
+				if !info.Mode().IsRegular() || reparse(info) || info.Size() == 0 {
+					t.Fatal("missing verified layer shader")
+				}
+			}
 			// The default player log only includes warnings. Require positive
 			// evidence of INFO output even when checking that the guard is off.
 			cmd.Env = append(cmd.Env, "RUST_LOG=info", "KJK_STORE="+filepath.Join(base, "store"), "KJK_MOVIES=0", "KJK_MUTE=1", "KJK_NO_SPLASH=1", "KJK_UNCAPPED=1")
@@ -127,6 +144,9 @@ func TestPackagedK1(t *testing.T) {
 			}
 			if bytes.Contains(log, []byte("INFO game_render::legacy_blend: Spire Light layer guard active")) != guard {
 				t.Fatal("guard activation disagrees with profile")
+			}
+			if guard && !bytes.Contains(log, []byte("INFO kjk_game::shader_checks: KJK_SHADER_DIR: the shaders it holds are read from "+shaderDir)) {
+				t.Fatal("missing evidence of the strict shader directory")
 			}
 			testOK(t, s.ready())
 		})
