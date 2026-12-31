@@ -16,7 +16,7 @@ NEXT_SHA = "c3d538cf7a698f01891fee646fb61d4756e059f809bcf264bdeddf3c6e73e874"
 ROUND = Path(__file__).with_name("Spire-Light-Round-K1.patch")
 ROUND_SHA = "ff9a70b2ee433e9f40dc8ce0d2fe4a6f4f8bcf9c33171aadb3bec6d1e8c9561c"
 STEER = Path(__file__).with_name("Spire-Light-Steer-K1.patch")
-STEER_SHA = "e5071987eb5c9d2027239b13ce668726e64415322e3591b141fefb0cdeba664c"
+STEER_SHA = "1471e4b8c43127407677e11a13c1283bdf921b06e1d212196d67bcf05f5e65f0"
 
 
 def rules(*, trace=False, next_candidate=False, rounds=False, steer=False):

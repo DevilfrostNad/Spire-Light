@@ -15,6 +15,46 @@ def trace(offset=0):
     return rows + [f"spire-qa stuck ms={6144 + offset} foe=SimId(9) distance=2.40 hp=1800 elapsed=6000", FINISH]
 
 
+def movement(walker=False):
+    for line in trace():
+        if line.startswith("spire-qa step"):
+            stamp = line.split()[2]
+            yield (f"spire-qa steer {stamp} actor=0 foe=9 ground=true held=false forward=0 right=0 "
+                   "range=1800 x=15 y=20 z=4 dx=-2400 dy=0 dz=-7")
+            if walker:
+                yield (f"spire-qa walker {stamp} actor=0 foe=9 ground_goal=-2400,0,-7 goal=-2400,0,-7 "
+                       "has_waypoint=false waypoint=0,0,0 next=false link=false beside=true stuck=false "
+                       "stage=0 stalls=1 bumps=0 since=123 direct=1")
+            yield f"spire-qa body {stamp} actor=0 who=0 space=350 still=false dx=0 dy=0 dz=0"
+            yield f"spire-qa body {stamp} actor=0 who=9 space=350 still=true dx=-2400 dy=0 dz=-7"
+        yield line
+
+
+class SteeringCheck(unittest.TestCase):
+    def test_strict_joins(self):
+        rows = list(movement())
+        s = summarize(rows, steering=True)["longest_pursuit"]["steering"]
+        self.assertEqual(s, dict(samples=11, zero_input=11, ground=11, held=0, distinct_positions_mm=1, distinct_goal_offsets_mm=1,
+                                 ranges_mm=[1800], nearby_others_max=0, actor_spaces_mm=[350], target_spaces_mm=[350]))
+        self.assertNotIn("steering", summarize(rows)["longest_pursuit"])
+        for bad in (trace(), rows[1:], rows[:2] + rows[3:], [rows[0], *rows],
+                    [rows[0].replace("512", "520"), *rows[1:]], [rows[0].replace("foe=9", "foe=2"), *rows[1:]],
+                    [rows[0].replace("-2400", "-2410"), *rows[1:]]):
+            with self.assertRaises(ValueError):
+                summarize(bad, steering=True)
+
+    def test_walker_observations(self):
+        rows = list(movement(True))
+        rows[0] = rows[0].replace("x=15", "x=13").replace("forward=0", "forward=127")
+        rows[1] = rows[1].replace("direct=1", "direct=-1")
+        s = summarize(rows, steering=True)["longest_pursuit"]["steering"]
+        self.assertEqual((s["distinct_positions_mm"], s["zero_input"]), (2, 10))
+        self.assertEqual(s["walker"], dict(with_waypoint=0, beside=11, stuck=0, direct=10, unchecked=1,
+                                          goal_differs=0, stages=[0]))
+        with self.assertRaisesRegex(ValueError, "Incomplete walker"):
+            summarize(rows[:1] + rows[2:], steering=True)
+
+
 class RoundCheck(unittest.TestCase):
     def test_pursuit(self):
         data = summarize(trace())

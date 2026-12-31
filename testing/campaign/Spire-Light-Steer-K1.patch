@@ -1,7 +1,7 @@
 diff --git a/crates/sim/src/world/minds.rs b/crates/sim/src/world/minds.rs
 --- a/crates/sim/src/world/minds.rs
 +++ b/crates/sim/src/world/minds.rs
-@@ -1096,6 +1096,31 @@
+@@ -1096,6 +1096,51 @@
              &player_avoid,
              rulebook,
          );
@@ -20,6 +20,26 @@ diff --git a/crates/sim/src/world/minds.rs b/crates/sim/src/world/minds.rs
 +                mm(at[0]), mm(at[1]), mm(at[2]),
 +                mm(goal.point[0] - at[0]), mm(goal.point[1] - at[1]), mm(goal.point[2] - at[2])
 +            );
++            if let Some(walk) = mind.walker.as_ref() {
++                let offset = |point: [f32; 3]| {
++                    [mm(point[0] - at[0]), mm(point[1] - at[1]), mm(point[2] - at[2])]
++                };
++                let [gx, gy, gz] = offset(walk.goal);
++                let [wx, wy, wz] = walk.waypoint.map_or([0; 3], offset);
++                let floor = crate::walk::on_floor_walkmesh_with_rules(&level.0, goal.point, rulebook);
++                let [fx, fy, fz] = offset(floor);
++                // Only test the short approach, never scan a long route every sample.
++                let direct = if math::flat_distance(at, floor) * UNIT <= 3.5 {
++                    crate::walk::straight_with_rules(&level.0, at, floor, rulebook) as i32
++                } else {
++                    -1
++                };
++                eprintln!(
++                    "spire-qa walker ms={now} actor={} foe={foe} ground_goal={fx},{fy},{fz} goal={gx},{gy},{gz} has_waypoint={} waypoint={wx},{wy},{wz} next={} link={} beside={} stuck={} stage={} stalls={} bumps={} since={} direct={direct}",
++                    id.0.0, walk.waypoint.is_some(), walk.next.is_some(), walk.link.is_some(),
++                    walk.arrived_beside, walk.stuck(), walk.stage, walk.stalls, walk.bumps, walk.since_ms
++                );
++            }
 +            for &(who, pos, space, still, _) in &avoid_raw {
 +                if math::flat_distance(at, pos) * UNIT <= 3.5 {
 +                    eprintln!(

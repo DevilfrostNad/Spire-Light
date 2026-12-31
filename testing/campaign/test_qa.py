@@ -42,6 +42,10 @@ class CampaignBuild(unittest.TestCase):
                          [b"+++ b/crates/sim/src/world/minds.rs"])
         self.assertFalse(any(s.startswith(b"-") and not s.startswith(b"--- ") for s in blob.splitlines()))
         self.assertEqual(blob.count(b'var("KJK_SPIRE_ROUTE_TRACE")'), 1)
+        self.assertIn(b"spire-qa walker", blob)
+        self.assertIn(b"walk.arrived_beside", blob)
+        self.assertIn(b"straight_with_rules", blob)
+        self.assertNotIn(b"walker.as_mut()", blob)
         self.assertEqual(rules(steer=True).SPIRE, rules(rounds=True).SPIRE + ".steer." + STEER_SHA[:12])
 
     def test_load_marker(self):
