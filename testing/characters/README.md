@@ -90,7 +90,7 @@ py -3 -B characters_check.py --kjk $kjk --game $game --pack $pack --out $out --s
 ## Самопроверка без игры
 
 ```sh
-python3 -B -m unittest -v test_characters_check.py test_speech_check.py test_material_check.py
+python3 -B -m unittest -v test_characters_check.py test_speech_check.py test_material_check.py test_dialogue_photo.py
 ```
 
 Тесты подменяют запуск KJK и используют искусственные данные. Реальные кадры игры они не создают.
