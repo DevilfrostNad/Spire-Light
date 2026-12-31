@@ -149,6 +149,32 @@ func TestLauncherPacks(t *testing.T) {
 	}
 }
 
+func TestOverlapUsesSelectedProfile(t *testing.T) {
+	setup, o := testInstaller(t)
+	record := installTest(t, setup, o)
+	s, err := loadSession(setup.root, record)
+	testOK(t, err)
+	s.p.Haze = false
+	s.p.Characters = true
+	s.p.LocalModels = true
+	putTest(t, filepath.Join(s.root, localPack, "Override", "pmha01.tga"), "sample")
+	putTest(t, filepath.Join(s.root, "App/Variants/spire-light-lite/Override/PMHA01.TPC"), "test")
+	for _, preset := range []string{"full", "lite"} {
+		s.p.Preset = preset
+		text, err := s.overlapReport(context.Background())
+		testOK(t, err)
+		if strings.Contains(text, "pmha01.tga") != (preset == "lite") {
+			t.Fatal(text)
+		}
+	}
+	s.p.Characters = false
+	text, err := s.overlapReport(context.Background())
+	testOK(t, err)
+	if !strings.Contains(text, "Override — 0.") {
+		t.Fatal(text)
+	}
+}
+
 func TestCharacterImportAndReset(t *testing.T) {
 	setup, o := testInstaller(t)
 	record := installTest(t, setup, o)

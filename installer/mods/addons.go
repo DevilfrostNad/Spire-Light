@@ -311,6 +311,10 @@ func Remove(root, id string) error {
 // Layers appends to a runtime profile under User/profiles. Use only a
 // validated ASCII identifier for both TOML strings. Titles are display-only.
 func Layers(root string) (string, error) { return LayersFor(root, true) }
+func (item installed) active(full bool) bool {
+	return item.Enabled && (full || !item.Managed || item.ID != "sl-panels")
+}
+
 func LayersFor(root string, full bool) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -324,7 +328,7 @@ func LayersFor(root string, full bool) (string, error) {
 	}
 	var b strings.Builder
 	for _, item := range c.Items {
-		if !item.Enabled || (!full && item.Managed && item.ID == "sl-panels") {
+		if !item.active(full) {
 			continue
 		}
 		if err = verify(dir, item); err != nil {

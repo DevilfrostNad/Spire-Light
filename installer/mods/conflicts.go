@@ -9,8 +9,29 @@ import (
 
 // KJK resolves textures by resource stem. An old TPC can hide a TGA even
 // when the TGA's layer is later. Inspect names only, never follow links.
+func overrideKey(name string) string {
+	key := strings.ToLower(name)
+	switch ext := filepath.Ext(key); ext {
+	case ".tga", ".tpc", ".txi":
+		return strings.TrimSuffix(key, ext) + ".texture"
+	}
+	return key
+}
+
 func overrides(folder string) (map[string]string, error) {
+	names, err := overrideNames(folder)
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]string{}
+	for _, name := range names {
+		out[overrideKey(name)] = name
+	}
+	return out, nil
+}
+
+func overrideNames(folder string) ([]string, error) {
+	var out []string
 	st, err := os.Lstat(folder)
 	if err != nil {
 		return nil, err
@@ -38,12 +59,7 @@ func overrides(folder string) (map[string]string, error) {
 			return nil, err
 		}
 		for _, f := range files {
-			key := strings.ToLower(f.Name())
-			switch ext := filepath.Ext(key); ext {
-			case ".tga", ".tpc", ".txi":
-				key = strings.TrimSuffix(key, ext) + ".texture"
-			}
-			out[key] = f.Name()
+			out = append(out, f.Name())
 		}
 	}
 	return out, nil

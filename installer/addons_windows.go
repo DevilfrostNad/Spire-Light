@@ -43,8 +43,17 @@ func (h *hub) modPages() {
 		h.btn(addons, key, []string{"Включить", "Раньше", "Позже", "Удалить"}[j], 264+j*175, 409, 161, 42, choose(j == 3, "warn", ""), func() { h.editMod(key) })
 	}
 	h.btn(addons, "k1rOpen", "Сюжет  ·  K1R", 264, 482, 161, 46, "accent", func() { h.show(restoration) })
-	h.txt(addons, "", "Восстановление вырезанного контента", 445, 479, 505, 26, 16, snow, true)
-	h.txt(addons, "", "Отдельная копия KOTOR I и свои сохранения", 445, 506, 505, 24, 15, soft, false)
+	h.txt(addons, "", "Вырезанные сцены", 445, 479, 241, 26, 16, snow, true)
+	h.txt(addons, "", "Отдельные сохранения", 445, 506, 241, 24, 15, soft, false)
+	h.btn(addons, "checkOverlaps", "Проверить конфликты", 699, 482, 251, 46, "", func() {
+		h.work("Сверяем имена файлов…", true, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
+			report, err := s.overlapReport(ctx)
+			return func() {
+				h.message("Проверка пакетов завершена")
+				alert(h.hwnd, report, 0x40)
+			}, err
+		})
+	})
 	h.head(models, "Модели сообщества", "Нажмите на имя автора, чтобы открыть страницу мода. Для 7z и RAR выберите папку.")
 	for j, src := range characters.Sources {
 		y := 148 + 42*j

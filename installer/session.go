@@ -183,8 +183,45 @@ func (s session) store(profile string) error {
 	return s.persist(files)
 }
 
-func (s session) layers(extra string) (string, error) {
+// Keep the report and the generated profile in the same load order.
+func (s session) profilePacks() []mods.Pack {
 	i := s.effective()
+	var packs []mods.Pack
+	layer := func(id, path string) {
+		packs = append(packs, mods.Pack{ID: id, Path: path})
+	}
+	if s.p.Ship {
+		name := i.layers()[0]
+		dir := "App/Mods/"
+		if name != s.base.layers()[0] {
+			dir = "App/Variants/"
+		}
+		layer(name, dir+name)
+	}
+	if s.p.Haze {
+		layer(i.layers()[1], "App/Mods/"+i.layers()[1])
+	}
+	if s.p.Characters {
+		path := modelDir
+		if s.p.LocalModels {
+			path = localPack
+		}
+		layer("spire-light-characters", path)
+	}
+	return packs
+}
+
+func (s session) overlapReport(ctx context.Context) (string, error) {
+	packs := s.profilePacks()
+	for _, pack := range packs {
+		if err := plain(s.root, pack.Path); err != nil {
+			return "", err
+		}
+	}
+	return mods.OverlapReport(ctx, s.root, s.p.Ship && s.p.Preset != "lite", packs)
+}
+
+func (s session) layers(extra string) (string, error) {
 	var out strings.Builder
 	out.WriteString(generatedHeader + `schema_version = 1
 name = "Spire Light"
@@ -212,27 +249,8 @@ enabled = false
 		fmt.Fprintf(&out, "[[layers]]\nkind = \"mod_folder\"\nname = %q\npath = \"../../%s\"\nenabled = true\n", id, path)
 		return nil
 	}
-	if s.p.Ship {
-		name := i.layers()[0]
-		dir := "App/Mods/"
-		if name != s.base.layers()[0] {
-			dir = "App/Variants/"
-		}
-		if err := layer(name, dir+name); err != nil {
-			return "", err
-		}
-	}
-	if s.p.Haze {
-		if err := layer(i.layers()[1], "App/Mods/"+i.layers()[1]); err != nil {
-			return "", err
-		}
-	}
-	if s.p.Characters {
-		path := modelDir
-		if s.p.LocalModels {
-			path = "User/Characters"
-		}
-		if err := layer("spire-light-characters", path); err != nil {
+	for _, pack := range s.profilePacks() {
+		if err := layer(pack.ID, pack.Path); err != nil {
 			return "", err
 		}
 	}
