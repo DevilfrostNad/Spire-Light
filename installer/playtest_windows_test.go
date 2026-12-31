@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"spirelight/mods"
 )
 
 // Local opt-in only. Both captures run under a temporary installation with
@@ -35,6 +37,7 @@ func TestPackagedK1(t *testing.T) {
 	if !filepath.IsAbs(o.K1) || !filepath.IsAbs(o.K2) || (ja != "" && !filepath.IsAbs(ja)) {
 		t.Fatal("use absolute paths in SPIRE_TEST_K1, SPIRE_TEST_K2 and optional SPIRE_TEST_JA")
 	}
+	packs := os.Getenv("SPIRE_TEST_LOCAL_PACKS") == "1"
 	guard := os.Getenv("SPIRE_TEST_LAYER_GUARD") == "1"
 	face := os.Getenv("SPIRE_TEST_FACE_FILL") == "1"
 	aa := "taa"
@@ -93,7 +96,28 @@ func TestPackagedK1(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 			defer cancel()
+			if packs {
+				_, err := mods.AddContainerSounds(root)
+				testOK(t, err)
+				_, err = mods.AddPassageLight(root)
+				testOK(t, err)
+				report, err := s.overlapReport(ctx)
+				testOK(t, err)
+				for _, field := range []string{"дополнений — 4.", "в Override — 0.", "records — 2. Общих — 0.", "по ячейкам — 0."} {
+					if !strings.Contains(report, field) || strings.Contains(report, "неполная") {
+						t.Fatal("unexpected overlap or incomplete profile check")
+					}
+				}
+			}
 			testOK(t, s.prepare(ctx))
+			if packs {
+				profile, err := os.ReadFile(filepath.Join(root, runPath))
+				testOK(t, err)
+				one, two := bytes.Index(profile, []byte("../Addons/"+mods.ContainerID)), bytes.Index(profile, []byte("../Addons/"+mods.PassageID))
+				if one < 0 || two <= one {
+					t.Fatal("missing or reordered local packs")
+				}
+			}
 			s, err = loadSession(root, record)
 			testOK(t, err)
 			if s.settings["display.msaa"] != aa || !s.p.Motion.Speech || !s.p.Portraits || !s.p.Ship || !s.p.Haze || s.layerGuard() != guard || s.faceFill() != face {
@@ -151,6 +175,9 @@ func TestPackagedK1(t *testing.T) {
 			checkPackagedConversation(t, filepath.Dir(logs[0]), mode, aa)
 			log, err := os.ReadFile(filepath.Join(filepath.Dir(logs[0]), "kjk.log"))
 			testOK(t, err)
+			if packs && !bytes.Contains(log, []byte("The profile has 4 mods.")) {
+				t.Fatal("engine did not report both local packs")
+			}
 			if !bytes.Contains(log, []byte("INFO kjk_game::viewer: Spire Light detail ")) {
 				t.Fatal("no INFO evidence of the requested model detail")
 			}
@@ -169,6 +196,35 @@ func TestPackagedK1(t *testing.T) {
 	}
 }
 
+// A session's saber rules persist across F7. Check the active mode and
+// movement separately. A missing JSON field must not count as JA's null.
+func expectedPlayMode(mode string, active json.RawMessage, rig, locomotion string) bool {
+	switch mode {
+	case "classic":
+		return string(active) == `"kjk.kotor.classic_rtwp"` && rig == "OdysseyNative" && locomotion == "GroundNav"
+	case "ja":
+		return string(active) == "null" && rig == "JaHybrid" && locomotion == "JaDefault"
+	}
+	return false
+}
+
+func TestLiveModeEvidence(t *testing.T) {
+	for _, sample := range []struct {
+		mode, active, rig, locomotion string
+	}{
+		{"classic", `"kjk.kotor.classic_rtwp"`, "OdysseyNative", "GroundNav"},
+		{"ja", "null", "JaHybrid", "JaDefault"},
+	} {
+		raw := json.RawMessage(sample.active)
+		if !expectedPlayMode(sample.mode, raw, sample.rig, sample.locomotion) ||
+			expectedPlayMode(sample.mode, nil, sample.rig, sample.locomotion) ||
+			expectedPlayMode(sample.mode, raw, "other", sample.locomotion) ||
+			expectedPlayMode(sample.mode, raw, sample.rig, "other") {
+			t.Fatal("wrong combat evidence for", sample.mode)
+		}
+	}
+}
+
 func checkPackagedConversation(t *testing.T, dir, mode, aa string) {
 	t.Helper()
 	var frozen string
@@ -181,8 +237,13 @@ func checkPackagedConversation(t *testing.T, dir, mode, aa string) {
 				Sim struct {
 					Module, Hash string
 					Tick         int
+					Faults       []json.RawMessage `json:"script_faults"`
 				}
-				Duel      struct{ Rules string }
+				Duel struct{ Rules string }
+				RTWP struct {
+					Mode json.RawMessage
+					Me   struct{ Rig, Locomotion string }
+				}
 				Pipelines struct{ Total, Waiting, Failed int }
 				FSR       struct {
 					State        string
@@ -210,6 +271,10 @@ func checkPackagedConversation(t *testing.T, dir, mode, aa string) {
 		if f.Sim.Module != "end_m01aa" || f.Duel.Rules != map[string]string{"classic": "advanced", "ja": "ja"}[mode] ||
 			f.Pipelines.Total <= 0 || f.Pipelines.Failed != 0 || f.Pipelines.Waiting != 0 {
 			t.Fatalf("%s: wrong scene, combat rules or shaders", stage)
+		}
+		if f.Sim.Faults == nil || len(f.Sim.Faults) > 0 ||
+			!expectedPlayMode(mode, f.RTWP.Mode, f.RTWP.Me.Rig, f.RTWP.Me.Locomotion) {
+			t.Fatalf("%s: script fault, missing report or wrong live combat mode", stage)
 		}
 		if aa == "fsr_quality" && (f.FSR.State != "ready" || !f.FSR.HoldsContext || f.FSR.Failures == nil || *f.FSR.Failures != 0 || f.FSR.Fallback != nil) {
 			t.Fatalf("%s: FSR Quality not active", stage)
