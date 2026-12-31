@@ -28,6 +28,7 @@ type Result struct {
 	GuardObserved                        bool
 	WaterActive, WaterSSR, DepthFull     bool
 	FSRRequested, FSRReady               bool
+	PoseMS, Posed                        float64
 	TrackedBytes                         uint64
 }
 
@@ -49,6 +50,13 @@ func (r Result) String() string {
 		line += "\nПрозрачные слои — раздельно. Движок не подтвердил защиту."
 	} else {
 		line += "\nПрозрачные слои — раздельно."
+	}
+	if r.Scene == Taris {
+		if r.Posed > 0 {
+			line += "\nРасчёт поз — " + number(r.PoseMS, 2) + " мс на кадр. В среднем поз на кадр — " + number(r.Posed, 1) + "."
+		} else {
+			line += "\nДвижок не подтвердил расчёт поз персонажей за весь замер."
+		}
 	}
 	if r.RoomGuard {
 		line += "\nВключена защита глубоких теней при подсветке."
@@ -246,6 +254,23 @@ func fullDepth(start, end depthStats, frames int) bool {
 		a.None != nil && b.None != nil && *a.None >= 0 && *a.None == *b.None
 }
 
+type poseTotals struct {
+	Frames *int     `json:"pose_frames"`
+	Posed  *int     `json:"posed_sum"`
+	MS     *float64 `json:"pose_ms_sum"`
+}
+
+// These are monotonically increasing totals since load. Use only a
+// complete interval and exclude the warmup from both means.
+func poseMeans(a, b poseTotals, frames int) (float64, float64) {
+	if frames <= 0 || a.Frames == nil || b.Frames == nil || *a.Frames < 0 || *b.Frames < *a.Frames || *b.Frames-*a.Frames != frames ||
+		a.Posed == nil || b.Posed == nil || *a.Posed < 0 || *b.Posed <= *a.Posed ||
+		a.MS == nil || b.MS == nil || *a.MS < 0 || *b.MS <= *a.MS {
+		return 0, 0
+	}
+	return (*b.MS - *a.MS) / float64(frames), float64(*b.Posed-*a.Posed) / float64(frames)
+}
+
 type snapshot struct {
 	Frame   int
 	Elapsed int `json:"elapsed_ms"`
@@ -254,11 +279,12 @@ type snapshot struct {
 			Module string
 			Tick   int64
 		}
-		Pipelines struct{ Failed int }
-		Water     waterStats `json:"spire_water"`
-		Depth     depthStats `json:"depth_prepass"`
-		Rays      rayStats   `json:"ray_structures"`
-		FSR       struct {
+		Pipelines  struct{ Failed int }
+		Characters poseTotals
+		Water      waterStats `json:"spire_water"`
+		Depth      depthStats `json:"depth_prepass"`
+		Rays       rayStats   `json:"ray_structures"`
+		FSR        struct {
 			State        string
 			HoldsContext bool `json:"holds_context"`
 			Failures     *int
@@ -325,8 +351,13 @@ func (scene Scene) readResult(folder string) (Result, error) {
 		return Result{}, errors.New("KJK не подтвердил статистику времени кадров за измеренный интервал.")
 	}
 	fsr := end.Facts.FSR
+	var poseMS, posed float64
+	if scene == Taris {
+		poseMS, posed = poseMeans(start.Facts.Characters, end.Facts.Characters, frames)
+	}
 	water := scene == Manaan && start.Facts.Water.active() && end.Facts.Water.active()
 	return Result{
+		PoseMS: poseMS, Posed: posed,
 		WaterActive:  water,
 		DepthFull:    scene == Manaan && fullDepth(start.Facts.Depth, end.Facts.Depth, frames),
 		WaterSSR:     water && start.Facts.Water.SSR && end.Facts.Water.SSR,

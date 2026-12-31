@@ -319,9 +319,10 @@ func (h *hub) doLight(action, folder string) {
 }
 func (h *hub) speedPage() {
 	h.head(speed, "Тест производительности", "5 с прогрева    /    8 с измерения    /    текущий профиль графики")
-	h.btn(speed, "benchPlain", "Дантуин", 264, 149, 220, 42, "", func() { h.selectScene(benchmark.Dantooine) })
-	h.btn(speed, "benchShip", "Эндар Спайр", 497, 149, 220, 42, "", func() { h.selectScene(benchmark.EndarSpire) })
-	h.btn(speed, "benchBay", "Манаан", 730, 149, 220, 42, "", func() { h.selectScene(benchmark.Manaan) })
+	h.btn(speed, "benchPlain", "Дантуин", 264, 149, 162, 42, "", func() { h.selectScene(benchmark.Dantooine) })
+	h.btn(speed, "benchShip", "Эндар Спайр", 439, 149, 162, 42, "", func() { h.selectScene(benchmark.EndarSpire) })
+	h.btn(speed, "benchBay", "Манаан", 614, 149, 162, 42, "", func() { h.selectScene(benchmark.Manaan) })
+	h.btn(speed, "benchStreet", "Тарис", 789, 149, 161, 42, "", func() { h.selectScene(benchmark.Taris) })
 	h.line(speed, "", "KJK отрисует сцену без окна игры. Подготовка может занять несколько минут.", 204)
 	h.line(speed, "", "VSync, генерация кадров и дополнительные карты света в тесте отключены.", 234)
 	h.line(speed, "", "Тест использует временные настройки и отдельную папку сохранений.", 264)
@@ -342,7 +343,7 @@ func (h *hub) selectScene(scene benchmark.Scene) {
 	h.benchScene = scene
 	h.clearMeasurement()
 	h.refreshScene()
-	for _, key := range []string{"benchPlain", "benchShip", "benchBay"} {
+	for _, key := range []string{"benchPlain", "benchShip", "benchBay", "benchStreet"} {
 		invalidateWin.Call(h.fields[key], 0, 1)
 	}
 }
@@ -353,6 +354,12 @@ func (h *hub) refreshScene() {
 	bay := h.benchScene == benchmark.Manaan
 	h.active[h.fields["benchBay"]] = bay
 	h.active[h.fields["benchShip"]] = ship
+	street := h.benchScene == benchmark.Taris
+	h.active[h.fields["benchStreet"]] = street
+	if street {
+		h.put("note", "Верхний город. Патруль и прохожие. Сюжетные события отключены.")
+		return
+	}
 	if bay {
 		h.put("note", "Набережная Ахто. Камера направлена на воду у стены.")
 		return

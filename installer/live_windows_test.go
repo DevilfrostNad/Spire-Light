@@ -175,12 +175,12 @@ func TestLiveLighting(t *testing.T) {
 	}
 }
 
-// Exercise the Manaan camera with the actual KJK player. Only the benchmark
-// uses the overrides, and it always renders into an isolated store.
-func TestLiveManaan(t *testing.T) {
+// Only the benchmark uses these overrides. It renders into an isolated store.
+func liveBenchmarkProfile(t *testing.T, flag string) session {
+	t.Helper()
 	root := os.Getenv("SPIRE_LIVE_ROOT")
-	if !filepath.IsAbs(root) || os.Getenv("SPIRE_LIVE_WATER") != "1" {
-		t.Skip("requires a local Spire installation with modern water, TAA and FSR")
+	if !filepath.IsAbs(root) || os.Getenv(flag) != "1" {
+		t.Skip("requires a local Spire installation and " + flag + "=1")
 	}
 	i, err := readRecord(root)
 	testOK(t, err)
@@ -208,6 +208,43 @@ func TestLiveManaan(t *testing.T) {
 	s.settings["display.size"] = "1280x720"
 	s.settings["display.lighting"] = "enhanced"
 	s.settings["display.ssr"] = "full"
+	return s
+}
+
+func TestLiveTaris(t *testing.T) {
+	s := liveBenchmarkProfile(t, "SPIRE_LIVE_TARIS")
+	s.settings["display.msaa"] = "taa"
+	s.settings["display.effects"] = "high"
+	s.settings["display.shadows"] = "high"
+	s.p.MergeTransparency = false
+	s.p.GuardTransparency = false
+	s.p.Geometry = false
+	for _, mode := range []string{classic, "ja"} {
+		if mode == "ja" {
+			if s.settings["install.ja"] == "" {
+				t.Log("JA not configured, tested Classic only")
+				continue
+			}
+			path, err := s.academy(context.Background(), s.settings["install.ja"])
+			testOK(t, err)
+			s.selectAcademy(path, true)
+		} else {
+			s.settings["game.combat_mode"] = classic
+		}
+		for _, on := range []bool{false, true} {
+			s.p.Detail = modelDetail{People: on, Armor: on, Weapons: on, Droids: on}
+			r, err := s.measureScene(context.Background(), benchmark.Taris, nil)
+			testOK(t, err)
+			if r.Scene != benchmark.Taris || r.PoseMS <= 0 || r.Posed <= 0 || r.FPS <= 0 {
+				t.Fatalf("unexpected Taris report for %s / %t: %+v", mode, on, r)
+			}
+			t.Logf("%s / %t · %s", mode, on, r.String())
+		}
+	}
+}
+
+func TestLiveManaan(t *testing.T) {
+	s := liveBenchmarkProfile(t, "SPIRE_LIVE_WATER")
 	s.settings["display.water"] = "enhanced"
 	s.p.MergeTransparency, s.p.GuardTransparency = false, s.guardSupport
 	s.settings["display.shadows"] = "high"

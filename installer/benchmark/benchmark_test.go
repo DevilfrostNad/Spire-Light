@@ -51,6 +51,10 @@ func fakePlayer(mode string) int {
 			return 42
 		}
 	}
+	if strings.HasPrefix(mode, "street") {
+		want = []string{"--profile", filepath.Join(root, "профиль 1.toml"), "play", "--stage", "tar_m02ac", "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0", "--headless", "--size", "2560x1440",
+			"--cmds", "wait world; camera 188 101 1.65 180 -4 57; dump ready; wait 5s; dump start; wait 8s; dump end; quit"}
+	}
 	if !slices.Equal(os.Args[1:], want) {
 		return 11
 	}
@@ -106,6 +110,22 @@ func fakePlayer(mode string) int {
 		return 16
 	}
 	first, last := before, after
+	if strings.HasPrefix(mode, "street") {
+		first = strings.Replace(first, "DANM14AA", "TAR_M02AC", 1)
+		last = strings.Replace(last, "danm14aa", "tar_m02ac", 1)
+		first = strings.Replace(first, `"sim":`, `"characters":{"pose_frames":110,"posed_sum":1020,"pose_ms_sum":330.5},"sim":`, 1)
+		last = strings.Replace(last, `"sim":`, `"characters":{"pose_frames":511,"posed_sum":5832,"pose_ms_sum":1132.5},"sim":`, 1)
+		switch mode {
+		case "street-wrong":
+			first = before
+		case "street-absent":
+			last = strings.Replace(last, `"posed_sum":5832,`, "", 1)
+		case "street-short":
+			last = strings.Replace(last, `"pose_frames":511`, `"pose_frames":510`, 1)
+		case "street-reset":
+			last = strings.Replace(last, `"pose_ms_sum":1132.5`, `"pose_ms_sum":130.5`, 1)
+		}
+	}
 	if strings.HasPrefix(mode, "bay") {
 		report := `"spire_water":{"modern_water":true,"ssr_active":true,"frozen":false},`
 		first = strings.Replace(strings.Replace(first, "DANM14AA", "manm26aa", 1), `"sim":`, report+`"sim":`, 1)
@@ -272,6 +292,44 @@ func TestContinuousDepth(t *testing.T) {
 	a.Frames.None = nil
 	if fullDepth(a, b, 401) {
 		t.Fatal("missing counters")
+	}
+}
+
+func TestAcademyProfile(t *testing.T) {
+	c := fixture(t, "street")
+	c.Scene = Taris
+	c.Settings["game.combat_mode"] = "ja"
+	c.Settings["game.saber_rules"] = "ja"
+	c.Settings["install.ja"] = "custom"
+	opts, err := c.settings()
+	if err != nil || opts["game.combat_mode"] != "ja" || opts["game.saber_rules"] != "ja" || opts["install.ja"] != "custom" {
+		t.Fatal(opts, err)
+	}
+}
+
+func TestTaris(t *testing.T) {
+	for _, mode := range []string{"street", "street-wrong", "street-absent", "street-short", "street-reset"} {
+		t.Run(mode, func(t *testing.T) {
+			c := fixture(t, mode)
+			c.Scene = Taris
+			r, err := Run(context.Background(), c, nil)
+			if mode == "street-wrong" {
+				if err == nil || r != (Result{}) {
+					t.Fatal("wrong module accepted")
+				}
+				return
+			}
+			if err != nil || r.Scene != Taris || r.FPS != 50 || !strings.HasPrefix(r.String(), "Тарис · ") {
+				t.Fatal(r, err)
+			}
+			if mode == "street" {
+				if r.PoseMS != 2 || r.Posed != 12 || !strings.Contains(r.String(), "2,00 мс на кадр") {
+					t.Fatal(r)
+				}
+			} else if r.PoseMS != 0 || r.Posed != 0 || !strings.Contains(r.String(), "не подтвердил расчёт поз") {
+				t.Fatal(r)
+			}
+		})
 	}
 }
 

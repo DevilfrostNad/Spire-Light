@@ -39,6 +39,7 @@ const (
 	Dantooine Scene = iota
 	EndarSpire
 	Manaan
+	Taris
 )
 
 const (
@@ -60,6 +61,8 @@ func (s Scene) Name() string {
 		return "Эндар Спайр"
 	case Manaan:
 		return "Манаан"
+	case Taris:
+		return "Тарис"
 	default:
 		return ""
 	}
@@ -72,6 +75,9 @@ func (s Scene) module() string {
 	if s == Manaan {
 		return "manm26aa"
 	}
+	if s == Taris {
+		return "tar_m02ac"
+	}
 	return "danm14aa"
 }
 
@@ -83,8 +89,11 @@ func (s Scene) arguments(profile, size string) []string {
 	if s == Manaan {
 		camera = "7.5 -1.5 61.3 -125 -56 55"
 	}
-	if s == EndarSpire {
+	if s == EndarSpire || s == Taris {
 		camera = "21.35 20.25 0.08 13 -4 38"
+		if s == Taris {
+			camera = "188 101 1.65 180 -4 57"
+		}
 		args = append(args, "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0")
 	}
 	script := fmt.Sprintf("wait world; camera %s; dump ready; wait %ds; dump start; wait %ds; dump end; quit", camera, warmup, measure)
@@ -234,7 +243,7 @@ func (c Config) settings() (map[string]string, error) {
 	// Leave saves, profile selection, other games and recent files out.
 	opts := map[string]string{"display.revision": "1", "display.lighting": "enhanced"}
 	for k, v := range c.Settings {
-		if strings.HasPrefix(k, "display.") || k == "game.combat_mode" || k == "install.ja" {
+		if strings.HasPrefix(k, "display.") || k == "game.combat_mode" || k == "game.saber_rules" || k == "install.ja" {
 			opts[k] = v
 		}
 	}
