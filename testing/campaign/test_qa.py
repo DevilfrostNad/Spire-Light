@@ -60,6 +60,25 @@ class CampaignBuild(unittest.TestCase):
             self.assertIn(guard, blob)
         self.assertEqual(rules(approach=True).SPIRE, rules(steer=True).SPIRE + ".approach." + APPROACH_SHA[:12])
 
+    def test_edge_probes_stay_on_the_approach_circle(self):
+        import math
+        import re
+        patch = APPROACH.read_text(encoding="utf-8")
+        self.assertIn('var("KJK_SPIRE_K1_EDGE").as_deref() == Ok("1")', patch)
+        self.assertIn("if angle != 0 && !side", patch)
+        self.assertIn("math::flat_distance(at, p) * UNIT > 1.0", patch)
+        self.assertIn("ways.door(index).state != 0", patch)
+        self.assertIn("ways.leads_out(math::scale(stop, UNIT))", patch)
+        pairs = re.findall(r"\((-?\d+), (0\.\d+), (-?0\.\d+)\)", patch)
+        self.assertEqual([int(a) for a, _, _ in pairs], [8, -8, 16, -16])
+        for angle, c, s in pairs:
+            radians = math.radians(int(angle))
+            self.assertAlmostEqual(float(c), math.cos(radians), places=6)
+            self.assertAlmostEqual(float(s), math.sin(radians), places=6)
+            # At the observed 2.40 m separation, the approach ring is
+            # 5 cm inside the requested 1.80 m. No sample exceeds 1 m.
+            self.assertLess(math.hypot(2.40 - 1.75 * float(c), 1.75 * float(s)), 1.0)
+
     def test_load_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
