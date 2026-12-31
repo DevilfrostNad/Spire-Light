@@ -18,11 +18,7 @@ func (h *hub) photoPage() {
 	h.sub(photos, "Снимок без интерфейса", 306)
 	h.line(photos, "", "В одиночной игре время останавливается. T переключает скорость.", 343)
 	h.line(photos, "photoShutter", "", 373)
-	if h.s.lensSupport {
-		h.line(photos, "", "Без масштабирования F включает фокус. Клавиши [ и ] меняют расстояние.", 403)
-	} else {
-		h.line(photos, "", "Игра сохраняет PNG на этом компьютере в User\\screenshots.", 403)
-	}
+	h.line(photos, "photoFocus", "", 403)
 	h.line(photos, "", "«Снять Дантуин» создаёт пробный кадр 720p в отдельной сессии базовой K1.", 433)
 	h.btn(photos, "", "К графике", 264, 497, 127, 43, "", func() { h.show(video) })
 	h.btn(photos, "", "Папка снимков", 401, 497, 158, 43, "", func() { h.openPhoto(false) })

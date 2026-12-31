@@ -10,6 +10,8 @@ STEP = 2 ** 0.25
 MAIN = dict(before=False, entered=None, focus=2, farther=2*STEP, reset=2,
             capture=2, unfocused=None, resumed=False)
 LIMITS = dict(before=False, focus=2, near=0.5, far=32, exit=False, again=None, resumed=False)
+REMAP = dict(before=False, old=False, entered=None, moved=None, focus=None, resumed=False)
+PLANS = dict(native=MAIN, fsr=MAIN, limits=LIMITS, remap=REMAP)
 
 
 def require(ok, message):
@@ -18,8 +20,8 @@ def require(ok, message):
 
 
 def verify(rows, mode, profile):
-    require(mode in ("classic", "ja") and profile in ("native", "fsr", "limits"), "Unknown profile.")
-    plan = LIMITS if profile == "limits" else MAIN
+    require(mode in ("classic", "ja") and profile in PLANS, "Unknown profile.")
+    plan = PLANS[profile]
     native = profile != "fsr"
     pause = None
     last_tick = -1
@@ -53,7 +55,13 @@ def verify(rows, mode, profile):
                 require(tick >= last_tick, f"{name}: clock regressed")
                 freezes.append(tick)
                 pause = current
-            require(current == pause, f"{name}: scene or camera moved")
+            require(current[:2] == pause[:2], f"{name}: simulation advanced")
+            if profile == "remap" and name in ("moved", "focus"):
+                start, end = pause[2], current[2]
+                require(len(start[0]) == len(end[0]) == 3 and start[1:] == end[1:]
+                        and 0.05 < math.dist(start[0], end[0]) < 4.0, f"{name}: no controlled translation")
+            else:
+                require(current[2] == pause[2], f"{name}: camera moved")
         else:
             require(shot["shot"] is None and tick > last_tick, f"{name}: play did not resume")
             pause = None
@@ -65,9 +73,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("directory", type=Path)
     cli.add_argument("--mode", choices=("classic", "ja"), required=True)
-    cli.add_argument("--profile", choices=("native", "fsr", "limits"), required=True)
+    cli.add_argument("--profile", choices=tuple(PLANS), required=True)
     args = cli.parse_args()
-    names = LIMITS if args.profile == "limits" else MAIN
+    names = PLANS[args.profile]
     try:
         samples = {n: json.loads((args.directory / (n + ".json")).read_bytes())["facts"] for n in names}
         print(json.dumps(verify(samples, args.mode, args.profile)))

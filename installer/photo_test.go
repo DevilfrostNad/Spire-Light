@@ -25,6 +25,36 @@ func TestShutterHint(t *testing.T) {
 	}
 }
 
+func TestCameraHintsFollowBindingsAndScaling(t *testing.T) {
+	opts := map[string]string{"key.wheel": "KeyF", "key.left_hand": "BracketLeft", "display.msaa": "taa"}
+	for _, tc := range []struct{ key, value, want string }{
+		{"display.msaa", "taa", "0,5"},
+		{"display.msaa", "fsr_native", "TAA"},
+		{"display.msaa", "fsr_quality", "TAA"},
+		{"display.msaa", "taa_performance", "TAA"},
+		{"key.jump", "KeyF", "F занята"},
+		{"key.photo_mode", "KeyF", "F занята"},
+		{"key.crouch", "Shift+BracketLeft", "освободите"},
+		{"key.backward", "BracketRight", "освободите"},
+		{"key.forward", "KeyF", "F занята"},
+	} {
+		old := opts[tc.key]
+		opts[tc.key] = tc.value
+		_, hint := cameraHints(opts, true)
+		if !strings.Contains(hint, tc.want) {
+			t.Fatal(tc.value, hint)
+		}
+		opts[tc.key] = old
+	}
+	opts["key.forward"] = "Enter"
+	if shutter, _ := cameraHints(opts, true); !strings.Contains(shutter, "Enter занят") {
+		t.Fatal(shutter)
+	}
+	if shutter, hint := cameraHints(opts, false); !strings.Contains(shutter, "PrintScreen") || !strings.Contains(hint, "PNG") {
+		t.Fatal(shutter, hint)
+	}
+}
+
 func TestPhotoTarget(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "User", "screenshots")

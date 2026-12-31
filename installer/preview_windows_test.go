@@ -31,7 +31,7 @@ func TestInstallerPreview(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	var skipped bool
-	for page, name := range []string{"main.png", "models.png", "launcher.png", "graphics.png", "combat.png", "addons.png", "ru.png", "lighting.png", "test.png", "updates.png", "packs.png", "catalog.png", "downloads.png", "nexus.png", "restoration.png", "portraits.png", "playtime.png", "detail.png", "effects.png", "scaling.png", "colour.png", "rays.png", "movement.png", "photo.png", "movement-combined.png", "photo-combined.png"} {
+	for page, name := range []string{"main.png", "models.png", "launcher.png", "graphics.png", "combat.png", "addons.png", "ru.png", "lighting.png", "test.png", "updates.png", "packs.png", "catalog.png", "downloads.png", "nexus.png", "restoration.png", "portraits.png", "playtime.png", "detail.png", "effects.png", "scaling.png", "colour.png", "rays.png", "movement.png", "photo.png", "movement-combined.png", "photo-combined.png", "photo-scaled.png", "photo-remapped.png"} {
 		if err := previewInstallerPage(page, filepath.Join(dir, name)); err != nil {
 			t.Logf("skipping %s: %v", name, err)
 			skipped = true
@@ -59,10 +59,25 @@ func makePreviewWindow(page int) (hwnd uintptr, err error) {
 	}
 	s := session{root: `C:\Users\Player\AppData\Local\SpireLight`, base: installation{options: options{K1: `D:\SteamLibrary\steamapps\common\swkotor`}, Enhanced: true}, p: preferences{Ship: true, Haze: true, Geometry: true, AutoCheck: true, Preset: "balanced"}, settings: discover.Settings("balanced")}
 	// Keep the previous engine previews and exercise the extra dev.2 controls.
-	if page == photos+3 || page == photos+4 {
-		page -= 2
+	switch page {
+	case photos + 3, photos + 4, photos + 5, photos + 6:
 		s.edgeSupport, s.lensSupport, s.speechSupport = true, true, true
 		s.p.Motion.Speech = true
+		s.settings["display.msaa"] = "taa"
+		switch page {
+		case photos + 3:
+			page = movement + 2
+		case photos + 4:
+			page = photos + 2
+		case photos + 5:
+			s.settings["display.msaa"] = "fsr_native"
+			page = photos + 2
+		case photos + 6:
+			s.settings["key.forward"] = "KeyF"
+			s.settings["key.jump"] = "Enter"
+			s.settings["key.photo_mode"] = "F6"
+			page = photos + 2
+		}
 	}
 	s.settings["game.combat_mode"] = classic
 	s.setPortraits(true)

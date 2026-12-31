@@ -39,6 +39,41 @@ func shutterHint(key string, lens bool) string {
 	return "Снимок без подсказок — " + key + " или левая кнопка мыши."
 }
 
+// The photo player reserves all six movement inputs even when a modifier
+// is part of the binding. Keep ordinary actions (e.g. the wheel on F)
+// out of this check, as those actions are suspended in photo mode.
+func cameraKeyUsed(opts map[string]string, key string) bool {
+	for _, action := range []string{"forward", "backward", "left", "right", "jump", "crouch", "photo_mode"} {
+		binding := opts["key."+action]
+		if binding == key || strings.HasSuffix(binding, "+"+key) {
+			return true
+		}
+	}
+	return false
+}
+
+func cameraHints(opts map[string]string, lens bool) (string, string) {
+	shutter := shutterHint(opts["key.screenshot"], lens)
+	if !lens {
+		return shutter, "Игра сохраняет PNG на этом компьютере в User\\screenshots."
+	}
+	if cameraKeyUsed(opts, "Enter") {
+		shutter = "Enter занят. Для снимка нажмите левую кнопку мыши в окне игры."
+	}
+	mode := opts["display.msaa"]
+	switch {
+	case strings.HasPrefix(mode, "fsr"), strings.HasPrefix(mode, "dlss"), mode == "dlaa",
+		strings.HasPrefix(mode, "taa_") && mode != "taa_native":
+		return shutter, "Для ручного фокуса выберите «TAA · Исходное» в разделе «Масштаб и кадры»."
+	case cameraKeyUsed(opts, "KeyF"):
+		return shutter, "F занята. Для фокуса переназначьте эту клавишу в настройках KJK."
+	case cameraKeyUsed(opts, "BracketLeft") || cameraKeyUsed(opts, "BracketRight"):
+		return shutter, "F включает фокус. Для регулировки освободите [ и ] в настройках KJK."
+	default:
+		return shutter, "F включает фокус на 2 м. Клавиши [ и ] меняют расстояние от 0,5 до 32 м."
+	}
+}
+
 // KJK names shots by UTC second and uses numeric suffixes starting at 2.
 // Compare those suffixes numerically and never follow a link out of User.
 func photoTarget(root string, latest bool) (string, error) {

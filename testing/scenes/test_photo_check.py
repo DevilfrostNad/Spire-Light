@@ -1,12 +1,12 @@
 import unittest
 
-from photo_check import LIMITS, MAIN, verify
+from photo_check import PLANS, verify
 
 
 def capture(profile="native"):
     rows = {}
     tick = 2
-    for name, distance in (LIMITS if profile == "limits" else MAIN).items():
+    for name, distance in PLANS[profile].items():
         active = distance is not False
         if not active:
             tick += 4
@@ -45,6 +45,21 @@ class PhotoTest(unittest.TestCase):
                 rows = capture("fsr")
                 rows["focus"][group][key] = value
                 verify(rows, "classic", "fsr")
+
+    def test_movement_binding_wins_over_focus(self):
+        rows = capture("remap")
+        with self.assertRaisesRegex(ValueError, "translation"):
+            verify(rows, "classic", "remap")
+        for key in ("moved", "focus"):
+            rows[key]["photo"]["shot"][0][1] += 0.7
+        verify(rows, "classic", "remap")
+        rows["focus"]["photo"]["focus_m"] = 2
+        with self.assertRaisesRegex(ValueError, "unexpected lens"):
+            verify(rows, "classic", "remap")
+        rows["focus"]["photo"]["focus_m"] = None
+        rows["old"]["photo"]["on"] = True
+        with self.assertRaises(ValueError):
+            verify(rows, "classic", "remap")
 
     def test_reset_after_exit(self):
         for name, key, value in (("near", "focus_m", 0.4), ("far", "focus_m", 33),
