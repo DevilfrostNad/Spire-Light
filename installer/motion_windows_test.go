@@ -23,7 +23,11 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 	m["edges_sha256"] = edgePatch
 	t.Setenv("KJK_SPIRE_SPEECH", "stale")
 	t.Setenv("KJK_SPIRE_LIDS", "stale")
-	for _, version := range []string{edgeVersion, testLens, testSpeech, testSpeech + "x"} {
+	for _, version := range []string{edgeVersion, testLens, testSpeech, testSpeech + "x", combinedVersion} {
+		if version == combinedVersion {
+			m["photo_sha256"] = photoPatch
+			m["speech_sha256"] = speechPatch
+		}
 		m["spire"] = version
 		body, err := json.Marshal(m)
 		testOK(t, err)
@@ -32,7 +36,7 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 		testOK(t, err)
 		s, err := loadSession(setup.root, i)
 		testOK(t, err)
-		if s.lensSupport != (version == testLens) || s.speechSupport != (version == testSpeech) {
+		if s.lensSupport != (version == testLens || version == combinedVersion) || s.speechSupport != (version == testSpeech || version == combinedVersion) {
 			t.Fatal("wrong variant", version)
 		}
 		for bits := 0; bits < 4; bits++ {

@@ -279,7 +279,7 @@ func (h *hub) layout() {
 		b := h.btn(-1, "", label, 14, 122+j*51, 200, 45, "nav", func() { h.show(j) })
 		h.nav[b] = j
 	}
-	h.txt(-1, "", choose(launcherOnly == "dev", "Spire Light  1.5 dev", "Spire Light  1.5 P1"), 28, 581, 190, 25, 16, snow, true)
+	h.txt(-1, "", choose(launcherOnly == "dev" || h.s.edgeSupport, "Spire Light  1.5 dev", "Spire Light  1.5 P1"), 28, 581, 190, 25, 16, snow, true)
 	h.txt(-1, "", "KJK  0.26.1   /   x64", 28, 610, 188, 23, 14, soft, false)
 	h.launch = h.btn(-1, "", "Играть", 748, 581, 203, 52, "play", h.playGame)
 	h.cancelButton = h.btn(-1, "", "Отменить", 748, 581, 203, 52, "warn", func() {

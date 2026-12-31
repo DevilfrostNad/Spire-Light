@@ -31,7 +31,7 @@ func TestInstallerPreview(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	var skipped bool
-	for page, name := range []string{"main.png", "models.png", "launcher.png", "graphics.png", "combat.png", "addons.png", "ru.png", "lighting.png", "test.png", "updates.png", "packs.png", "catalog.png", "downloads.png", "nexus.png", "restoration.png", "portraits.png", "playtime.png", "detail.png", "effects.png", "scaling.png", "colour.png", "rays.png", "movement.png", "photo.png"} {
+	for page, name := range []string{"main.png", "models.png", "launcher.png", "graphics.png", "combat.png", "addons.png", "ru.png", "lighting.png", "test.png", "updates.png", "packs.png", "catalog.png", "downloads.png", "nexus.png", "restoration.png", "portraits.png", "playtime.png", "detail.png", "effects.png", "scaling.png", "colour.png", "rays.png", "movement.png", "photo.png", "movement-combined.png", "photo-combined.png"} {
 		if err := previewInstallerPage(page, filepath.Join(dir, name)); err != nil {
 			t.Logf("skipping %s: %v", name, err)
 			skipped = true
@@ -58,6 +58,12 @@ func makePreviewWindow(page int) (hwnd uintptr, err error) {
 		return demoWindow(page), nil
 	}
 	s := session{root: `C:\Users\Player\AppData\Local\SpireLight`, base: installation{options: options{K1: `D:\SteamLibrary\steamapps\common\swkotor`}, Enhanced: true}, p: preferences{Ship: true, Haze: true, Geometry: true, AutoCheck: true, Preset: "balanced"}, settings: discover.Settings("balanced")}
+	// Keep the previous engine previews and exercise the extra dev.2 controls.
+	if page == photos+3 || page == photos+4 {
+		page -= 2
+		s.edgeSupport, s.lensSupport, s.speechSupport = true, true, true
+		s.p.Motion.Speech = true
+	}
 	s.settings["game.combat_mode"] = classic
 	s.setPortraits(true)
 	if page-2 == detail {

@@ -3,11 +3,18 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 
 	"spirelight/discover"
 )
 
 const edgePatch = "82e54030ba7935d5fdbb16c996642c01ee9bd8a457855ae24d03359c3965c838"
+
+const (
+	combinedVersion = "1.3.0-dev.2"
+	photoPatch      = "ef894ad0ee0dec38ee1cb4c42a12104a1845d7e5c5f7d2da13a9ebe674077d23"
+	speechPatch     = "a86e2888e13ee739dcb3fd858e554242ba7b2068340b1ec1225149bb881f12e4"
+)
 
 // The experimental players have private version markers. Neither is
 // accepted by normal installation or download verification.
@@ -31,19 +38,45 @@ func installedVariant(root string, i installation) string {
 	if err != nil || sum != i.Files[manifest] {
 		return ""
 	}
-	var meta struct {
-		Engine, Commit, SHA256, Spire string
-		Edges                         string `json:"edges_sha256"`
-	}
-	if json.Unmarshal(data, &meta) != nil || meta.Engine != "0.26.1" ||
-		meta.Commit != upstream || meta.Edges != edgePatch || meta.SHA256 != i.PlayerSHA {
+	variant := playerSchema(data, i.PlayerSHA, true)
+	if variant == engineVersion {
 		return ""
 	}
-	switch meta.Spire {
-	case edgeVersion, testLens, testSpeech:
-		return meta.Spire
+	return variant
+}
+
+// Check the complete patch set for each version, including during capability
+// discovery. A dev.1 archive with a different version string is not dev.2.
+func playerSchema(data []byte, sha string, allowExperiments bool) string {
+	var doc map[string]string
+	if sha == "" || json.Unmarshal(data, &doc) != nil {
+		return ""
 	}
-	return ""
+	version := doc["spire"]
+	want := map[string]string{
+		"engine": "0.26.1", "spire": version, "commit": upstream, "sha256": sha,
+		"patch_sha256": patch, "detail_sha256": detailPatch, "portraits_sha256": portraitPatch,
+	}
+	switch version {
+	case engineVersion:
+	case testLens, testSpeech:
+		if !allowExperiments {
+			return ""
+		}
+		want["edges_sha256"] = edgePatch
+	case edgeVersion:
+		want["edges_sha256"] = edgePatch
+	case combinedVersion:
+		want["edges_sha256"] = edgePatch
+		want["photo_sha256"] = photoPatch
+		want["speech_sha256"] = speechPatch
+	default:
+		return ""
+	}
+	if !maps.Equal(doc, want) {
+		return ""
+	}
+	return version
 }
 
 func supportsEdges(root string, i installation) bool {

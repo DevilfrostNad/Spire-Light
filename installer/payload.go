@@ -148,24 +148,12 @@ func extract(archive *zip.Reader, dir string, engine, patched bool) error {
 		return fmt.Errorf("Архив содержит не все файлы. %v", required)
 	}
 	if engine && patched {
-		var m struct {
-			Engine, Spire, Commit, SHA256 string
-			Patch                         string  `json:"patch_sha256"`
-			Detail                        string  `json:"detail_sha256"`
-			Portraits                     string  `json:"portraits_sha256"`
-			Edges                         *string `json:"edges_sha256"`
-		}
 		data, err := os.ReadFile(filepath.Join(dir, "SPIRE-ENGINE.json"))
 		if err != nil {
 			return err
 		}
 		sha, err := fileDigest(filepath.Join(dir, "kjk.exe"))
-		valid := err == nil && json.Unmarshal(data, &m) == nil &&
-			m.Engine == "0.26.1" && m.Commit == upstream && m.Patch == patch &&
-			m.Portraits == portraitPatch && m.Detail == detailPatch && sha == m.SHA256
-		preview := m.Spire == engineVersion && m.Edges == nil
-		dev := m.Spire == edgeVersion && m.Edges != nil && *m.Edges == edgePatch
-		if !valid || (!preview && !dev) {
+		if err != nil || playerSchema(data, sha, false) == "" {
 			return fmt.Errorf("Движок не прошёл проверку версии и контрольной суммы.")
 		}
 	}

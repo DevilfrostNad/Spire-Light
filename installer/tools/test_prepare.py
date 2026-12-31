@@ -124,6 +124,18 @@ class Embed(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "metadata"):
                 self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
 
+    def test_combined_requires_both_patches(self):
+        archive = self.home / "combined.zip"
+        prepare.engine.pack(self.stage, archive, combined=True)
+        self.cli("--engine", archive, "--sha256", prepare.engine.sha(archive))
+        name = "SPIRE-ENGINE.json"
+        doc = json.loads((self.stage / name).read_bytes())
+        for key in ("photo_sha256", "speech_sha256", "edges_sha256", "spire"):
+            for changed in ({k: v for k, v in doc.items() if k != key}, {**doc, key: "invalid"}):
+                bad = self.rewritten(name, json.dumps(changed))
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "metadata"):
+                    self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
+
     def test_verify_every_manifest_field(self):
         filename = "SPIRE-ENGINE.json"
         payload = json.loads((self.stage / filename).read_bytes())

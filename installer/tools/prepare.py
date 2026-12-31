@@ -56,10 +56,11 @@ def verify_player(path: Path, standard: bool):
         expected = dict(engine=engine.ENGINE, spire="1.2.0", commit=engine.COMMIT,
                         patch_sha256=engine.PATCH_SHA, portraits_sha256=engine.PORTRAIT_SHA,
                         detail_sha256=engine.DETAIL_SHA, sha256=checksum)
-        # The published Preview 1 has three patches. The development engine
-        # adds an independently pinned fourth patch. Never mix the schemas.
+        # Preview 1, dev.1 and dev.2 have three, four and six patches.
+        # Keep the independent QA players out of installer packages.
         dev = dict(expected, spire=engine.SPIRE, edges_sha256=engine.EDGES_SHA)
-        if json.loads(archive.read("SPIRE-ENGINE.json")) not in (expected, dev):
+        combined = dict(dev, spire=engine.COMBINED, photo_sha256=engine.PHOTO_SHA, speech_sha256=engine.SPEECH_SHA)
+        if json.loads(archive.read("SPIRE-ENGINE.json")) not in (expected, dev, combined):
             raise ValueError("Engine metadata, patch or executable checksum mismatch")
         # Reading all the notices also checks their CRCs.
         for name in set(names) - {"kjk.exe", "SPIRE-ENGINE.json"}:
