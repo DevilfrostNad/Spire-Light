@@ -389,13 +389,26 @@ func TestEnginePatchVersions(t *testing.T) {
 	}
 }
 
+// Each combined player adds exactly one patch after dev.2. Keep the
+// expected sequence separate from the production schema switch.
+var combinedTests = []struct{ version, field, digest string }{
+	{combinedVersion, "", ""},
+	{controlsVersion, "controls_sha256", controlsPatch},
+	{guardVersion, "guard_sha256", guardPatch},
+	{progressVersion, "progress_sha256", progressPatch},
+	{voiceCacheVersion, "voice_cache_sha256", voiceCachePatch},
+	{equipmentVersion, "equipment_sha256", equipmentPatch},
+	{labelsVersion, "labels_sha256", labelsPatch},
+}
+
 func TestCombinedPatches(t *testing.T) {
-	for _, version := range []string{combinedVersion, controlsVersion, guardVersion, progressVersion, voiceCacheVersion, equipmentVersion} {
-		t.Run(version, func(t *testing.T) { checkCombinedPatches(t, version) })
+	for index, build := range combinedTests {
+		t.Run(build.version, func(t *testing.T) { checkCombinedPatches(t, index) })
 	}
 }
 
-func checkCombinedPatches(t *testing.T, version string) {
+func checkCombinedPatches(t *testing.T, index int) {
+	version := combinedTests[index].version
 	s, _ := testInstaller(t)
 	files := testPlayer(t)
 	var doc map[string]string
@@ -409,35 +422,19 @@ func checkCombinedPatches(t *testing.T, version string) {
 		{"edges_sha256", ""}, {"portraits_sha256", patch}, {"detail_sha256", patch},
 		{"spire", edgeVersion}, {"spire", testLens}, {"extra", "true"},
 	}
-	if version == equipmentVersion {
-		doc["equipment_sha256"] = equipmentPatch
-		cases = append(cases, change{"equipment_sha256", ""}, change{"equipment_sha256", voiceCachePatch}, change{"spire", voiceCacheVersion})
-	} else {
-		cases = append(cases, change{"equipment_sha256", equipmentPatch}, change{"spire", equipmentVersion})
-	}
-	if version == voiceCacheVersion || version == equipmentVersion {
-		doc["voice_cache_sha256"] = voiceCachePatch
-		cases = append(cases, change{"voice_cache_sha256", ""}, change{"voice_cache_sha256", progressPatch}, change{"spire", progressVersion})
-	} else {
-		cases = append(cases, change{"voice_cache_sha256", voiceCachePatch}, change{"spire", voiceCacheVersion})
-	}
-	if version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
-		doc["progress_sha256"] = progressPatch
-		cases = append(cases, change{"progress_sha256", ""}, change{"progress_sha256", guardPatch}, change{"spire", guardVersion})
-	} else {
-		cases = append(cases, change{"progress_sha256", progressPatch}, change{"spire", progressVersion})
-	}
-	if version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
-		doc["guard_sha256"] = guardPatch
-		cases = append(cases, change{"guard_sha256", ""}, change{"guard_sha256", controlsPatch}, change{"spire", controlsVersion})
-	} else {
-		cases = append(cases, change{"guard_sha256", guardPatch}, change{"spire", guardVersion})
-	}
-	if version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
-		doc["controls_sha256"] = controlsPatch
-		cases = append(cases, change{"controls_sha256", ""}, change{"controls_sha256", photoPatch}, change{"spire", combinedVersion})
-	} else {
-		cases = append(cases, change{"controls_sha256", controlsPatch}, change{"spire", controlsVersion})
+	for n, build := range combinedTests {
+		if n != index {
+			cases = append(cases, change{"spire", build.version})
+		}
+		if n == 0 {
+			continue
+		}
+		if n <= index {
+			doc[build.field] = build.digest
+			cases = append(cases, change{build.field, ""}, change{build.field, photoPatch})
+		} else {
+			cases = append(cases, change{build.field, build.digest})
+		}
 	}
 	for _, tc := range cases {
 		key := tc.key

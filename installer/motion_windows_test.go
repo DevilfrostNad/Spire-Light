@@ -23,23 +23,19 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 	m["edges_sha256"] = edgePatch
 	t.Setenv("KJK_SPIRE_SPEECH", "stale")
 	t.Setenv("KJK_SPIRE_LIDS", "stale")
-	for _, version := range []string{edgeVersion, testLens, testSpeech, testSpeech + "x", combinedVersion, controlsVersion, guardVersion, progressVersion, voiceCacheVersion, equipmentVersion} {
-		if version == equipmentVersion {
-			m["equipment_sha256"] = equipmentPatch
+	versions := []string{edgeVersion, testLens, testSpeech, testSpeech + "x"}
+	for _, build := range combinedTests {
+		versions = append(versions, build.version)
+	}
+	for _, version := range versions {
+		// Walk the releases in order, just as an upgrade adds a new
+		// manifest field while keeping the earlier features.
+		for _, build := range combinedTests {
+			if version == build.version && build.field != "" {
+				m[build.field] = build.digest
+			}
 		}
-		if version == voiceCacheVersion || version == equipmentVersion {
-			m["voice_cache_sha256"] = voiceCachePatch
-		}
-		if version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
-			m["progress_sha256"] = progressPatch
-		}
-		if version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
-			m["guard_sha256"] = guardPatch
-		}
-		if version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
-			m["controls_sha256"] = controlsPatch
-		}
-		if version == controlsVersion || version == combinedVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion {
+		if version == combinedVersion {
 			m["photo_sha256"] = photoPatch
 			m["speech_sha256"] = speechPatch
 		}
@@ -51,10 +47,11 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 		testOK(t, err)
 		s, err := loadSession(setup.root, i)
 		testOK(t, err)
-		if s.guardSupport != (version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion) {
+		if s.guardSupport != (m["guard_sha256"] != "") {
 			t.Fatal("layer guard", version)
 		}
-		if s.lensSupport != (version == testLens || version == combinedVersion || version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion) || s.speechSupport != (version == testSpeech || version == combinedVersion || version == controlsVersion || version == guardVersion || version == progressVersion || version == voiceCacheVersion || version == equipmentVersion) {
+		if s.lensSupport != (version == testLens || m["photo_sha256"] != "") ||
+			s.speechSupport != (version == testSpeech || m["speech_sha256"] != "") {
 			t.Fatal("wrong variant", version)
 		}
 		for bits := 0; bits < 4; bits++ {
