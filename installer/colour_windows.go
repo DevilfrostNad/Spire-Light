@@ -43,7 +43,11 @@ func (h *hub) lightPairs(page, y int, rows []lightOption) {
 func (h *hub) colourPage() {
 	h.head(colour, "Свет и вода", "Сила отражений и объёмного света действует только при включённом эффекте.")
 	h.lightPairs(colour, 158, colourRows)
-	h.sub(colour, "Фильтры границ · эксперимент", 318)
+	h.btn(colour, "deepWater", "", 264, 316, 328, 40, "", func() {
+		if h.s.edgeSupport {
+			h.change(func(s *session) { s.p.WaterGuard = !s.p.WaterGuard })
+		}
+	})
 	h.btn(colour, "mapSeams", "", 622, 316, 328, 40, "", func() {
 		h.change(func(s *session) { s.p.LightmapGuard = !s.p.LightmapGuard })
 	})
@@ -58,7 +62,7 @@ func (h *hub) colourPage() {
 		}
 	})
 	h.line(colour, "edgeHint", "", 414)
-	h.line(colour, "", "Защита стыков сглаживает перепады света на песке и других поверхностях.", 441)
+	h.line(colour, "depthHint", "", 441)
 	h.btn(colour, "", "К эффектам", 264, 497, 210, 43, "", func() { h.show(effects) })
 	h.btn(colour, "", "Сбросить цвет", 486, 497, 212, 43, "", func() {
 		h.change(func(s *session) { s.resetColour() })
@@ -131,7 +135,24 @@ func (h *hub) refreshColour() {
 		h.put(key, choose(h.s.edgeSupport, choose(on, "Вкл.", "Выкл."), "Недоступно"))
 		enableWin.Call(b, enabled)
 	}
-	h.put("edgeHint", choose(h.s.edgeSupport, "Фильтры работают при включённых отражениях или контактных тенях.", "Для фильтров теней и отражений нужен новый движок Spire Light."))
+	h.put("edgeHint", choose(h.s.edgeSupport, "Экспериментальные фильтры. Защита стыков сглаживает перепады света.", "Для фильтров воды, теней и отражений нужен новый движок Spire Light."))
+	water := h.fields["deepWater"]
+	active := h.s.shaders().Water
+	h.active[water] = active
+	label := choose(active, "Вкл.", "Выкл.")
+	hint := "Фильтр глубины уменьшает просвечивание пены под поверхностью воды."
+	if !h.s.edgeSupport {
+		label = "Недоступно"
+		hint = ""
+	} else if aa := h.s.settings["display.msaa"]; (aa == "2" || aa == "4") && (!h.s.p.WaterGuard || active) {
+		hint = "При MSAA фильтр включает расчёт глубины во всех сценах. Возможна потеря FPS."
+	} else if h.s.p.WaterGuard && !active {
+		label = "На паузе"
+		hint = "Выберите улучшенные воду и свет, затем TAA, FSR или MSAA 2× либо 4×."
+	}
+	h.put("deepWater", "Глубокая вода   ·   "+label)
+	h.put("depthHint", hint)
+	enableWin.Call(water, enabled)
 	shadows := h.s.settings["display.shadows"]
 	h.active[h.fields["rayOn"]] = shadows == "ultra"
 	h.active[h.fields["rayOff"]] = shadows == "high"

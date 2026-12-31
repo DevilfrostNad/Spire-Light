@@ -76,6 +76,70 @@ func TestSeamGuardIsOptInAndIsolated(t *testing.T) {
 	}
 }
 
+func TestDeepWaterIsOptIn(t *testing.T) {
+	setup, o := testInstaller(t)
+	record := installTest(t, setup, o)
+	s, err := loadSession(setup.root, record)
+	testOK(t, err)
+	if s.p.WaterGuard || s.shaders().Water {
+		t.Fatal("enabled by default")
+	}
+	s.p.WaterGuard = true
+	settings := maps.Clone(s.settings)
+	testOK(t, s.store(""))
+	s, err = loadSession(setup.root, record)
+	testOK(t, err)
+	t.Setenv("KJK_DEPTH_PREPASS", "none")
+	if !s.p.WaterGuard || !maps.Equal(s.settings, settings) {
+		t.Fatal("wrong settings after restart")
+	}
+	t.Setenv("KJK_SHADER_DIR", t.TempDir())
+	for _, c := range []struct {
+		enhanced, supported bool
+		light, water, aa    string
+		enabled             bool
+	}{
+		{true, true, "enhanced", "enhanced", "taa", true},
+		{true, true, "baked", "", "fsr_quality", true},
+		{true, false, "enhanced", "enhanced", "taa", false},
+		{false, true, "enhanced", "enhanced", "taa", false},
+		{true, true, "classic", "enhanced", "taa", false},
+		{true, true, "enhanced", "classic", "taa", false},
+		{true, true, "enhanced", "off", "taa", false},
+		{true, true, "enhanced", "enhanced", "msaa_4", false},
+		{true, true, "enhanced", "enhanced", "2", true},
+		{true, true, "enhanced", "enhanced", "4", true},
+		{true, true, "enhanced", "classic", "4", false},
+		{true, true, "enhanced", "enhanced", "fsr_balanced", true},
+		{true, true, "enhanced", "enhanced", "fsr_external", false},
+		{true, true, "enhanced", "enhanced", "taa", true},
+	} {
+		s.base.Enhanced, s.edgeSupport = c.enhanced, c.supported
+		s.settings["display.lighting"], s.settings["display.water"], s.settings["display.msaa"] = c.light, c.water, c.aa
+		want := maps.Clone(s.settings)
+		cmd, err := s.playerCommand()
+		testOK(t, err)
+		count := 0
+		for _, kv := range cmd.Environ() {
+			if path, ok := strings.CutPrefix(kv, "KJK_SHADER_DIR="); ok {
+				count++
+				if filepath.Dir(path) != filepath.Join(setup.root, "User") {
+					t.Fatal("wrong folder")
+				}
+				_, err = os.Stat(filepath.Join(path, "odyssey_water.wesl"))
+				testOK(t, err)
+			}
+		}
+		full := c.enabled && (c.aa == "2" || c.aa == "4")
+		if slices.Contains(cmd.Environ(), "KJK_DEPTH_PREPASS=full") != full || slices.Contains(cmd.Environ(), "KJK_DEPTH_PREPASS=none") {
+			t.Fatal("depth", c)
+		}
+		if count > 1 || (count == 1) != c.enabled || !s.p.WaterGuard || !maps.Equal(want, s.settings) {
+			t.Fatal(c, count)
+		}
+	}
+}
+
 func TestTransparencyIsIndependentAndPersistent(t *testing.T) {
 	setup, o := testInstaller(t)
 	record := installTest(t, setup, o)

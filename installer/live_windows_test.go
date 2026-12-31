@@ -175,6 +175,56 @@ func TestLiveLighting(t *testing.T) {
 	}
 }
 
+// Exercise the Manaan camera with the actual KJK player. Only the benchmark
+// uses the overrides, and it always renders into an isolated store.
+func TestLiveManaan(t *testing.T) {
+	root := os.Getenv("SPIRE_LIVE_ROOT")
+	if !filepath.IsAbs(root) || os.Getenv("SPIRE_LIVE_WATER") != "1" {
+		t.Skip("requires a local Spire installation with modern water, TAA and FSR")
+	}
+	i, err := readRecord(root)
+	testOK(t, err)
+	testOK(t, trusted(root, i))
+	s, err := loadSession(root, i)
+	testOK(t, err)
+	if !s.edgeSupport || s.p.K1R || s.p.Russian || s.p.LocalModels || s.p.UseOverride {
+		t.Skip("requires a supported engine with the base game profile")
+	}
+	files := map[string][]byte{}
+	for _, key := range []string{configPath, prefsPath, runPath, profilePath} {
+		body, err := existing(root, key)
+		testOK(t, err)
+		files[key] = body
+	}
+	t.Cleanup(func() {
+		for key, before := range files {
+			body, err := existing(root, key)
+			testOK(t, err)
+			if !bytes.Equal(before, body) || (before == nil) != (body == nil) {
+				t.Errorf("changed session file: %s", key)
+			}
+		}
+	})
+	s.settings["display.size"] = "1280x720"
+	s.settings["display.lighting"] = "enhanced"
+	s.settings["display.ssr"] = "full"
+	s.settings["display.water"] = "enhanced"
+	s.settings["display.shadows"] = "high"
+	s.settings["game.combat_mode"] = classic
+	for _, aa := range []string{"taa", "fsr_quality", "4"} {
+		s.settings["display.msaa"] = aa
+		for _, on := range []bool{false, true} {
+			s.p.LightmapGuard, s.p.RoomGuard, s.p.WaterGuard = on, on, on
+			r, err := s.measureScene(context.Background(), benchmark.Manaan, nil)
+			testOK(t, err)
+			if !r.WaterActive || r.WaterSSR != (aa != "4") || r.WaterGuard != on || (on && !r.DepthFull) || r.LightmapGuard != on || r.RoomGuard != on || (aa == "fsr_quality" && !r.FSRReady) {
+				t.Fatalf("unexpected water report for %s / %t: %+v", aa, on, r)
+			}
+			t.Logf("%s / %t · %s", aa, on, r.String())
+		}
+	}
+}
+
 func TestBenchmarkPlayerRelease(t *testing.T) {
 	for _, busy := range []int{0, 1, 3, 100} {
 		var checks int

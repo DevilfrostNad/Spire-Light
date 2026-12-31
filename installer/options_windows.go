@@ -319,8 +319,9 @@ func (h *hub) doLight(action, folder string) {
 }
 func (h *hub) speedPage() {
 	h.head(speed, "Тест производительности", "5 с прогрева    /    8 с измерения    /    текущий профиль графики")
-	h.btn(speed, "benchPlain", "Дантуин", 264, 149, 328, 42, "", func() { h.selectScene(benchmark.Dantooine) })
-	h.btn(speed, "benchShip", "Эндар Спайр", 622, 149, 328, 42, "", func() { h.selectScene(benchmark.EndarSpire) })
+	h.btn(speed, "benchPlain", "Дантуин", 264, 149, 220, 42, "", func() { h.selectScene(benchmark.Dantooine) })
+	h.btn(speed, "benchShip", "Эндар Спайр", 497, 149, 220, 42, "", func() { h.selectScene(benchmark.EndarSpire) })
+	h.btn(speed, "benchBay", "Манаан", 730, 149, 220, 42, "", func() { h.selectScene(benchmark.Manaan) })
 	h.line(speed, "", "KJK отрисует сцену без окна игры. Подготовка может занять несколько минут.", 204)
 	h.line(speed, "", "VSync, генерация кадров и дополнительные карты света в тесте отключены.", 234)
 	h.line(speed, "", "Тест использует временные настройки и отдельную папку сохранений.", 264)
@@ -341,15 +342,21 @@ func (h *hub) selectScene(scene benchmark.Scene) {
 	h.benchScene = scene
 	h.clearMeasurement()
 	h.refreshScene()
-	for _, key := range []string{"benchPlain", "benchShip"} {
+	for _, key := range []string{"benchPlain", "benchShip", "benchBay"} {
 		invalidateWin.Call(h.fields[key], 0, 1)
 	}
 }
 
 func (h *hub) refreshScene() {
 	ship := h.benchScene == benchmark.EndarSpire
-	h.active[h.fields["benchPlain"]] = !ship
+	h.active[h.fields["benchPlain"]] = h.benchScene == benchmark.Dantooine
+	bay := h.benchScene == benchmark.Manaan
+	h.active[h.fields["benchBay"]] = bay
 	h.active[h.fields["benchShip"]] = ship
+	if bay {
+		h.put("note", "Набережная Ахто. Камера направлена на воду у стены.")
+		return
+	}
 	h.put("note", choose(ship, "Коридор с Траском и дымом. Сюжетные события отключены.", "Открытая равнина. Сравнивайте только замеры одной сцены."))
 }
 
@@ -363,8 +370,8 @@ func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progre
 		result, err = benchmark.Run(ctx, benchmark.Config{
 			Scene: scene, Exe: exe, Profile: profile,
 			MergeTransparency: i.mergeTransparency, GuardTransparency: i.guardTransparency, Edges: i.edges, Motion: i.motion,
-			LightmapGuard: s.p.LightmapGuard, RoomGuard: s.p.RoomGuard,
-			K1: i.K1, K2: i.K2, Settings: s.settings,
+			Shaders: s.shaders(),
+			K1:      i.K1, K2: i.K2, Settings: s.settings,
 			Geometry: i.Geometry, Portraits: i.portraits, Detail: i.detail.flag(),
 			Grass: choose(i.Preset == "lite", "lite", "full"),
 		}, progress)

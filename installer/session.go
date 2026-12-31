@@ -31,7 +31,7 @@ type preferences struct {
 	Preset                                       string
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
-	LightmapGuard, RoomGuard                     bool                 `json:",omitempty"`
+	LightmapGuard, RoomGuard, WaterGuard         bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
 	GuardTransparency                            bool                 `json:",omitempty"`
@@ -377,12 +377,22 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 	}
 	return use(f.Name(), body)
 }
+
+// Share the exact same opt-in selection between play, comparison and FPS runs.
+// This shader uses the water bindings of the edge-enabled KJK builds.
+func (s session) shaders() shading.Guards {
+	aa := s.settings["display.msaa"]
+	mode := s.settings["display.water"]
+	msaa := aa == "2" || aa == "4"
+	active := s.p.WaterGuard && s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
+		(mode == "" || mode == "enhanced") && (msaa || selectedScale(aa) != "")
+	return shading.Guards{Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Water: active, FullDepth: active && msaa}
+}
+
 func (s session) playerCommand() (*exec.Cmd, error) {
 	cmd := s.command(context.Background(), "--game", "k1", "--profile", filepath.Join(s.root, runPath))
-	if s.p.LightmapGuard || s.p.RoomGuard {
-		if err := (shading.Guards{Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard}).Attach(cmd, filepath.Join(s.root, "User"), reparse); err != nil {
-			return nil, err
-		}
+	if err := s.shaders().Attach(cmd, filepath.Join(s.root, "User"), reparse); err != nil {
+		return nil, err
 	}
 	return cmd, nil
 }

@@ -269,6 +269,16 @@ func TestSetupEXE(t *testing.T) {
 	button("Да")
 	click("Свет и вода")
 	control("STATIC", "Экспозиция")
+	if state.edgeSupport {
+		click("Глубокая вода   ·   Выкл.")
+		button("Глубокая вода   ·   Вкл.")
+		click("Улучш.")
+		button("Глубокая вода   ·   На паузе")
+		click("Классика")
+		button("Глубокая вода   ·   Вкл.")
+	} else {
+		findControl("BUTTON", "Глубокая вода   ·   Недоступно", false)
+	}
 	click("Защита стыков   ·   Выкл.")
 	button("Защита стыков   ·   Вкл.")
 	click("0 EV")
@@ -287,6 +297,16 @@ func TestSetupEXE(t *testing.T) {
 	control("STATIC", "Выбрано MSAA 2×. Чтобы вернуть объёмный свет и отражения, выберите TAA.")
 	click("MSAA 4×")
 	control("STATIC", "Выбрано MSAA 4×. Чтобы вернуть объёмный свет и отражения, выберите TAA.")
+	if state.edgeSupport {
+		click("К эффектам")
+		click("Свет и вода")
+		button("Глубокая вода   ·   Вкл.")
+		control("STATIC", "При MSAA фильтр включает расчёт глубины во всех сценах. Возможна потеря FPS.")
+		click("Глубокая вода   ·   Вкл.")
+		click("Глубокая вода   ·   Выкл.")
+		click("К эффектам")
+		click("Масштаб и кадры")
+	}
 	click("TAA · Исходное")
 	control("STATIC", "Выбран режим «TAA · Исходное». Генерация может увеличить задержку.")
 	click("Профиль 60 FPS")
@@ -341,6 +361,8 @@ func TestSetupEXE(t *testing.T) {
 	click("Тест FPS")
 	click("Эндар Спайр")
 	control("STATIC", "Коридор с Траском и дымом. Сюжетные события отключены.")
+	click("Манаан")
+	control("STATIC", "Набережная Ахто. Камера направлена на воду у стены.")
 	click("Дантуин")
 	button("Запустить тест")
 	click("Обновления")
@@ -358,7 +380,7 @@ func TestSetupEXE(t *testing.T) {
 	if state.p.Motion.Feet != "collision" || state.p.Motion.FreezeCloth || state.p.Motion.FreezeSway {
 		t.Fatal("motion choices did not persist")
 	}
-	if !state.p.LightmapGuard || state.settings["display.shadows"] != "high" || state.settings["display.exposure_bias"] != "0.0" {
+	if state.p.WaterGuard != state.edgeSupport || !state.p.LightmapGuard || state.settings["display.shadows"] != "high" || state.settings["display.exposure_bias"] != "0.0" {
 		t.Fatal("RT and colour choices did not persist")
 	}
 	if !state.p.RoomGuard || state.settings["display.dark_room_light"] != "0.35" {

@@ -29,7 +29,7 @@ type Config struct {
 	Settings                             map[string]string
 	Geometry, Portraits                  bool
 	MergeTransparency, GuardTransparency bool
-	LightmapGuard, RoomGuard             bool
+	Shaders                              shading.Guards
 	Edges                                discover.EdgeFilters
 	Motion                               discover.Motion
 	Grass, Detail                        string
@@ -38,6 +38,7 @@ type Config struct {
 const (
 	Dantooine Scene = iota
 	EndarSpire
+	Manaan
 )
 
 const (
@@ -57,6 +58,8 @@ func (s Scene) Name() string {
 		return "Дантуин"
 	case EndarSpire:
 		return "Эндар Спайр"
+	case Manaan:
+		return "Манаан"
 	default:
 		return ""
 	}
@@ -66,6 +69,9 @@ func (s Scene) module() string {
 	if s == EndarSpire {
 		return "end_m01aa"
 	}
+	if s == Manaan {
+		return "manm26aa"
+	}
 	return "danm14aa"
 }
 
@@ -74,6 +80,9 @@ func (s Scene) module() string {
 func (s Scene) arguments(profile, size string) []string {
 	args := []string{"--profile", profile, "play", "--stage", s.module()}
 	camera := "163.2 139.3 2.4 90 -5 40"
+	if s == Manaan {
+		camera = "7.5 -1.5 61.3 -125 -56 55"
+	}
 	if s == EndarSpire {
 		camera = "21.35 20.25 0.08 13 -4 38"
 		args = append(args, "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0")
@@ -123,10 +132,8 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	cmd := exec.CommandContext(ctx, cfg.Exe, cfg.Scene.arguments(cfg.Profile, size)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work)
-	if cfg.LightmapGuard || cfg.RoomGuard {
-		if err = (shading.Guards{Lightmap: cfg.LightmapGuard, Room: cfg.RoomGuard}).Attach(cmd, work, linked); err != nil {
-			return res, err
-		}
+	if err = cfg.Shaders.Attach(cmd, work, linked); err != nil {
+		return res, err
 	}
 	cmd.WaitDelay = 2 * time.Second
 	hideConsole(cmd)
@@ -156,8 +163,9 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.GuardObserved = res.GuardTransparency && guardObserved(folder)
 	res.EdgeFilters = cfg.Edges.Description()
 	res.Motion = cfg.Motion.Description()
-	res.LightmapGuard = cfg.LightmapGuard
-	res.RoomGuard = cfg.RoomGuard
+	res.LightmapGuard = cfg.Shaders.Lightmap
+	res.RoomGuard = cfg.Shaders.Room
+	res.WaterGuard = cfg.Shaders.Water
 	res.RaysRequested = settings["display.shadows"] == "ultra"
 	res.RayOptions = rayOptions(settings)
 	res.FSRRequested = strings.HasPrefix(strings.TrimSpace(settings["display.msaa"]), "fsr_")

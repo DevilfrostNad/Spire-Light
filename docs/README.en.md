@@ -24,6 +24,8 @@ The [K1 campaign simulation](field-tests.md#две-концовки-в-симу�
 
 In the source launcher, **Graphics → Effects** includes an optional setting to protect deep shadows when brightening dark areas. In [one Undercity conversation](field-tests.md#подсветка-в-подгороде), the doorway stayed dark while the character's face remained brighter. The subtitle area matched the reference at both 720p and 1080p.
 
+The optional [deep water filter](field-tests.md#просвечивание-пены-на-манаане) in the source launcher reduces the bright arc caused by foam showing through a second water surface at Ahto City. The FPS test now includes a Manaan camera. When used with MSAA, the filter requests a full depth prepass throughout the game, which may affect performance.
+
 The source launcher adds [photo controls and a Dantooine test shot](../installer/README.md#фоторежим). It can capture a local 720p landscape from your K1 installation without loading your campaign. The dev.2–dev.4 players add an Enter shutter and manual focus with native TAA. With dev.3, [two virtual mouse clicks](field-tests.md#клавиши-и-камера-в-130-dev3) captured the scene in Classic and Jedi Academy mode without rotating the camera. Physical mouse input and controllers still need testing.
 
 The source launcher now lets you adjust foot placement and disable cloth simulation or mesh sway separately. The [Dantooine movement test](../testing/dantooine/gait.md) compares male and female K1 models across both combat modes. It checks movement and simulation state outside combat. In [26 rifle duels on Taris](field-tests.md#исход-боя-на-тарисе) the outcome was consistent within each mode. Classic simulation hashes varied even in identical control runs.

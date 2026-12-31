@@ -1,5 +1,5 @@
 // Package shading prepares a private KJK folder with just the selected
-// lighting shaders. KJK uses its embedded code for all other shaders.
+// lighting and water shaders. KJK uses its embedded code for all other shaders.
 package shading
 
 import (
@@ -24,7 +24,12 @@ const ambientName = "odyssey_ambient.wesl"
 //go:embed odyssey_ambient.wesl
 var ambient []byte
 
-type Guards struct{ Lightmap, Room bool }
+const waterName = "odyssey_water.wesl"
+
+//go:embed odyssey_water.wesl
+var water []byte
+
+type Guards struct{ Lightmap, Room, Water, FullDepth bool }
 
 type shader struct {
 	name string
@@ -43,11 +48,14 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 	if g.Room {
 		wanted = append(wanted, shader{ambientName, ambient})
 	}
+	if g.Water {
+		wanted = append(wanted, shader{waterName, water})
+	}
 	if len(wanted) == 0 {
 		return nil
 	}
 	if st, err := os.Lstat(base); err != nil || !st.IsDir() || linked(st) || !filepath.IsAbs(base) {
-		return errors.New("Недоступна папка для шейдера освещения.")
+		return errors.New("Недоступна папка шейдеров света и воды.")
 	}
 	h := sha256.New()
 	for _, s := range wanted {
@@ -71,9 +79,14 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 		return err
 	}
 	if !matches(dir, wanted, linked) {
-		return fmt.Errorf("Папка шейдера изменена. Отключите фильтры освещения или проверьте содержимое %s.", dir)
+		return fmt.Errorf("Папка шейдера изменена. Отключите фильтры света и воды или проверьте содержимое %s.", dir)
 	}
 	cmd.Env = append(cmd.Env, "KJK_SHADER_DIR="+dir)
+	// Multisampled views can lose depth when the GPU load drops. Only
+	// request it for opt-in water, after verifying the shader directory.
+	if g.Water && g.FullDepth {
+		cmd.Env = append(cmd.Env, "KJK_DEPTH_PREPASS=full")
+	}
 	return nil
 }
 

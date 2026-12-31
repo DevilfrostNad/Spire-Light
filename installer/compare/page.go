@@ -109,10 +109,13 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 		changes = append(changes, "Кожа, глаза и волосы")
 		info = append(info, after.materials.report())
 	}
-	if cfg.RoomGuard {
+	if cfg.Shaders.Water {
+		info = append(info, "Для обоих кадров выбран фильтр преломления на глубине.")
+	}
+	if cfg.Shaders.Room {
 		info = append(info, "На обоих кадрах включена защита глубоких теней при подсветке.")
 	}
-	if cfg.LightmapGuard {
+	if cfg.Shaders.Lightmap {
 		info = append(info, "На обоих кадрах включена защита стыков карты освещения.")
 	}
 	if motion := cfg.Motion.Description(); motion != "" {

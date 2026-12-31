@@ -29,7 +29,7 @@ type Config struct {
 	Geometry, People, Portraits          bool
 	Uniform                              Uniform
 	MergeTransparency, GuardTransparency bool
-	LightmapGuard, RoomGuard             bool
+	Shaders                              shading.Guards
 	Edges                                discover.EdgeFilters
 	Motion                               discover.Motion
 }
@@ -280,10 +280,8 @@ func (cfg Config) runScene(ctx context.Context, work string, settings []byte, pa
 	cmd := exec.CommandContext(ctx, cfg.Exe, append(base, args...)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work, after)
-	if cfg.LightmapGuard || cfg.RoomGuard {
-		if err := (shading.Guards{Lightmap: cfg.LightmapGuard, Room: cfg.RoomGuard}).Attach(cmd, work, linked); err != nil {
-			return "", nil, err
-		}
+	if err := cfg.Shaders.Attach(cmd, work, linked); err != nil {
+		return "", nil, err
 	}
 	cmd.WaitDelay = 2 * time.Second
 	var log startupLog

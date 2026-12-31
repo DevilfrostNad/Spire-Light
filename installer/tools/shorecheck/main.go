@@ -1,5 +1,5 @@
-// Command shorecheck compares two fixed sequences from the Lehon beach.
-// Only sample coordinates and luminance differences are written to stdout.
+// Command shorecheck compares fixed Lehon or Manaan sequences.
+// Only aggregate measurements are written to stdout.
 package main
 
 import (
@@ -101,8 +101,13 @@ func compare(out io.Writer, ref, guard string) error {
 func main() {
 	ref := flag.String("ref", "", "folder with the original shader captures")
 	guard := flag.String("guard", "", "folder with the guarded shader captures")
+	bay := flag.Bool("bay", false, "measure the Manaan refraction seam in a.png, b.png and c.png")
 	flag.Parse()
-	if err := compare(os.Stdout, *ref, *guard); err != nil {
+	run := compare
+	if *bay {
+		run = compareBay
+	}
+	if err := run(os.Stdout, *ref, *guard); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

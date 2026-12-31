@@ -2,6 +2,8 @@ package shading
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,11 +11,20 @@ import (
 	"testing"
 )
 
-func TestBothGuardsUseOneCheckedFolder(t *testing.T) {
+func TestLiveWaterShader(t *testing.T) {
+	// The test-only frozen clock would stop translucent water during play.
+	if got := fmt.Sprintf("%x", sha256.Sum256(water)); got != "fb7a40aae5b047bfe404bae43eb9b53c79c149d464278d23fcf4b835af10f4ab" ||
+		!bytes.Contains(water, []byte("let water_time = select(globals.time, spire_ocean_time(), is_opaque_water);")) {
+		t.Fatal("water shader differs from the live version tested in game", got)
+	}
+}
+
+func TestAllGuardsUseOneCheckedFolder(t *testing.T) {
 	base := t.TempDir()
 	plain := func(os.FileInfo) bool { return false }
 	seen := map[string]bool{}
-	for _, g := range []Guards{{}, {Room: true}, {Lightmap: true}, {Room: true, Lightmap: true}} {
+	for i := 0; i < 8; i++ {
+		g := Guards{Lightmap: i&1 != 0, Room: i&2 != 0, Water: i&4 != 0}
 		var cmd exec.Cmd
 		if err := g.Attach(&cmd, base, plain); err != nil {
 			t.Fatal(err)
@@ -32,20 +43,24 @@ func TestBothGuardsUseOneCheckedFolder(t *testing.T) {
 			t.Fatal("shared folder")
 		}
 		seen[folder] = true
-		for file, required := range map[string]bool{fileName: g.Lightmap, ambientName: g.Room} {
+		for file, required := range map[string]bool{fileName: g.Lightmap, ambientName: g.Room, waterName: g.Water} {
 			_, err := os.Stat(filepath.Join(folder, file))
 			if required != (err == nil) {
 				t.Fatal(g, file, err)
 			}
 		}
-		if g.Room {
-			p := filepath.Join(folder, ambientName)
+		if g.Room || g.Water {
+			file := ambientName
+			if g.Water {
+				file = waterName
+			}
+			p := filepath.Join(folder, file)
 			if err := os.WriteFile(p, []byte("changed"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			var fresh exec.Cmd
 			if err := g.Attach(&fresh, base, plain); err == nil || fresh.Env != nil {
-				t.Fatal("changed ambient shader accepted")
+				t.Fatal("changed shader accepted")
 			}
 		}
 	}

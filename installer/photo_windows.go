@@ -36,7 +36,7 @@ func (s session) landscape(ctx context.Context) (string, error) {
 	defer s.afterPlayer()
 	return compare.Landscape(ctx, compare.Config{
 		Root: s.root, Exe: filepath.Join(s.root, playerPath), K1: s.base.K1, K2: s.base.K2, Settings: s.settings,
-		MergeTransparency: s.p.MergeTransparency, GuardTransparency: s.layerGuard(), Edges: s.edgeFilters(), Motion: s.motionOptions(), LightmapGuard: s.p.LightmapGuard, RoomGuard: s.p.RoomGuard,
+		MergeTransparency: s.p.MergeTransparency, GuardTransparency: s.layerGuard(), Edges: s.edgeFilters(), Motion: s.motionOptions(), Shaders: s.shaders(),
 	})
 }
 

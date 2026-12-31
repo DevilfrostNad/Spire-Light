@@ -40,6 +40,17 @@ func fakePlayer(mode string) int {
 			"--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0", "--headless", "--size", "2560x1440",
 			"--cmds", "wait world; camera 21.35 20.25 0.08 13 -4 38; dump ready; wait 5s; dump start; wait 8s; dump end; quit"}
 	}
+	if strings.HasPrefix(mode, "bay") {
+		want[4] = "manm26aa"
+		want[len(want)-1] = "wait world; camera 7.5 -1.5 61.3 -125 -56 55; dump ready; wait 5s; dump start; wait 8s; dump end; quit"
+		dir := os.Getenv("KJK_SHADER_DIR")
+		if filepath.Dir(dir) != work || os.Getenv("KJK_SPIRE_WATER_FREEZE") != "" {
+			return 41
+		}
+		if _, err := os.Stat(filepath.Join(dir, "odyssey_water.wesl")); err != nil {
+			return 42
+		}
+	}
 	if !slices.Equal(os.Args[1:], want) {
 		return 11
 	}
@@ -95,6 +106,21 @@ func fakePlayer(mode string) int {
 		return 16
 	}
 	first, last := before, after
+	if strings.HasPrefix(mode, "bay") {
+		report := `"spire_water":{"modern_water":true,"ssr_active":true,"frozen":false},`
+		first = strings.Replace(strings.Replace(first, "DANM14AA", "manm26aa", 1), `"sim":`, report+`"sim":`, 1)
+		last = strings.Replace(strings.Replace(last, "danm14aa", "MANM26AA", 1), `"sim":`, report+`"sim":`, 1)
+		switch mode {
+		case "bay-frozen":
+			first = strings.Replace(first, `"frozen":false`, `"frozen":true`, 1)
+		case "bay-legacy":
+			last = strings.Replace(last, report, "", 1)
+		case "bay-no-ssr":
+			last = strings.Replace(last, `"ssr_active":true`, `"ssr_active":false`, 1)
+		case "bay-wrong":
+			last = after
+		}
+	}
 	if strings.HasPrefix(mode, "fsr-") {
 		if options["display.msaa"] != "fsr_quality" {
 			return 34
@@ -223,6 +249,51 @@ func TestRun(t *testing.T) {
 				if !strings.Contains(r.String(), s) {
 					t.Errorf("Missing %q in %s", s, r.String())
 				}
+			}
+		})
+	}
+}
+
+func TestContinuousDepth(t *testing.T) {
+	var a, b depthStats
+	a.Coverage = "full"
+	b.Coverage = "full"
+	f, g, n, m := 145, 546, 21, 21
+	a.Frames.Full, a.Frames.None = &f, &n
+	b.Frames.Full, b.Frames.None = &g, &m
+	if !fullDepth(a, b, 401) || fullDepth(a, b, 400) || fullDepth(b, a, 401) {
+		t.Fatal("wrong interval")
+	}
+	m++
+	if fullDepth(a, b, 401) {
+		t.Fatal("missed disabled prepass")
+	}
+	m--
+	a.Frames.None = nil
+	if fullDepth(a, b, 401) {
+		t.Fatal("missing counters")
+	}
+}
+
+func TestManaan(t *testing.T) {
+	for _, mode := range []string{"bay", "bay-frozen", "bay-legacy", "bay-no-ssr", "bay-wrong"} {
+		t.Run(mode, func(t *testing.T) {
+			c := fixture(t, mode)
+			c.Scene = Manaan
+			c.Shaders.Water = true
+			t.Setenv("KJK_SPIRE_WATER_FREEZE", "1")
+			r, err := Run(context.Background(), c, nil)
+			if mode == "bay-wrong" {
+				if err == nil || r != (Result{}) {
+					t.Fatal("accepted wrong module")
+				}
+				return
+			}
+			if err != nil || r.Scene != Manaan || r.FPS != 50 || !r.WaterGuard || !strings.Contains(r.String(), "Манаан · ") || !strings.Contains(r.String(), "фильтр преломления") {
+				t.Fatal(r, err)
+			}
+			if r.WaterActive != (mode == "bay" || mode == "bay-no-ssr") || r.WaterSSR != (mode == "bay") {
+				t.Fatal(r)
 			}
 		})
 	}

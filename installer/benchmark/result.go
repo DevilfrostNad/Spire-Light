@@ -21,11 +21,12 @@ type Result struct {
 	Size                                 string
 	BakedFallback                        bool
 	EdgeFilters, Motion                  string
-	LightmapGuard, RoomGuard             bool
+	LightmapGuard, RoomGuard, WaterGuard bool
 	RaysRequested, RaysActive            bool
 	RayOptions                           string
 	MergeTransparency, GuardTransparency bool
 	GuardObserved                        bool
+	WaterActive, WaterSSR, DepthFull     bool
 	FSRRequested, FSRReady               bool
 	TrackedBytes                         uint64
 }
@@ -51,6 +52,26 @@ func (r Result) String() string {
 	}
 	if r.RoomGuard {
 		line += "\nВключена защита глубоких теней при подсветке."
+	}
+	if r.Scene == Manaan {
+		switch {
+		case !r.WaterActive:
+			line += "\nУлучшенная вода в движении не подтверждена на обеих границах замера."
+		case r.WaterSSR:
+			line += "\nУлучшенная вода и отражения SSR активны в начале и конце замера."
+		default:
+			line += "\nУлучшенная вода активна. Движок не подтвердил SSR на обеих границах замера."
+		}
+	}
+	if r.WaterGuard {
+		line += "\nВыбран фильтр преломления на глубине."
+		if r.Scene == Manaan {
+			if r.DepthFull {
+				line += " Глубина рассчитана для всех кадров замера."
+			} else {
+				line += " Полный расчёт глубины не подтверждён."
+			}
+		}
 	}
 	if r.LightmapGuard {
 		line += "\nВключена защита стыков карты освещения."
@@ -189,6 +210,30 @@ func (r rayStats) active() bool {
 	return r.Available && r.Traced && r.Held != nil && !*r.Held && r.Frames > 0 && r.Instances > 0
 }
 
+type waterStats struct {
+	Modern bool  `json:"modern_water"`
+	SSR    bool  `json:"ssr_active"`
+	Frozen *bool `json:"frozen"`
+}
+
+func (w waterStats) active() bool {
+	return w.Modern && w.Frozen != nil && !*w.Frozen
+}
+
+type depthStats struct {
+	Coverage string
+	Frames   struct{ Full, None *int }
+}
+
+// Use the frame deltas as well as both endpoints. KJK can temporarily
+// disable the depth prepass even when it is on at both ends.
+func fullDepth(start, end depthStats, frames int) bool {
+	a, b := start.Frames, end.Frames
+	return start.Coverage == "full" && end.Coverage == "full" && frames > 0 &&
+		a.Full != nil && b.Full != nil && *a.Full >= 0 && *b.Full >= *a.Full && *b.Full-*a.Full == frames &&
+		a.None != nil && b.None != nil && *a.None >= 0 && *a.None == *b.None
+}
+
 type snapshot struct {
 	Frame   int
 	Elapsed int `json:"elapsed_ms"`
@@ -198,7 +243,9 @@ type snapshot struct {
 			Tick   int64
 		}
 		Pipelines struct{ Failed int }
-		Rays      rayStats `json:"ray_structures"`
+		Water     waterStats `json:"spire_water"`
+		Depth     depthStats `json:"depth_prepass"`
+		Rays      rayStats   `json:"ray_structures"`
 		FSR       struct {
 			State        string
 			HoldsContext bool `json:"holds_context"`
@@ -266,7 +313,11 @@ func (scene Scene) readResult(folder string) (Result, error) {
 		return Result{}, errors.New("KJK не подтвердил статистику времени кадров за измеренный интервал.")
 	}
 	fsr := end.Facts.FSR
+	water := scene == Manaan && start.Facts.Water.active() && end.Facts.Water.active()
 	return Result{
+		WaterActive:  water,
+		DepthFull:    scene == Manaan && fullDepth(start.Facts.Depth, end.Facts.Depth, frames),
+		WaterSSR:     water && start.Facts.Water.SSR && end.Facts.Water.SSR,
 		FSRReady:     fsr.State == "ready" && fsr.HoldsContext && fsr.Failures != nil && *fsr.Failures == 0 && string(fsr.Fallback) == "null",
 		TrackedBytes: end.Facts.Ledger.Bytes,
 		RaysActive:   start.Facts.Rays.active() && end.Facts.Rays.active(),
