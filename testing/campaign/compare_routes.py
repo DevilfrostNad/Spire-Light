@@ -11,9 +11,9 @@ from run_chain import combat_counts, counts, read_reports, require, validate
 REPORT = re.compile(rb"(?m)^facts: kjk-artifacts[\\/]runs[\\/](\d{8}-\d{6}-\d+)[\\/]facts\.json\r?$")
 
 
-def locate(log, runs):
+def locate(log, runs, *, log_root=None):
     """Match only a KJK run ID, never a path supplied by a log."""
-    require(log.resolve(strict=True).is_relative_to(runs)
+    require(log.resolve(strict=True).is_relative_to(runs if log_root is None else log_root)
             and log.is_file() and log.stat().st_size <= 64 << 20, "Unsafe run log.")
     matches = REPORT.findall(log.read_bytes())
     require(len(matches) == 1, "Missing or ambiguous route report.")
