@@ -65,7 +65,7 @@ func TestFightState(t *testing.T) {
 	sample := fmt.Sprintf(`{"facts":{"sim":{"module":"tat_m17aa","tick":780,"hash":"%s"},
  "duel":{"rules":"ja"},"rtwp":{"me":{"sim_in_combat":true,"weapon":{"drawn":true,"saber_lit":true,"shown":["w_lghtsbr_001"]}}},
  "pipelines":{"total":25,"failed":0,"waiting":0},
- "level_particles":[{"effects":"high","quads":5,"half_res_particles":0,"view_pixels":921600}],
+ "level_particles":[{"effects":"high","samples":1,"quads":5,"half_res_particles":0,"view_pixels":921600}],
  "spire_volumetrics":{"active":true,"enabled":true,"quality":"high","blades":3},
  "blade_ends":[{"hilt":[1,2,3],"tip":[1,2,4]},{"hilt":[1,2,3],"tip":[1,1,3]},{"hilt":[3,2,3],"tip":[2,2,3]}]}}`, strings.Repeat("a", 64))
 	check := func(body string) error {
@@ -73,7 +73,7 @@ func TestFightState(t *testing.T) {
 		if err := json.Unmarshal([]byte(body), &d); err != nil {
 			t.Fatal(err)
 		}
-		return checkSaber(d, false)
+		return checkSaber(d, "sabers")
 	}
 	if err := check(sample); err != nil {
 		t.Fatal(err)
@@ -83,11 +83,33 @@ func TestFightState(t *testing.T) {
 	if err := json.Unmarshal([]byte(inactive), &alternate); err != nil {
 		t.Fatal(err)
 	}
-	if checkSaber(alternate, true) != nil || checkSaber(alternate, false) == nil {
+	if checkSaber(alternate, "sparks") != nil || checkSaber(alternate, "sabers") == nil {
 		t.Fatal("unexpected lighting policy")
 	}
+	msaa, err := commands("sabers-msaa")
+	if err != nil || msaa != script || checkSaber(alternate, "sabers-msaa") == nil {
+		t.Fatal("single sample was accepted as MSAA or the scenario changed")
+	}
+	alternate.Facts.Particles[0].Samples = 4
+	if err := checkSaber(alternate, "sabers-msaa"); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range [][2]string{
+		{"active", "other"}, {"enabled", "other"},
+		{`"active":false`, `"active":true`}, {`"enabled":false`, `"enabled":true`},
+		{`"quality":"high"`, `"quality":"off"`}, {`"samples":4`, `"samples":2`},
+	} {
+		var bad timingDump
+		body := strings.Replace(inactive, `"samples":1`, `"samples":4`, 1)
+		if err := json.Unmarshal([]byte(strings.Replace(body, row[0], row[1], 1)), &bad); err != nil {
+			t.Fatal(err)
+		}
+		if checkSaber(bad, "sabers-msaa") == nil {
+			t.Error(row)
+		}
+	}
 	alternate.Facts.Light.Quality = ""
-	if checkSaber(alternate, true) == nil {
+	if checkSaber(alternate, "sparks") == nil {
 		t.Fatal("missing volumetric status")
 	}
 	for _, row := range [][2]string{{"tat_m17aa", "end_m01aa"}, {"ja", "classic"}, {"true", "false"}, {"saber_lit", "other"}, {"w_lghtsbr_001", "w_shortswrd_001"}, {`"blades":3`, `"blades":2`}, {"hilt", "missing"}, {`"waiting":0`, `"waiting":1`}, {"failed", "other"}, {"high", "low"}, {"half_res_particles", "missing"}} {

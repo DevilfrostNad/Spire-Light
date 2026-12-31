@@ -48,7 +48,7 @@ func sparkReport(out io.Writer, dir string, threshold, cluster int) (bool, error
 		if err := readTiming(dir, name, &d); err != nil {
 			return false, err
 		}
-		if err := checkSaber(d, true); err != nil {
+		if err := checkSaber(d, "sparks"); err != nil {
 			return false, fmt.Errorf("%s: %w", name, err)
 		}
 		f := d.Facts
@@ -56,8 +56,15 @@ func sparkReport(out io.Writer, dir string, threshold, cluster int) (bool, error
 			return false, fmt.Errorf("%s: incorrect strike sequence", name)
 		}
 		p := f.Particles[0]
-		if p.Samples <= 0 || p.Pixels <= 0 || i > 1 && (p.Samples != prev.Facts.Particles[0].Samples || p.Pixels != prev.Facts.Particles[0].Pixels || f.Light != prev.Facts.Light) {
-			return false, fmt.Errorf("%s: inconsistent sampling or resolution", name)
+		if p.Samples <= 0 || p.Pixels <= 0 {
+			return false, fmt.Errorf("%s: invalid particle view", name)
+		}
+		if i > 1 {
+			last, light := prev.Facts.Particles[0], prev.Facts.Light
+			if p.Samples != last.Samples || p.Pixels != last.Pixels || *f.Light.Active != *light.Active ||
+				*f.Light.Enabled != *light.Enabled || f.Light.Quality != light.Quality {
+				return false, fmt.Errorf("%s: inconsistent sampling, resolution or volumetric lighting", name)
+			}
 		}
 		r, err := inspect(dir, name)
 		if err != nil {
@@ -68,7 +75,7 @@ func sparkReport(out io.Writer, dir string, threshold, cluster int) (bool, error
 		}
 		review := r.review(threshold, cluster)
 		flagged = flagged || review
-		row := []string{name, strconv.Itoa(f.Sim.Tick), f.Sim.Hash, strconv.Itoa(p.Samples), strconv.FormatFloat(p.Pixels, 'f', 0, 64), f.Light.Quality, strconv.FormatBool(f.Light.Active), strconv.Itoa(r.green), strconv.FormatBool(review)}
+		row := []string{name, strconv.Itoa(f.Sim.Tick), f.Sim.Hash, strconv.Itoa(p.Samples), strconv.FormatFloat(p.Pixels, 'f', 0, 64), f.Light.Quality, strconv.FormatBool(*f.Light.Active), strconv.Itoa(r.green), strconv.FormatBool(review)}
 		rows = append(rows, append(row, r.location()...))
 		prev = d
 	}
@@ -146,7 +153,7 @@ func bladeSamples(img image.RGBA64Image, ends []blade) ([3]string, error) {
 	return [3]string{strconv.Itoa(core), strconv.Itoa(red), strconv.Itoa(blue)}, nil
 }
 
-func checkSaber(d timingDump, allowAlternate bool) error {
+func checkSaber(d timingDump, scene string) error {
 	f := d.Facts
 	w := f.RTWP.Me.Weapon
 	if f.Sim.Module != "tat_m17aa" || !stateHash.MatchString(f.Sim.Hash) || f.Duel.Rules != "ja" || !f.RTWP.Me.InCombat || !w.Drawn || !w.Lit || !slices.Equal(w.Shown, []string{"w_lghtsbr_001"}) {
@@ -164,11 +171,22 @@ func checkSaber(d timingDump, allowAlternate bool) error {
 	if p.Half == nil || *p.Half != 0 || p.Effects != "high" || p.Quads <= 0 || len(f.Ends) != 3 || f.Light.Blades != 3 {
 		return fmt.Errorf("expected high effects, three light sources from blades and three segments")
 	}
-	if !allowAlternate && (!f.Light.Active || !f.Light.Enabled || f.Light.Quality != "high") {
-		return fmt.Errorf("expected active high volumetric lighting")
+	if f.Light.Active == nil || f.Light.Enabled == nil || f.Light.Quality == "" {
+		return fmt.Errorf("missing volumetric status")
 	}
-	if allowAlternate && f.Light.Quality == "" {
-		return fmt.Errorf("missing volumetric quality")
+	switch scene {
+	case "sabers":
+		if p.Samples != 1 || !*f.Light.Active || !*f.Light.Enabled || f.Light.Quality != "high" {
+			return fmt.Errorf("expected a single sample and active high volumetric lighting")
+		}
+	case "sabers-msaa":
+		if p.Samples != 4 || *f.Light.Active || *f.Light.Enabled || f.Light.Quality != "high" {
+			return fmt.Errorf("expected MSAA 4x and inactive high volumetric lighting")
+		}
+	case "sparks":
+		// The still sequence compares several render paths.
+	default:
+		return fmt.Errorf("unexpected saber scenario")
 	}
 	return nil
 }
@@ -187,11 +205,11 @@ func saberManifest(dir, want string) error {
 	return nil
 }
 
-func saberReport(out io.Writer, dir string, threshold, cluster int) (bool, error) {
+func saberReport(out io.Writer, dir, scene string, threshold, cluster int) (bool, error) {
 	if err := saberManifest(dir, saberScript); err != nil {
 		return false, err
 	}
-	records := [][]string{{"frame", "width", "height", "tick", "hash", "green", "review", "paired", "tile_x", "tile_y", "white", "with_red", "with_blue", "frames", "ms", "fps", "p50_ms", "p95_ms", "transparent_draws"}}
+	records := [][]string{{"frame", "width", "height", "tick", "hash", "green", "review", "paired", "tile_x", "tile_y", "white", "with_red", "with_blue", "frames", "ms", "fps", "p50_ms", "p95_ms", "transparent_draws", "samples", "volumetrics", "active"}}
 	flagged := false
 	var size image.Point
 	var prev timingDump
@@ -211,7 +229,7 @@ func saberReport(out io.Writer, dir string, threshold, cluster int) (bool, error
 		} else if tick != [4]int{650, 780, 920, 920}[i] {
 			return false, fmt.Errorf("%s: wrong tick", name)
 		}
-		if err := checkSaber(d, false); err != nil {
+		if err := checkSaber(d, scene); err != nil {
 			return false, fmt.Errorf("%s: %w", name, err)
 		}
 		if name == "ready" {
@@ -252,7 +270,8 @@ func saberReport(out io.Writer, dir string, threshold, cluster int) (bool, error
 		row := []string{name, strconv.Itoa(size.X), strconv.Itoa(size.Y), strconv.Itoa(tick), d.Facts.Sim.Hash, strconv.Itoa(r.green), strconv.FormatBool(review)}
 		row = append(row, r.location()...)
 		row = append(row, hits[:]...)
-		records = append(records, append(row, timing[:]...))
+		row = append(row, timing[:]...)
+		records = append(records, append(row, strconv.Itoa(d.Facts.Particles[0].Samples), d.Facts.Light.Quality, strconv.FormatBool(*d.Facts.Light.Active)))
 		prev = d
 	}
 	return flagged, csv.NewWriter(out).WriteAll(records)

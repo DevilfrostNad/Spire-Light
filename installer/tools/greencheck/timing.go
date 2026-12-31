@@ -53,7 +53,7 @@ type timingDump struct {
 		Blades int
 		Ends   []blade `json:"blade_ends"`
 		Light  struct {
-			Active, Enabled bool
+			Active, Enabled *bool
 			Blades          int
 			Quality         string
 		} `json:"spire_volumetrics"`

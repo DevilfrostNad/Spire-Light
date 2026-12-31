@@ -12,7 +12,7 @@ func commands(scene string) (string, error) {
 	switch scene {
 	case "sparks":
 		return sparkScript(), nil
-	case "sabers":
+	case "sabers", "sabers-msaa":
 		return saberScript, nil
 	case "corridor":
 		return "wait world; tick 375; anim 3; wait 30f; " +
