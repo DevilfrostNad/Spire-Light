@@ -306,6 +306,59 @@ func TestRollbackAfterPartialMove(t *testing.T) {
 	unchangedTest(t, stage, next)
 }
 
+func TestRollbackWithContestedProfile(t *testing.T) {
+	for _, name := range []string{"occupied", "replaced"} {
+		t.Run(name, func(t *testing.T) {
+			root, stage, backup := t.TempDir(), t.TempDir(), t.TempDir()
+			var moves []movedPath
+			move := func(from, to, part string) {
+				a, b := filepath.Join(from, part), filepath.Join(to, part)
+				info, err := moveIdentity(a)
+				testOK(t, err)
+				testOK(t, os.MkdirAll(filepath.Dir(b), 0700))
+				testOK(t, moveVacant(a, b))
+				moves = append(moves, movedPath{a, b, info})
+			}
+			for _, p := range []string{playerPath, profilePath, "User/saves/slot"} {
+				putTest(t, filepath.Join(root, p), "old "+p)
+			}
+			putTest(t, filepath.Join(stage, playerPath), "new")
+			putTest(t, filepath.Join(stage, profilePath), "new profile")
+			for _, p := range []string{"App", profilePath} {
+				move(root, backup, p)
+				move(stage, root, p)
+			}
+			dst := filepath.Join(root, profilePath)
+			if name == "occupied" {
+				putTest(t, filepath.Join(stage, profilePath), "unexpected staged file")
+			} else {
+				testOK(t, os.Rename(dst, filepath.Join(root, "displaced")))
+				putTest(t, dst, "external profile")
+			}
+			if err := undoMoves(moves); err == nil {
+				t.Fatal("partial recovery reported success")
+			}
+			for path, want := range map[string]string{
+				filepath.Join(root, playerPath):        "old " + playerPath,
+				filepath.Join(stage, playerPath):       "new",
+				filepath.Join(root, "User/saves/slot"): "old User/saves/slot",
+				filepath.Join(backup, profilePath):     "old " + profilePath,
+			} {
+				if readTest(t, path) != want {
+					t.Fatal(path)
+				}
+			}
+			if name == "occupied" {
+				if readTest(t, dst) != "new profile" || readTest(t, filepath.Join(stage, profilePath)) != "unexpected staged file" {
+					t.Fatal("overwritten staged file")
+				}
+			} else if readTest(t, dst) != "external profile" {
+				t.Fatal("external profile moved or overwritten")
+			}
+		})
+	}
+}
+
 func TestEnginePatchVersions(t *testing.T) {
 	for _, tc := range []struct {
 		version, edge string

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -312,6 +313,50 @@ func writeRecord(root string, i installation) error {
 	return movePath(tmp.Name(), path)
 }
 
+type movedPath struct {
+	from, to string
+	info     os.FileInfo
+}
+
+// On Windows Lstat may defer resolving the file ID until SameFile, by
+// which time the source path can refer to an entirely different file.
+func moveIdentity(path string) (os.FileInfo, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if reparse(info) {
+		return nil, fmt.Errorf("Обнаружена ссылка внутри установки. %s", path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.Stat()
+}
+
+// A busy profile must not prevent recovery of the launcher. Reverse unrelated
+// steps too, but never move a replacement written by another process or
+// overwrite a path that has since been claimed.
+func undoMoves(moves []movedPath) error {
+	var failures []error
+	for idx := len(moves) - 1; idx >= 0; idx-- {
+		m := moves[idx]
+		current, err := os.Lstat(m.to)
+		if err == nil && (!os.SameFile(m.info, current) || reparse(current)) {
+			err = fmt.Errorf("Файл изменился во время обновления. %s", m.to)
+		}
+		if err == nil {
+			err = moveVacant(m.to, m.from)
+		}
+		if err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
+}
+
 // Move old paths only after validation. On error, reverse each completed
 // move. Keep the backup if a concurrent file lock prevents rollback.
 func replace(root, stage string, parts []string) error {
@@ -319,16 +364,19 @@ func replace(root, stage string, parts []string) error {
 	if err != nil {
 		return err
 	}
-	type step struct{ from, to string }
-	var moves []step
+	var moves []movedPath
 	move := func(from, to string) error {
 		if err := os.MkdirAll(filepath.Dir(to), 0755); err != nil {
 			return err
 		}
-		if err := movePath(from, to); err != nil {
+		info, err := moveIdentity(from)
+		if err != nil {
 			return err
 		}
-		moves = append(moves, step{from, to})
+		if err := moveVacant(from, to); err != nil {
+			return err
+		}
+		moves = append(moves, movedPath{from, to, info})
 		return nil
 	}
 	for _, part := range parts {
@@ -348,11 +396,8 @@ func replace(root, stage string, parts []string) error {
 		}
 	}
 	if err != nil {
-		for idx := len(moves) - 1; idx >= 0; idx-- {
-			m := moves[idx]
-			if rollback := movePath(m.to, m.from); rollback != nil {
-				return fmt.Errorf("Обновление прервано. Резервная папка %s. %w", backup, rollback)
-			}
+		if rollback := undoMoves(moves); rollback != nil {
+			return fmt.Errorf("Откат выполнен частично. Резервная папка %s. %w", backup, errors.Join(err, rollback))
 		}
 		os.RemoveAll(backup)
 		return err

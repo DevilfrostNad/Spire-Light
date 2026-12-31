@@ -93,7 +93,8 @@ func launchWindow(root string) error {
 	if err != nil {
 		return err
 	}
-	if err = s.ready(); err != nil {
+	// No window is open yet. A recently checked engine can still be locked.
+	if err = retryPlayerBusy(context.Background(), s.ready); err != nil {
 		return err
 	}
 	h := newHub(s, false)
@@ -422,13 +423,19 @@ func (h *hub) async(fn func()) {
 
 type job func(context.Context, session, func(int, string)) (func(), error)
 
-func (h *hub) work(title string, canCancel bool, do job) {
-	if err := h.s.ready(); err != nil {
-		// A lock on the player can outlive a just-cancelled benchmark.
-		// Keep the window responsive and leave retrying to the user.
-		h.message(err.Error())
-		return
+// A cancelled benchmark can release its image after the window becomes
+// interactive. Wait on the worker and retry only the check, never the job.
+func (s session) runJob(ctx context.Context, do job, report func(int, string)) (func(), error) {
+	if err := retryPlayerBusy(ctx, s.ready); err != nil {
+		return nil, err
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return do(ctx, s, report)
+}
+
+func (h *hub) work(title string, canCancel bool, do job) {
 	h.receiving(true)
 	h.percent = 0
 	h.message(title)
@@ -442,7 +449,7 @@ func (h *hub) work(title string, canCancel bool, do job) {
 	s := h.s
 	s.settings = maps.Clone(s.settings)
 	go func() {
-		next, err := do(ctx, s, func(n int, t string) {
+		next, err := s.runJob(ctx, do, func(n int, t string) {
 			h.async(func() {
 				h.percent = min(max(n, 0), 100)
 				h.message(t)
@@ -464,6 +471,8 @@ func (h *hub) work(title string, canCancel bool, do job) {
 			if err != nil {
 				if cancelled {
 					h.message("Операция отменена")
+				} else if err == errPlayerBusy {
+					h.message(err.Error())
 				} else {
 					h.fail(err)
 				}
