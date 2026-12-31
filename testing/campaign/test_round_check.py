@@ -54,6 +54,18 @@ class RoundCheck(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize([FINISH])
 
+    def test_pursuit_without_timeout(self):
+        rows = trace()[:-2] + [FINISH]
+        self.assertEqual(summarize(rows)["longest_pursuit"],
+                         dict(samples=11, span_ms=5120, distance_cm=240, reach_cm=225))
+        for a, b in (("actor=0", "actor=3"), ("foe=9", "foe=8"), ("los=true", "los=false"),
+                     ("240", "241"), ("240", "225"), ("nav=true", "nav=false")):
+            split = rows.copy()
+            split[11] = split[11].replace(a, b)
+            self.assertEqual(summarize(split)["longest_pursuit"]["samples"], 5)
+        self.assertEqual(summarize(rows[:10] + rows[12:])["longest_pursuit"]["samples"], 5)
+        self.assertIsNone(summarize(s.replace("moving=true", "moving=false") for s in rows)["longest_pursuit"])
+
     def test_incomplete_or_ambiguous_window(self):
         rows = trace()
         for bad in (rows[1:], rows[:-1], [rows[0], *rows], rows + rows, [FINISH],

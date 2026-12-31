@@ -54,9 +54,45 @@ def window(events, stop):
     )
 
 
+def pursuit_sample(step, reach):
+    """Match only the same tick, controlled character and queued target."""
+    if step is None or step["ms"] != reach["ms"] or step["actor"] != "0" or reach["actor"] != "0":
+        return None
+    if (step["foe"] != reach["foe"] or step["dest"] != reach["foe"] or step["kind"] != str(ATTACK)
+            or step["cc"] != "0" or step["active"] != "false"
+            or not all(v == "true" for v in (step["nav"], step["moving"], reach["nav"], reach["los"]))
+            or int(reach["dist"]) <= int(reach["reach"])):
+        return None
+    return reach["foe"], int(reach["dist"]), int(reach["reach"])
+
+
+def longest_pursuit(events):
+    # A sampled plateau can also occur without a QA timeout. Damage to the
+    # target between samples can reset the QA player's progress timer.
+    step = previous = best = None
+    count = 0
+    for now, event, row in events:
+        if event == "step":
+            step = row
+        elif event == "reach":
+            sample = pursuit_sample(step, row)
+            if sample is None:
+                previous = None
+                continue
+            count = count + 1 if previous == (now - SAMPLE_MS, sample) else 1
+            previous = (now, sample)
+            if count > 1 and (best is None or count > best["samples"]):
+                best = dict(samples=count, span_ms=(count - 1) * SAMPLE_MS,
+                            distance_cm=sample[1], reach_cm=sample[2])
+        else:
+            previous = None
+    return best
+
+
 def summarize(lines, *, next_candidate=False):
     loads = samples = 0
     history, results, finish = deque(), [], None
+    events = []
     last = -1
     for line in lines:
         line = line.rstrip("\r\n")
@@ -78,6 +114,7 @@ def summarize(lines, *, next_candidate=False):
         if now < last or now % 8:
             raise ValueError("Inconsistent simulation clock.")
         last = now
+        events.append((now, event, match))
         while history and history[0][0] < now - 12000:
             history.popleft()
         if event == "stuck":
@@ -91,7 +128,8 @@ def summarize(lines, *, next_candidate=False):
         raise ValueError("Need a completed .round. trace with combat samples.")
     if bool(loads) != next_candidate:
         raise ValueError("Check --next-candidate against the observed AI library loads.")
-    return dict(goals=int(finish[1]), missing=int(finish[3]), next_loads=loads, timeouts=results)
+    return dict(goals=int(finish[1]), missing=int(finish[3]), next_loads=loads,
+                timeouts=results, longest_pursuit=longest_pursuit(events))
 
 
 def main():
