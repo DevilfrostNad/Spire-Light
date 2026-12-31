@@ -32,7 +32,10 @@ EQUIPMENT_VERSION = "1.3.0-dev.7"
 LABELS_VERSION = "1.3.0-dev.8"
 CONTAINER_VERSION = "1.3.0-dev.9"
 SWAP_VERSION = "1.3.0-dev.10"
-COMBINED = "1.3.0-dev.11"
+PAIR_VERSION = "1.3.0-dev.11"
+COMBINED = "1.3.0-dev.12"
+TAP = ROOT / "experimental" / "equipment" / "Spire-Light-Tap-K1.patch"
+TAP_SHA = "8bec8e0c850ab9753746cd7c2b2a140b0fdd45c612eafea7e06b44d874766d48"
 PAIR = ROOT / "experimental" / "equipment" / "Spire-Light-Pair-K1.patch"
 PAIR_SHA = "a8f218ac665a2bf17f34fc8c17ede592f28ee85468d20cadc52bc9ec43affe7a"
 SWAP = ROOT / "experimental" / "equipment" / "Spire-Light-Swap-K1.patch"
@@ -107,6 +110,7 @@ def checkout_combined(source):
     apply_checked(source, CONTAINER, CONTAINER_SHA, "local container open sound")
     apply_checked(source, SWAP, SWAP_SHA, "swap availability")
     apply_checked(source, PAIR, PAIR_SHA, "equipment caption wrapping")
+    apply_checked(source, TAP, TAP_SHA, "combat switch key and help")
 
 
 def apply_portraits(source):
@@ -174,7 +178,8 @@ def pack(stage, archive, *, combined=False):
                         equipment_sha256=EQUIPMENT_SHA, labels_sha256=LABELS_SHA,
                         container_sha256=CONTAINER_SHA,
                         swap_sha256=SWAP_SHA,
-                        pair_sha256=PAIR_SHA)
+                        pair_sha256=PAIR_SHA,
+                        tap_sha256=TAP_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:

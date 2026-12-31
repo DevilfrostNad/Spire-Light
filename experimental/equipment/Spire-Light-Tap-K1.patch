@@ -1,0 +1,117 @@
+--- a/crates/game/src/settings.rs
++++ b/crates/game/src/settings.rs
+@@ -1120,18 +1120,20 @@
+         self.0
+             .iter()
+             .map(|(action, binding)| {
++                // Keep a key tap that starts and ends between two frames.
++                // Mouse clicks still need a held button for a mode change.
++                let short_tap = *action == Action::PhotoMode
++                    || (*action == Action::SwitchCombatMode
++                        && matches!(binding.input, Input::Key(_)));
+                 let outdone = self.0.values().chain(extra.iter()).any(|other| {
+                     other.input == binding.input
+                         && other.mods != binding.mods
+                         && other.mods.covers(binding.mods)
+-                        && (live(other).0
+-                            || (*action == Action::PhotoMode && held.covers(other.mods)))
++                        && (live(other).0 || (short_tap && held.covers(other.mods)))
+                 });
+-                // A short photo tap can end inside one frame. Preserve
+-                // only the edge, with the usual bindings and input gate.
+                 let (on, went) = if outdone {
+                     (false, false)
+-                } else if *action == Action::PhotoMode {
++                } else if short_tap {
+                     let (down, edge) = binding.input.state(keys, mouse);
+                     let allowed = held.covers(binding.mods);
+                     (down && allowed, edge && allowed)
+@@ -1148,6 +1150,36 @@
+     pub fn shown(&self, action: Action) -> Vec<u8> {
+         let name = self.binding(action).map_or_else(String::new, Binding::name);
+         ui::screens::key_mapping::key_name(&name).into_bytes()
++    }
++}
++
++#[cfg(test)]
++mod spire_short_switch {
++    use super::*;
++
++    #[test]
++    fn tap_is_one_press_without_a_held_key_or_an_extra_action() {
++        let mut map = KeyMap::default();
++        let mut keys = ButtonInput::default();
++        let sample = |map: &KeyMap, keys: &ButtonInput<KeyCode>, extra: &[Binding]| {
++            let (_, held, edge) = map.read_with_extra(Some(keys), None, extra)
++                .into_iter().find(|row| row.0 == Action::SwitchCombatMode).unwrap();
++            (held, edge)
++        };
++        keys.press(KeyCode::F7);
++        keys.release(KeyCode::F7);
++        assert_eq!(sample(&map, &keys, &[]), (false, true));
++        keys.clear();
++        assert_eq!(sample(&map, &keys, &[]), (false, false));
++        keys.press(KeyCode::ShiftLeft);
++        keys.press(KeyCode::F7);
++        keys.release(KeyCode::F7);
++        let shifted = Binding::named("Shift+F7").unwrap();
++        assert_eq!(sample(&map, &keys, &[shifted]), (false, false));
++        map.0.insert(Action::SwitchCombatMode, shifted);
++        assert_eq!(sample(&map, &keys, &[]), (false, true));
++        keys.release(KeyCode::ShiftLeft);
++        assert_eq!(sample(&map, &keys, &[]), (false, false));
+     }
+ }
+ 
+--- a/crates/ui/src/screens/combat_options.rs
++++ b/crates/ui/src/screens/combat_options.rs
+@@ -569,6 +569,34 @@
+     }
+ }
+ 
++#[cfg(test)]
++mod spire_switch_help {
++    use super::*;
++
++    #[test]
++    fn combat_help_follows_the_binding_including_pad_fallback() {
++        let page = CombatOptions::default();
++        let desc = Control { tag: "LB_DESC".into(), ..Control::default() };
++        let mut vm = ViewModel::default();
++        vm.combat.combat_mode_fixed = false;
++        vm.keys.push(crate::vm::KeyRow {
++            action: "switch_combat_mode".into(),
++            ..Default::default()
++        });
++        for (binding, shown, pad) in [
++            ("F7", "F7", false),
++            ("Shift+KeyY", "Shift + Y", false),
++            ("F6", "F6", true),
++            ("none", "-", false),
++        ] {
++            vm.keys[0].key = binding.into();
++            vm.pad_playing = pad;
++            let words = strings::COMBAT_MODE_HELP.replace("{switch_combat_mode}", shown);
++            assert_eq!(page.state(&desc, &vm).text, Some(strings::bytes(&words)));
++        }
++    }
++}
++
+ impl Screen for CombatOptions {
+     fn accept(&self) -> Option<&str> {
+         Some("BTN_BACK")
+@@ -590,7 +618,13 @@
+         match control.tag.as_str() {
+             "LB_DESC" => ControlState {
+                 text: Some(strings::bytes(
+-                    &(lines(vm).get(self.row)).map_or(String::new(), |line| line.help.clone()),
++                    &lines(vm).get(self.row).map_or_else(String::new, |line| {
++                        if matches!(&line.kind, Kind::Combat) {
++                            super::key_mapping::with_bindings(&line.help, vm)
++                        } else {
++                            line.help.clone()
++                        }
++                    }),
+                 )),
+                 ..ControlState::default()
+             },
