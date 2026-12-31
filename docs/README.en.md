@@ -52,6 +52,8 @@ To enlarge subtitles and menus, go to **Графика → Эффекты → М
 
 The source launcher includes [three external mod profiles](../installer/README.md#моды). Each slot saves the enabled packages in load order. Applying an empty slot disables external packages and keeps their files. The launcher checks package versions and contents before restoring a set. Built-in graphics, community models, translations and K1R are separate.
 
+The optional [Container sounds pack](../testing/scenes/container-sounds.md) restores two missing references using effects already in K1. Build the ZIP locally and import it under **Моды → Из ZIP…**. We checked a locked plastic crate on the Star Forge and a large locker on Manaan in Classic and JA. On dev.7 the locker opening sound still waits until you leave the loot screen.
+
 To bring out details on armor and droids in shadow, try **Графика → Эффекты → Свет в тёмных зонах → 35 %** and enable **Подсветка металла**. This optional [lighting adjustment](field-tests.md#подсветка-металла-на-тарисе) requires Enhanced lighting and the 1.3 development engine. It uses environment maps as a material hint, so it may affect other reflective surfaces.
 
 The optional [deep water filter](field-tests.md#просвечивание-пены-на-манаане) in the source launcher reduces the bright arc caused by foam showing through a second water surface at Ahto City. The FPS test now includes a Manaan camera. When used with MSAA, the filter requests a full depth prepass throughout the game, which may affect performance.
