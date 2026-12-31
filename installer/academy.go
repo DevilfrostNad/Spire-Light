@@ -11,6 +11,23 @@ import (
 	"time"
 )
 
+// KJK owns key names and modifier handling. Only show simple function keys
+// here. For a chord, an unbound action or older players, keep the menu path.
+func (s session) combatHint() string {
+	const menu = "Esc → Gameplay → Combat Mode"
+	if s.tapSupport && s.settings["install.ja"] != "" {
+		key, ok := s.settings["key.switch_combat_mode"]
+		if !ok {
+			key = "F7"
+		}
+		switch key {
+		case "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12":
+			return "Смена режима боя во время игры — " + key + " или " + menu + "."
+		}
+	}
+	return "Для смены боя открой " + menu + " и нажми стрелку."
+}
+
 // KJK's own Combat Mode selector writes both keys for a real-time mode.
 // Picking just a folder must not switch modes or change the player's rules.
 func (s *session) selectAcademy(path string, enable bool) {

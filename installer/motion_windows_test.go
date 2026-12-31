@@ -47,6 +47,9 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 		testOK(t, err)
 		s, err := loadSession(setup.root, i)
 		testOK(t, err)
+		if s.tapSupport != (m["tap_sha256"] != "") {
+			t.Fatal("short mode tap", version)
+		}
 		if s.guardSupport != (m["guard_sha256"] != "") {
 			t.Fatal("layer guard", version)
 		}

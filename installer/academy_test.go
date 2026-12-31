@@ -11,6 +11,35 @@ import (
 	"testing"
 )
 
+func TestCombatHint(t *testing.T) {
+	s := session{settings: map[string]string{"install.ja": "ja"}}
+	menu := s.combatHint()
+	if strings.Contains(menu, "F7") || !strings.Contains(menu, "Esc → Gameplay → Combat Mode") {
+		t.Fatal(menu)
+	}
+	s.tapSupport = true
+	if !strings.Contains(s.combatHint(), "F7") {
+		t.Fatal("missing default")
+	}
+	for _, key := range []string{"F6", "F12"} {
+		s.settings["key.switch_combat_mode"] = key
+		if hint := s.combatHint(); !strings.Contains(hint, key) || strings.Contains(hint, "F7") || !strings.Contains(hint, "Combat Mode") {
+			t.Fatal(hint)
+		}
+	}
+	for _, key := range []string{"none", "", "Shift+F7", "MouseLeft", "F7\nother"} {
+		s.settings["key.switch_combat_mode"] = key
+		if hint := s.combatHint(); hint != menu {
+			t.Fatal(hint)
+		}
+	}
+	delete(s.settings, "key.switch_combat_mode")
+	delete(s.settings, "install.ja")
+	if s.combatHint() != menu {
+		t.Fatal("missing Academy")
+	}
+}
+
 func TestAcademySelection(t *testing.T) {
 	setup, o := testInstaller(t)
 	record := installTest(t, setup, o)

@@ -114,3 +114,12 @@ python -B installer/engine/build.py --out artifacts/Spire-Light-Engine-K1-1.3.0-
 | --- | --- |
 | `Spire-Light-Engine-K1-1.3.0-dev.11-windows-x64.zip` | `f77c9760ebca07f997f445a6d0e8961e89d3e274d9c897f9a988d82adf12a63b` |
 | `kjk.exe` | `c6f1d8305ec476a6b5b04665109c2e0623d5a554c3a3e6a089be7ee230134085` |
+
+## Проверка архива dev.12
+
+В [сборке 52979047766](https://github.com/DevilfrostNad/Spire-Light/actions/runs/52979047766) прошли сборка для Windows, проверка шейдеров, тесты выбора предметов, размеров подписей и кнопки смены оружия. Прошёл и тест подсказки `spire_switch_help`. Из 32 архивов упаковщик принял 12 версий от `dev.1` до `dev.12` и отклонил 20 других сборок. [В окне Windows](../../docs/field-tests.md#короткое-нажатие-в-dev12) проверили F7, переназначение на F6 и возврат к F7. Отдельный тест `spire_short_switch` в эту проверку не входил.
+
+| Файл | SHA-256 |
+| --- | --- |
+| `Spire-Light-Engine-K1-1.3.0-dev.12-windows-x64.zip` | `8742a2290ecb2d08250c66304312ae03f0775a3197ac811c1e54ebb70cf5a474` |
+| `kjk.exe` | `14ee40778245c1d6d2a0aaf3c1cc69e8b0c8d0d687c1797048a95b53a839a323` |

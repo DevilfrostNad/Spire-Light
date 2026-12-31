@@ -353,6 +353,7 @@ func (h *hub) refresh() {
 		val = "Из профиля KJK"
 	}
 	h.put("mode", val)
+	h.put("combatHint", h.s.combatHint())
 	h.active[h.fields[mode]] = true
 	h.put("jaFolder", fallback(opts["install.ja"], "Папка не выбрана"))
 	h.put("language", choose(p.K1R, "K1 Restoration", choose(p.Russian, "Локализация", "Основная папка")))
