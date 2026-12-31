@@ -44,7 +44,7 @@ jobs:
       - name: Check scene tools and the data-only sound pack
         run: python -B -m unittest discover -s testing/scenes -v
       - name: Check Taris routes, equipment and English label layouts
-        run: python -B -m unittest discover -s testing/taris -v
+        run: python -X utf8 -B -m unittest discover -s testing/taris -v
       - name: Test Windows controls, local models and rollback
         working-directory: installer
         env:
