@@ -10,6 +10,8 @@ import (
 func commands(scene string) (string, error) {
 	var camera string
 	switch scene {
+	case "cabin":
+		return cabinScript(), nil
 	case "smoke":
 		return smokeScript(), nil
 	case "sparks":

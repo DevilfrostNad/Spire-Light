@@ -68,14 +68,14 @@ func sweepReport(out io.Writer, dir string, first, threshold, cluster int) (bool
 	if err != nil {
 		return false, err
 	}
-	return particleReport(out, dir, want, threshold, cluster, sweepFrames, func(i, prev int) (string, timingDump, error) {
+	return particleReport(out, dir, want, threshold, cluster, sweepFrames, 1920, 1080, func(i, prev int) (string, timingDump, error) {
 		name := fmt.Sprintf("sweep%02d", i+1)
 		d, err := sweepState(dir, name, first+8*i, prev, i < 12)
 		return name, d, err
 	})
 }
 
-func particleReport(out io.Writer, dir, want string, threshold, cluster, count int, sample func(int, int) (string, timingDump, error)) (bool, error) {
+func particleReport(out io.Writer, dir, want string, threshold, cluster, count, width, height int, sample func(int, int) (string, timingDump, error)) (bool, error) {
 	var m struct {
 		Headless bool
 		Script   string
@@ -99,8 +99,8 @@ func particleReport(out io.Writer, dir, want string, threshold, cluster, count i
 		if err != nil {
 			return false, fmt.Errorf("%s: %w", name, err)
 		}
-		if r.size.X != 1920 || r.size.Y != 1080 {
-			return false, fmt.Errorf("%s: expected a 1080p capture", name)
+		if r.size.X != width || r.size.Y != height {
+			return false, fmt.Errorf("%s: expected a %dx%d capture", name, width, height)
 		}
 		review := r.review(threshold, cluster)
 		flagged = flagged || review
