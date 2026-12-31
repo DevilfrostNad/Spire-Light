@@ -206,8 +206,8 @@ func report(out io.Writer, rows []result, threshold, cluster int) (bool, error) 
 }
 
 func main() {
-	scene := flag.String("scene", "pan", "pan, fixed, corridor, sabers, sabers-msaa, sabers-msaa2, sparks, cost or replay")
-	tick := flag.Int("tick", 0, "simulation tick for cost or replay")
+	scene := flag.String("scene", "pan", "pan, fixed, corridor, sabers, sabers-msaa, sabers-msaa2, sparks, cost, replay or sweep")
+	tick := flag.Int("tick", 0, "simulation tick for cost, replay or sweep")
 	threshold := flag.Int("threshold", 250, "minimum green pixel count to flag a frame for review")
 	cluster := flag.Int("cluster", 8, "minimum count of each colour in a 32x32 tile (0 disables)")
 	strict := flag.Bool("strict", false, "exit 1 for frames flagged for review")
@@ -215,14 +215,16 @@ func main() {
 	flag.Parse()
 	*scene = strings.ToLower(*scene)
 	timed := *scene == "cost" || *scene == "replay"
-	if !timed && *tick != 0 {
-		fmt.Fprintln(os.Stderr, "-tick only applies to cost and replay")
+	if !timed && *scene != "sweep" && *tick != 0 {
+		fmt.Fprintln(os.Stderr, "-tick only applies to cost, replay and sweep")
 		os.Exit(2)
 	}
 	if *printOnly && flag.NArg() == 0 {
 		var s string
 		var err error
-		if timed {
+		if *scene == "sweep" {
+			s, err = sweepScript(*tick)
+		} else if timed {
 			s, err = timingScript(*scene, *tick)
 		} else {
 			s, err = commands(*scene)
@@ -235,12 +237,14 @@ func main() {
 		return
 	}
 	if *printOnly || flag.NArg() != 1 || *threshold < 1 || *cluster < 0 || *cluster > 512 {
-		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene pan|fixed|corridor|sabers|sabers-msaa|sabers-msaa2|sparks|cost|replay] [-tick N] [-threshold N] [-cluster N] [-strict] (-commands | CAPTURE_DIR)")
+		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene pan|fixed|corridor|sabers|sabers-msaa|sabers-msaa2|sparks|cost|replay|sweep] [-tick N] [-threshold N] [-cluster N] [-strict] (-commands | CAPTURE_DIR)")
 		os.Exit(2)
 	}
 	var flagged bool
 	var err error
-	if *scene == "sparks" {
+	if *scene == "sweep" {
+		flagged, err = sweepReport(os.Stdout, flag.Arg(0), *tick, *threshold, *cluster)
+	} else if *scene == "sparks" {
 		flagged, err = sparkReport(os.Stdout, flag.Arg(0), *threshold, *cluster)
 	} else if *scene == "sabers" || *scene == "sabers-msaa" || *scene == "sabers-msaa2" {
 		flagged, err = saberReport(os.Stdout, flag.Arg(0), *scene, *threshold, *cluster)

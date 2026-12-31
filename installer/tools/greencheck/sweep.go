@@ -1,0 +1,100 @@
+package main
+
+import (
+	"encoding/csv"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+)
+
+const sweepFrames = 48
+
+// A deterministic series of stepped views, independent of the render speed.
+// The first 12 samples face the fight. The next 36 turn across the bridge.
+func sweepScript(first int) (string, error) {
+	if first <= 0 || first > 2147483647-(sweepFrames-1)*8 {
+		return "", fmt.Errorf("set -tick to the start of a recorded fight")
+	}
+	var b strings.Builder
+	b.WriteString("wait world; ")
+	for i := range sweepFrames {
+		fmt.Fprintf(&b, "tick %d; ", first+8*i)
+		if i == 0 {
+			b.WriteString("camera 29.5 142.6 1.65 90 -3 76; wait 6s; ")
+		}
+		if i >= 12 {
+			fmt.Fprintf(&b, "camera 35.05 160.15 1.59 %d 1 78; ", 40+3*(i-12))
+			if i == 12 {
+				b.WriteString("wait 2s; ")
+			}
+		}
+		fmt.Fprintf(&b, "wait 10f; dump sweep%02d; screenshot sweep%02d; ", i+1, i+1)
+	}
+	b.WriteString("quit")
+	return b.String(), nil
+}
+
+func sweepState(dir, name string, tick, previous int, fight bool) (timingDump, error) {
+	var d timingDump
+	if err := checkDump(dir, name, true); err != nil {
+		return d, err
+	}
+	if err := readTiming(dir, name, &d); err != nil {
+		return d, err
+	}
+	f := d.Facts
+	if f.Sim.Tick != tick || f.Sim.Source != "replay" || f.Sim.ReplayMatched != nil && !*f.Sim.ReplayMatched ||
+		!stateHash.MatchString(f.Sim.Hash) || d.Frame <= previous || f.Duel.Rules != "ja" || f.Pipelines.Total == 0 || f.Pipelines.Waiting == nil || *f.Pipelines.Waiting != 0 {
+		return d, fmt.Errorf("%s: check input replay, combat rules, tick and pipelines", name)
+	}
+	if len(f.Particles) != 1 {
+		return d, fmt.Errorf("%s: expected one particle view", name)
+	}
+	// The pan can face the planet through an empty stretch of glass.
+	// Only the first twelve samples must also cover particles in combat.
+	p := f.Particles[0]
+	if p.Samples != 1 || p.Half == nil || *p.Half != 0 || p.Effects != "high" || p.Pixels != 1920*1080 || p.Quads == nil || *p.Quads < 0 || (fight && *p.Quads == 0) {
+		return d, fmt.Errorf("%s: expected single-sample full resolution particles at 1080p", name)
+	}
+	return d, nil
+}
+
+func sweepReport(out io.Writer, dir string, first, threshold, cluster int) (bool, error) {
+	want, err := sweepScript(first)
+	if err != nil {
+		return false, err
+	}
+	var m struct {
+		Headless bool
+		Script   string
+	}
+	if err := readTiming(dir, "manifest", &m); err != nil {
+		return false, err
+	}
+	if !m.Headless || m.Script != want {
+		return false, fmt.Errorf("unexpected replay sweep or start tick")
+	}
+	rows := [][]string{{"frame", "tick", "hash", "quads", "green", "review", "paired", "tile_x", "tile_y"}}
+	flagged := false
+	prev := 0
+	for i := range sweepFrames {
+		name := fmt.Sprintf("sweep%02d", i+1)
+		d, err := sweepState(dir, name, first+8*i, prev, i < 12)
+		if err != nil {
+			return false, err
+		}
+		prev = d.Frame
+		r, err := inspect(dir, name)
+		if err != nil {
+			return false, fmt.Errorf("%s: %w", name, err)
+		}
+		if r.size.X != 1920 || r.size.Y != 1080 {
+			return false, fmt.Errorf("%s: expected a 1080p capture", name)
+		}
+		review := r.review(threshold, cluster)
+		flagged = flagged || review
+		rows = append(rows, append([]string{name, strconv.Itoa(d.Facts.Sim.Tick), d.Facts.Sim.Hash, strconv.Itoa(*d.Facts.Particles[0].Quads), strconv.Itoa(r.green), strconv.FormatBool(review)}, r.location()...))
+	}
+	return flagged, csv.NewWriter(out).WriteAll(rows)
+}

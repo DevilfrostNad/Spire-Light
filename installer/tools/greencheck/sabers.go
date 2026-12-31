@@ -198,7 +198,7 @@ func checkSaber(d timingDump, scene string) error {
 		}
 	}
 	p := f.Particles[0]
-	if p.Half == nil || *p.Half != 0 || p.Effects != "high" || p.Quads <= 0 || len(f.Ends) != 3 || f.Light.Blades != 3 {
+	if p.Half == nil || *p.Half != 0 || p.Effects != "high" || p.Quads == nil || *p.Quads <= 0 || len(f.Ends) != 3 || f.Light.Blades != 3 {
 		return fmt.Errorf("expected high effects, three light sources from blades and three segments")
 	}
 	if f.Light.Active == nil || f.Light.Enabled == nil || f.Light.Quality == "" {

@@ -46,9 +46,11 @@ type timingDump struct {
 	Elapsed int `json:"elapsed_ms"`
 	Facts   struct {
 		Sim struct {
-			Module string
-			Tick   int
-			Hash   string
+			Module        string
+			Tick          int
+			Hash          string
+			Source        string
+			ReplayMatched *bool `json:"replay_matched"`
 		}
 		Blades int
 		Ends   []blade `json:"blade_ends"`
@@ -78,7 +80,7 @@ type timingDump struct {
 			Effects string
 			Half    *int    `json:"half_res_particles"`
 			Pixels  float64 `json:"view_pixels"`
-			Quads   int
+			Quads   *int
 		} `json:"level_particles"`
 		Vitals struct {
 			Frames int
@@ -151,7 +153,7 @@ func measure(dir, scene string, tick int) ([][6]string, error) {
 				return nil, fmt.Errorf("%s: expected one particle view", name)
 			}
 			p := f.Particles[0]
-			if p.Effects != "high" || p.Half == nil || *p.Half != 0 || p.Pixels != 1920*1080 || p.Quads <= 0 {
+			if p.Effects != "high" || p.Half == nil || *p.Half != 0 || p.Pixels != 1920*1080 || p.Quads == nil || *p.Quads <= 0 {
 				return nil, fmt.Errorf("%s: require full resolution effects at 1080p", name)
 			}
 		}
