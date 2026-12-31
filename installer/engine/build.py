@@ -30,7 +30,10 @@ PROGRESS_VERSION = "1.3.0-dev.5"
 VOICE_CACHE_VERSION = "1.3.0-dev.6"
 EQUIPMENT_VERSION = "1.3.0-dev.7"
 LABELS_VERSION = "1.3.0-dev.8"
-COMBINED = "1.3.0-dev.9"
+CONTAINER_VERSION = "1.3.0-dev.9"
+COMBINED = "1.3.0-dev.10"
+SWAP = ROOT / "experimental" / "equipment" / "Spire-Light-Swap-K1.patch"
+SWAP_SHA = "7ccd14655b2f7212c3fb35446d5dc7e592a962e690f1cc4a3e35cf7b3adc4213"
 CONTAINER = ROOT / "experimental" / "equipment" / "Spire-Light-Container-K1.patch"
 CONTAINER_SHA = "ad1dcbb1f0c666c89afe11304348eef1a11533722bf3cccd7d89ab5e2e777f6d"
 LABELS = ROOT / "experimental" / "equipment" / "Spire-Light-Labels-K1.patch"
@@ -99,6 +102,7 @@ def checkout_combined(source):
     apply_checked(source, EQUIPMENT, EQUIPMENT_SHA, "equipment list selection")
     apply_checked(source, LABELS, LABELS_SHA, "equipment label sizing")
     apply_checked(source, CONTAINER, CONTAINER_SHA, "local container open sound")
+    apply_checked(source, SWAP, SWAP_SHA, "swap availability")
 
 
 def apply_portraits(source):
@@ -164,7 +168,8 @@ def pack(stage, archive, *, combined=False):
                         speech_sha256=SPEECH_SHA, guard_sha256=GUARD_SHA,
                         progress_sha256=PROGRESS_SHA, voice_cache_sha256=VOICE_CACHE_SHA,
                         equipment_sha256=EQUIPMENT_SHA, labels_sha256=LABELS_SHA,
-                        container_sha256=CONTAINER_SHA)
+                        container_sha256=CONTAINER_SHA,
+                        swap_sha256=SWAP_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:
