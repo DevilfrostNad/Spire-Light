@@ -18,17 +18,37 @@ import (
 )
 
 type result struct {
-	name  string
-	size  image.Point
-	green int
+	name   string
+	size   image.Point
+	green  int
+	paired int
+	tile   image.Point
 }
 
-func scan(img image.RGBA64Image) int {
+func (r result) review(threshold, cluster int) bool {
+	return r.green >= threshold || (cluster > 0 && r.paired >= cluster)
+}
+
+func (r result) location() []string {
+	if r.paired == 0 {
+		return []string{"0", "", ""}
+	}
+	return []string{strconv.Itoa(r.paired), strconv.Itoa(r.tile.X), strconv.Itoa(r.tile.Y)}
+}
+
+// A damaged patch of glass may have only a handful of green pixels
+// beside flecks of magenta. Count both within one small area, excluding
+// the same minimap rectangle as the original frame-wide test.
+func scan(img image.RGBA64Image) result {
 	bounds := img.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
 	// Exclude the minimap corner. Round each scaled edge up.
 	left, top := (181*w+1279)/1280, (154*h+719)/720
-	count := 0
+	out := result{size: bounds.Size()}
+	const edge = 32
+	cols := (w + edge - 1) / edge
+	type tile struct{ green, magenta int }
+	tiles := make([]tile, cols*((h+edge-1)/edge))
 	for y := 0; y < h; y++ {
 		from := 0
 		if y < top {
@@ -37,12 +57,26 @@ func scan(img image.RGBA64Image) int {
 		for x := from; x < w; x++ {
 			p := img.RGBA64At(bounds.Min.X+x, bounds.Min.Y+y)
 			// Only opaque pixels. Compare promoted unsigned channels without subtracting.
-			if p.A == 65535 && p.G>>8 >= 140 && p.G>>8 >= max(p.R>>8, p.B>>8)+50 {
-				count++
+			if p.A != 65535 {
+				continue
+			}
+			r, g, b := p.R>>8, p.G>>8, p.B>>8
+			index := (y/edge)*cols + x/edge
+			if g >= 140 && g >= max(r, b)+50 {
+				out.green++
+				tiles[index].green++
+			} else if min(r, b) >= 125 && min(r, b) >= g+40 {
+				tiles[index].magenta++
 			}
 		}
 	}
-	return count
+	for i, t := range tiles {
+		if n := min(t.green, t.magenta); n > out.paired {
+			out.paired = n
+			out.tile = image.Pt(i%cols*edge, i/cols*edge)
+		}
+	}
+	return out
 }
 
 func inspect(dir, name string) (result, error) {
@@ -70,7 +104,9 @@ func inspect(dir, name string) (result, error) {
 	if !ok {
 		return out, fmt.Errorf("unsupported PNG type %T", img)
 	}
-	return result{name, img.Bounds().Size(), scan(pixels)}, nil
+	out = scan(pixels)
+	out.name = name
+	return out, nil
 }
 
 // Check the actual fight instead of accepting a static tour or a failed
@@ -148,28 +184,41 @@ func series(dir, scene string) ([]result, error) {
 	return rows, nil
 }
 
-func report(out io.Writer, rows []result, threshold int) (bool, error) {
+func report(out io.Writer, rows []result, threshold, cluster int) (bool, error) {
 	w := csv.NewWriter(out)
-	w.Write([]string{"frame", "width", "height", "green", "review"})
+	w.Write([]string{"frame", "width", "height", "green", "review", "paired", "tile_x", "tile_y"})
 	flagged := false
 	for _, r := range rows {
-		review := r.green >= threshold
+		review := r.review(threshold, cluster)
 		flagged = flagged || review
-		w.Write([]string{r.name, strconv.Itoa(r.size.X), strconv.Itoa(r.size.Y), strconv.Itoa(r.green), strconv.FormatBool(review)})
+		w.Write(append([]string{r.name, strconv.Itoa(r.size.X), strconv.Itoa(r.size.Y), strconv.Itoa(r.green), strconv.FormatBool(review)}, r.location()...))
 	}
 	w.Flush()
 	return flagged, w.Error()
 }
 
 func main() {
-	scene := flag.String("scene", "pan", "pan, fixed or corridor")
+	scene := flag.String("scene", "pan", "pan, fixed, corridor, cost or replay")
+	tick := flag.Int("tick", 0, "simulation tick for cost or replay")
 	threshold := flag.Int("threshold", 250, "minimum green pixel count to flag a frame for review")
+	cluster := flag.Int("cluster", 8, "minimum count of each colour in a 32x32 tile (0 disables)")
 	strict := flag.Bool("strict", false, "exit 1 for frames flagged for review")
 	printOnly := flag.Bool("commands", false, "print KJK capture commands without running them")
 	flag.Parse()
 	*scene = strings.ToLower(*scene)
+	timed := *scene == "cost" || *scene == "replay"
+	if !timed && *tick != 0 {
+		fmt.Fprintln(os.Stderr, "-tick only applies to cost and replay")
+		os.Exit(2)
+	}
 	if *printOnly && flag.NArg() == 0 {
-		s, err := commands(*scene)
+		var s string
+		var err error
+		if timed {
+			s, err = timingScript(*scene, *tick)
+		} else {
+			s, err = commands(*scene)
+		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
@@ -177,16 +226,21 @@ func main() {
 		fmt.Println(s)
 		return
 	}
-	if *printOnly || flag.NArg() != 1 || *threshold < 1 {
-		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene pan|fixed|corridor] [-threshold N] [-strict] (-commands | CAPTURE_DIR)")
+	if *printOnly || flag.NArg() != 1 || *threshold < 1 || *cluster < 0 || *cluster > 512 {
+		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene pan|fixed|corridor|cost|replay] [-tick N] [-threshold N] [-cluster N] [-strict] (-commands | CAPTURE_DIR)")
 		os.Exit(2)
 	}
-	rows, err := series(flag.Arg(0), *scene)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+	var flagged bool
+	var err error
+	if timed {
+		flagged, err = timingReport(os.Stdout, flag.Arg(0), *scene, *tick, *threshold, *cluster)
+	} else {
+		var rows []result
+		rows, err = series(flag.Arg(0), *scene)
+		if err == nil {
+			flagged, err = report(os.Stdout, rows, *threshold, *cluster)
+		}
 	}
-	flagged, err := report(os.Stdout, rows, *threshold)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)

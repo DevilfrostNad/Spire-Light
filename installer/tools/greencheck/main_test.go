@@ -44,7 +44,7 @@ func TestPixelBoundaries(t *testing.T) {
 		im.Set(502, 500, color.NRGBA{91, 140, 0, 255})
 		im.Set(503, 500, color.NRGBA{0, 140, 91, 255})
 		im.Set(504, 500, color.NRGBA{255, 0, 255, 255})
-		if n := scan(im); n != 2 {
+		if n := scan(im).green; n != 2 {
 			t.Fatalf("%dx%d: got %d pixels", s.w, s.h, n)
 		}
 	}
@@ -119,6 +119,37 @@ func TestCaptureNamesMatchReader(t *testing.T) {
 	}
 }
 
+func TestMixedSpecks(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(11, 7, 141, 104))
+	for y := 0; y < 8; y++ {
+		// Coordinates for the result start at the upper left of the frame,
+		// even when a test uses a subimage with a non-zero origin.
+		img.Set(11+32, 7+64+y, color.NRGBA{90, 140, 90, 255})
+		img.Set(11+64, 7+64+y, color.NRGBA{125, 85, 125, 255})
+		img.Set(11+33, 7+64+y, color.NRGBA{125, 86, 125, 255})
+		img.Set(11+34, 7+64+y, color.NRGBA{125, 85, 125, 254})
+		img.Set(11+35, 7+64+y, color.NRGBA{124, 20, 255, 255})
+		img.Set(11+1, 7+y, color.NRGBA{0, 255, 0, 255})
+		img.Set(11+2, 7+y, color.NRGBA{255, 0, 255, 255})
+	}
+	r := scan(img)
+	if r.green != 8 || r.paired != 0 || r.review(250, 1) || !r.review(8, 0) {
+		t.Fatal("incorrect threshold or tile separation", r)
+	}
+	for y := 0; y < 8; y++ {
+		img.Set(11+63, 7+64+y, color.NRGBA{125, 85, 125, 255})
+	}
+	r = scan(img)
+	if r.green != 8 || r.paired != 8 || !r.review(250, 8) || r.review(250, 9) || r.review(250, 0) || r.tile != image.Pt(32, 64) {
+		t.Fatal("missed mixed tile or incorrect override", r)
+	}
+	var out bytes.Buffer
+	flag, err := report(&out, []result{r}, 250, 8)
+	if err != nil || !flag || !strings.Contains(out.String(), ",8,true,8,32,64") {
+		t.Fatal(out.String(), flag, err)
+	}
+}
+
 func TestCorridor(t *testing.T) {
 	dir := t.TempDir()
 	put(t, dir, "corridor.json", []byte(valid))
@@ -131,7 +162,7 @@ func TestCorridor(t *testing.T) {
 	}
 	for _, threshold := range []int{1, 2} {
 		var out bytes.Buffer
-		flagged, err := report(&out, rows, threshold)
+		flagged, err := report(&out, rows, threshold, 8)
 		if err != nil || flagged != (threshold == 1) || strings.Count(out.String(), ",8,8,1,") != 4 {
 			t.Fatal(out.String(), flagged, err)
 		}
