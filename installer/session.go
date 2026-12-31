@@ -386,7 +386,7 @@ func (s session) shaders() shading.Guards {
 	msaa := aa == "2" || aa == "4"
 	active := s.p.WaterGuard && s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
 		(mode == "" || mode == "enhanced") && (msaa || selectedScale(aa) != "")
-	return shading.Guards{Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Water: active, FullDepth: active && msaa}
+	return shading.Guards{Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Water: active, FullDepth: active && msaa, Layers: s.layerGuard()}
 }
 
 func (s session) playerCommand() (*exec.Cmd, error) {

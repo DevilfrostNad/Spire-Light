@@ -209,6 +209,7 @@ func TestLiveManaan(t *testing.T) {
 	s.settings["display.lighting"] = "enhanced"
 	s.settings["display.ssr"] = "full"
 	s.settings["display.water"] = "enhanced"
+	s.p.MergeTransparency, s.p.GuardTransparency = false, s.guardSupport
 	s.settings["display.shadows"] = "high"
 	s.settings["game.combat_mode"] = classic
 	for _, aa := range []string{"taa", "fsr_quality", "4"} {
@@ -217,6 +218,10 @@ func TestLiveManaan(t *testing.T) {
 			s.p.LightmapGuard, s.p.RoomGuard, s.p.WaterGuard = on, on, on
 			r, err := s.measureScene(context.Background(), benchmark.Manaan, nil)
 			testOK(t, err)
+			wantGuard := s.guardSupport && aa != "4"
+			if r.GuardTransparency != wantGuard || r.GuardObserved != wantGuard || s.shaders().Layers != wantGuard {
+				t.Fatalf("unexpected layer protection for %s / %t: %+v", aa, on, r)
+			}
 			if !r.WaterActive || r.WaterSSR != (aa != "4") || r.WaterGuard != on || (on && !r.DepthFull) || r.LightmapGuard != on || r.RoomGuard != on || (aa == "fsr_quality" && !r.FSRReady) {
 				t.Fatalf("unexpected water report for %s / %t: %+v", aa, on, r)
 			}

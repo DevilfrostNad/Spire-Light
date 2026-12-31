@@ -19,13 +19,34 @@ func TestLiveWaterShader(t *testing.T) {
 	}
 }
 
+func TestStrictLayersRequireNativeGuard(t *testing.T) {
+	if got := fmt.Sprintf("%x", sha256.Sum256(layers)); got != "9026d70bc775e394de9dcad36137abc41e5ec9749128862902bd08b5a38d7a7c" {
+		t.Fatal(got)
+	}
+	base := t.TempDir()
+	plain := func(os.FileInfo) bool { return false }
+	for _, env := range [][]string{nil, {}, {"KJK_LEGACY_BLEND_MERGE=0"}, {"KJK_SPIRE_LAYER_GUARD=on"}, {"KJK_LEGACY_BLEND_MERGE=1", "KJK_SPIRE_LAYER_GUARD=on"}, {"KJK_LEGACY_BLEND_MERGE=0", "KJK_SPIRE_LAYER_GUARD=off"}} {
+		cmd := exec.Cmd{Env: env}
+		if err := (Guards{Layers: true}).Attach(&cmd, base, plain); err == nil || len(cmd.Env) != len(env) {
+			t.Fatal(env)
+		}
+	}
+	if files, err := os.ReadDir(base); err != nil || len(files) != 0 {
+		t.Fatal("created folder for an incompatible pass")
+	}
+}
+
 func TestAllGuardsUseOneCheckedFolder(t *testing.T) {
 	base := t.TempDir()
 	plain := func(os.FileInfo) bool { return false }
 	seen := map[string]bool{}
-	for i := 0; i < 8; i++ {
-		g := Guards{Lightmap: i&1 != 0, Room: i&2 != 0, Water: i&4 != 0}
+	for i := 0; i < 16; i++ {
+		g := Guards{Lightmap: i&1 != 0, Room: i&2 != 0, Water: i&4 != 0, Layers: i&8 != 0}
 		var cmd exec.Cmd
+		if g.Layers {
+			cmd.Env = []string{"KJK_LEGACY_BLEND_MERGE=0", "KJK_SPIRE_LAYER_GUARD=on"}
+		}
+		original := len(cmd.Env)
 		if err := g.Attach(&cmd, base, plain); err != nil {
 			t.Fatal(err)
 		}
@@ -35,31 +56,34 @@ func TestAllGuardsUseOneCheckedFolder(t *testing.T) {
 			}
 			continue
 		}
-		if len(cmd.Env) != 1 {
+		if len(cmd.Env) != original+1 {
 			t.Fatal(cmd.Env)
 		}
-		folder := strings.TrimPrefix(cmd.Env[0], "KJK_SHADER_DIR=")
+		folder := strings.TrimPrefix(cmd.Env[original], "KJK_SHADER_DIR=")
 		if seen[folder] {
 			t.Fatal("shared folder")
 		}
 		seen[folder] = true
-		for file, required := range map[string]bool{fileName: g.Lightmap, ambientName: g.Room, waterName: g.Water} {
+		for file, required := range map[string]bool{fileName: g.Lightmap, ambientName: g.Room, waterName: g.Water, layersName: g.Layers} {
 			_, err := os.Stat(filepath.Join(folder, file))
 			if required != (err == nil) {
 				t.Fatal(g, file, err)
 			}
 		}
-		if g.Room || g.Water {
+		if g.Room || g.Water || g.Layers {
 			file := ambientName
 			if g.Water {
 				file = waterName
+			}
+			if g.Layers {
+				file = layersName
 			}
 			p := filepath.Join(folder, file)
 			if err := os.WriteFile(p, []byte("changed"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			var fresh exec.Cmd
-			if err := g.Attach(&fresh, base, plain); err == nil || fresh.Env != nil {
+			fresh := exec.Cmd{Env: cmd.Env[:original]}
+			if err := g.Attach(&fresh, base, plain); err == nil || len(fresh.Env) != original {
 				t.Fatal("changed shader accepted")
 			}
 		}

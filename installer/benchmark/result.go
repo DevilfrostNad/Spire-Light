@@ -148,7 +148,8 @@ func runFolder(work string) (string, error) {
 // The marker is emitted on the first guarded draw, not on option parsing.
 // Missing evidence does not invalidate frame timings. Read a bounded prefix
 // of this run's log, ignoring unrelated text and never exposing local paths.
-func guardObserved(folder string) bool {
+// For strict layers, also require KJK to acknowledge the verified folder.
+func guardObserved(folder, shaderDir string) bool {
 	path := filepath.Join(folder, "kjk.log")
 	st, err := os.Lstat(path)
 	if err != nil || !st.Mode().IsRegular() || linked(st) {
@@ -166,9 +167,20 @@ func guardObserved(folder string) bool {
 	scan := bufio.NewScanner(io.LimitReader(f, 16<<20))
 	scan.Buffer(make([]byte, 16<<10), 1<<20)
 	const marker = "INFO game_render::legacy_blend: Spire Light layer guard active"
+	const shaderMarker = "INFO kjk_game::shader_checks: KJK_SHADER_DIR: the shaders it holds are read from "
+	guard, shaders := false, shaderDir == ""
 	for scan.Scan() {
 		_, rest, ok := strings.Cut(scan.Text(), " ")
-		if ok && strings.TrimSpace(rest) == marker {
+		if !ok {
+			continue
+		}
+		switch strings.TrimSpace(rest) {
+		case marker:
+			guard = true
+		case shaderMarker + shaderDir:
+			shaders = true
+		}
+		if guard && shaders {
 			return true
 		}
 	}

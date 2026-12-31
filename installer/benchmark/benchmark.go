@@ -160,7 +160,17 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.Size = size
 	res.MergeTransparency = cfg.MergeTransparency
 	res.GuardTransparency = cfg.GuardTransparency && !cfg.MergeTransparency
-	res.GuardObserved = res.GuardTransparency && guardObserved(folder)
+	if res.GuardTransparency {
+		var shaderDir string
+		if cfg.Shaders.Layers {
+			for _, entry := range cmd.Environ() {
+				if path, ok := strings.CutPrefix(entry, "KJK_SHADER_DIR="); ok {
+					shaderDir = path
+				}
+			}
+		}
+		res.GuardObserved = (!cfg.Shaders.Layers || shaderDir != "") && guardObserved(folder, shaderDir)
+	}
 	res.EdgeFilters = cfg.Edges.Description()
 	res.Motion = cfg.Motion.Description()
 	res.LightmapGuard = cfg.Shaders.Lightmap

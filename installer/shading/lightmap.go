@@ -1,5 +1,5 @@
 // Package shading prepares a private KJK folder with just the selected
-// lighting and water shaders. KJK uses its embedded code for all other shaders.
+// lighting, water and transparency shaders. KJK uses its embedded code for all other shaders.
 package shading
 
 import (
@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 )
 
 const fileName = "odyssey_lightmap.wesl"
@@ -29,7 +30,12 @@ const waterName = "odyssey_water.wesl"
 //go:embed odyssey_water.wesl
 var water []byte
 
-type Guards struct{ Lightmap, Room, Water, FullDepth bool }
+const layersName = "legacy_blend.wesl"
+
+//go:embed legacy_blend.wesl
+var layers []byte
+
+type Guards struct{ Lightmap, Room, Water, FullDepth, Layers bool }
 
 type shader struct {
 	name string
@@ -51,11 +57,20 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 	if g.Water {
 		wanted = append(wanted, shader{waterName, water})
 	}
+	if g.Layers {
+		// The native guard performs the full clears required by this shader.
+		// Never install the strict pass for a merged or unguarded command.
+		env := cmd.Environ()
+		if cmd.Env == nil || !slices.Contains(env, "KJK_LEGACY_BLEND_MERGE=0") || !slices.Contains(env, "KJK_SPIRE_LAYER_GUARD=on") {
+			return errors.New("Защита прозрачных слоёв требует раздельной отрисовки и поддержки движка.")
+		}
+		wanted = append(wanted, shader{layersName, layers})
+	}
 	if len(wanted) == 0 {
 		return nil
 	}
 	if st, err := os.Lstat(base); err != nil || !st.IsDir() || linked(st) || !filepath.IsAbs(base) {
-		return errors.New("Недоступна папка шейдеров света и воды.")
+		return errors.New("Недоступна папка шейдеров Spire Light.")
 	}
 	h := sha256.New()
 	for _, s := range wanted {
@@ -79,7 +94,7 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 		return err
 	}
 	if !matches(dir, wanted, linked) {
-		return fmt.Errorf("Папка шейдера изменена. Отключите фильтры света и воды или проверьте содержимое %s.", dir)
+		return fmt.Errorf("Папка шейдера изменена. Отключите фильтры света, воды и защиту прозрачных слоёв или проверьте содержимое %s.", dir)
 	}
 	cmd.Env = append(cmd.Env, "KJK_SHADER_DIR="+dir)
 	// Multisampled views can lose depth when the GPU load drops. Only

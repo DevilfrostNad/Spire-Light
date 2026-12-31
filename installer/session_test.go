@@ -227,13 +227,19 @@ func TestLayerGuardRequiresMatchingPlayerAndTAA(t *testing.T) {
 		cmd, err := s.playerCommand()
 		testOK(t, err)
 		var got []string
+		strict := false
 		for _, kv := range cmd.Environ() {
 			key, value, _ := strings.Cut(kv, "=")
+			if strings.EqualFold(key, "KJK_SHADER_DIR") {
+				_, err := os.Stat(filepath.Join(value, "legacy_blend.wesl"))
+				testOK(t, err)
+				strict = true
+			}
 			if strings.EqualFold(key, "KJK_SPIRE_LAYER_GUARD") {
 				got = append(got, value)
 			}
 		}
-		if !slices.Equal(got, []string{tc.want}) || !slices.Contains(cmd.Environ(), "KJK_LEGACY_BLEND_MERGE=0") {
+		if strict != (tc.want == "on") || !slices.Equal(got, []string{tc.want}) || !slices.Contains(cmd.Environ(), "KJK_LEGACY_BLEND_MERGE=0") {
 			t.Fatal(tc, got)
 		}
 	}

@@ -11,7 +11,7 @@ import (
 func TestGuardEvidenceFromThisRun(t *testing.T) {
 	dir := t.TempDir()
 	const marker = "2026-01-01T10:00:00Z  INFO game_render::legacy_blend: Spire Light layer guard active"
-	if guardObserved(dir) {
+	if guardObserved(dir, "") {
 		t.Fatal("missing log")
 	}
 	for line, want := range map[string]bool{
@@ -22,10 +22,29 @@ func TestGuardEvidenceFromThisRun(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "kjk.log"), []byte(line), 0600); err != nil {
 			t.Fatal(err)
 		}
-		observed := guardObserved(dir)
+		observed := guardObserved(dir, "")
 		r := Result{Scene: EndarSpire, GuardTransparency: true, GuardObserved: observed}
 		if observed != want || strings.Contains(r.String(), "Движок применил") != want || strings.Contains(r.String(), "не подтвердил") == want {
 			t.Fatal(r.String())
+		}
+	}
+}
+
+func TestStrictGuardEvidence(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "папка с пробелами")
+	const guard = "2026-01-01T10:00:00Z  INFO game_render::legacy_blend: Spire Light layer guard active"
+	shader := "2026-01-01T10:00:00Z  INFO kjk_game::shader_checks: KJK_SHADER_DIR: the shaders it holds are read from " + path
+	for log, want := range map[string]bool{
+		shader + "\r\n" + guard: true, guard + "\n" + shader: true,
+		shader: false, guard: false, shader + "2\n" + guard: false,
+		"command: " + shader + "\n" + guard: false,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "kjk.log"), []byte(log), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if guardObserved(dir, path) != want {
+			t.Fatal("strict layer evidence", log)
 		}
 	}
 }
