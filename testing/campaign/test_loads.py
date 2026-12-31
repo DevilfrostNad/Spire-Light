@@ -24,7 +24,7 @@ def dump(mode, tick):
     combat, locomotion, rig = c.MODES[mode]
     return dict(lifecycle=dict(first=dict(module="test"), loading_screen=False, installing=None,
                                declined=[], installs=[]), ui=dict(screens=[]),
-                sim=dict(module="test", hash=f"{tick:064x}", tick=tick),
+                sim=dict(module="test", hash=f"{tick:064x}", tick=tick, cap_hits=0, dropped_ms=0, script_faults=[]),
                 scene=dict(name="play test in test", meshes=1, materials=2,
                            **{key: [] for key in c.ISSUES}),
                 rtwp=dict(me=dict(hp=1, locomotion=locomotion, rig=rig), mode=combat, paused=False),
@@ -67,6 +67,9 @@ class Loads(unittest.TestCase):
 
     def test_bad_state(self):
         for topic, key, wrong in (("sim", "module", "bad"), ("pipelines", "failed", 1),
+                                  ("sim", "cap_hits", -1), ("sim", "cap_hits", False),
+                                  ("sim", "dropped_ms", None), ("sim", "dropped_ms", 0.1),
+                                  ("sim", "script_faults", [1]), ("sim", "script_faults", None),
                                   ("rtwp", "paused", True), ("cheats", "used", True),
                                   ("pipelines", "waiting", 1), ("scene", "meshes", 0)):
             facts = dump("classic", 1)
@@ -170,6 +173,21 @@ class Loads(unittest.TestCase):
                 self.assertRaises(ValueError, c.compare, root, saves, {"k1-01"})
                 (p / name).write_bytes(old)
             self.assertRaises(ValueError, c.compare, root, saves)
+            for key, count in (("cap_hits", 1), ("dropped_ms", 15)):
+                for stage in ("loaded", "settled"):
+                    target = p / (stage + ".json")
+                    d = json.loads(target.read_bytes())
+                    d["facts"]["sim"][key] = count
+                    target.write_text(json.dumps(d))
+                    if stage == "loaded":
+                        with self.assertRaisesRegex(ValueError, "went backwards"):
+                            c.compare(root, saves, {"k1-01"})
+                row = c.check(p, saves, "k1-01", "ja")
+                self.assertEqual(row["timing"][key], {"at_load": count, "during_sample": 0})
+                d["facts"]["sim"][key] += 2
+                target.write_text(json.dumps(d))
+                row = c.check(p, saves, "k1-01", "ja")
+                self.assertEqual(row["timing"][key], {"at_load": count, "during_sample": 2})
             # Keep the first capture. A second attempt is eligible only after a
             # complete first run with pending shaders and no other failure.
             retry = root / ("retry-" + p.name)
@@ -189,6 +207,11 @@ class Loads(unittest.TestCase):
                 other.write_text(json.dumps(d))
                 self.assertRaises(ValueError, c.compare, root, saves, {"k1-01"}, retry_warmup=True)
                 other.write_bytes(old)
+                d["facts"]["sim"]["script_faults"] = ["test error"]
+                target.write_text(json.dumps(d))
+                with self.assertRaisesRegex(ValueError, "Script failures"):
+                    c.compare(root, saves, {"k1-01"}, retry_warmup=True)
+                d["facts"]["sim"]["script_faults"] = []
                 d["facts"]["pipelines"]["failed"] = 1
                 target.write_text(json.dumps(d))
                 self.assertRaises(ValueError, c.compare, root, saves, {"k1-01"}, retry_warmup=True)

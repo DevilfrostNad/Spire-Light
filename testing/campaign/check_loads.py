@@ -80,6 +80,13 @@ def state(facts, module, mode, *, pending=None):
             and scene["meshes"] > 0 and scene["materials"] > 0, "Wrong scene or empty scene.")
     require(type(sim["tick"]) is int and sim["tick"] > 0 and
             re.fullmatch("[a-f0-9]{64}", sim["hash"]), "Missing simulation data.")
+    # KJK joins script faults and runaways here. cap_hits belongs to the
+    # asynchronous step queue and does not indicate a script error.
+    faults = sim.get("script_faults")
+    require(isinstance(faults, list), "Missing script report.")
+    require(not faults, f"Script failures at tick {sim['tick']}: {len(faults)}.")
+    require(all(type(sim.get(k)) is int and sim[k] >= 0 for k in ("cap_hits", "dropped_ms")),
+            "Missing or invalid simulation timing counters.")
     require((rtwp["mode"], me["locomotion"], me["rig"]) == (combat, locomotion, rig),
             "Wrong combat mode, locomotion or rig.")
     require(me["hp"] > 0 and rtwp["paused"] is False and facts["cheats"]["used"] is False,
@@ -123,11 +130,16 @@ def check(root, saves, slot, mode, size="1280x720", tone=False):
     last = state(after, target, mode, pending=pending)
     ticks = after["sim"]["tick"] - before["sim"]["tick"]
     require(ticks > 0 and before["sim"]["hash"] != after["sim"]["hash"], "World did not advance.")
+    timing = {}
+    for key in ("cap_hits", "dropped_ms"):
+        start, end = before["sim"][key], after["sim"][key]
+        require(end >= start, f"Simulation counter went backwards: {key}.")
+        timing[key] = {"at_load": start, "during_sample": end - start}
     frame = local(root, "scene.png")
     png(frame, size)
     if any(pending):
         raise WarmingUp(f"Pending pipelines at first and last sample: {pending}")
-    return dict(slot=slot, mode=mode, origin=module, module=target, ticks=ticks,
+    return dict(slot=slot, mode=mode, origin=module, module=target, ticks=ticks, timing=timing,
                 frame_sha256=hashlib.sha256(frame).hexdigest(),
                 issues={k: max(first[k], last[k]) for k in ISSUES}, **amounts)
 
