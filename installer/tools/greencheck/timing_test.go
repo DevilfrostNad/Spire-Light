@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
 )
@@ -53,6 +56,64 @@ func TestTiming(t *testing.T) {
 	}
 	if _, err := measure(dir, "replay", 4321); err == nil {
 		t.Fatal("unexpected controls")
+	}
+	replay, err := timingScript("replay", 4321)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(map[string]any{"headless": true, "script": replay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, "manifest.json", data)
+	if _, err := measure(dir, "replay", 4321); err == nil {
+		t.Fatal("missing replay source")
+	}
+	for _, flag := range []string{"null", "true", "false"} {
+		for i, name := range []string{"focus1", "last1", "focus2", "last2"} {
+			body := strings.Replace(makeRow(i+1), `"tick":4321`, `"tick":4321,"source":"replay","replay_matched":`+flag, 1)
+			put(t, dir, name+".json", []byte(body))
+		}
+		if _, err := measure(dir, "replay", 4321); (err != nil) != (flag == "false") {
+			t.Fatal(flag, err)
+		}
+	}
+	t.Run("compare replays", func(t *testing.T) {
+		other := t.TempDir()
+		put(t, other, "manifest.json", data)
+		var imageData bytes.Buffer
+		if err := png.Encode(&imageData, image.NewGray(image.Rect(0, 0, 1920, 1080))); err != nil {
+			t.Fatal(err)
+		}
+		for _, root := range []string{dir, other} {
+			for _, name := range []string{"fight.png", "glass.png"} {
+				put(t, root, name, imageData.Bytes())
+			}
+		}
+		fill := func(root, key string) {
+			for i, name := range []string{"focus1", "last1", "focus2", "last2"} {
+				body := strings.Replace(makeRow(i+1), `"tick":4321`, `"tick":4321,"source":"replay"`, 1)
+				body = strings.Replace(body, strings.Repeat("a", 64), strings.Repeat(key, 64), 1)
+				put(t, root, name+".json", []byte(body))
+			}
+		}
+		fill(dir, "a")
+		fill(other, "b")
+		var result bytes.Buffer
+		if _, err := compareReport(&result, dir, other, 4321, 1, 8); err == nil || !strings.Contains(err.Error(), "states differ") || result.Len() != 0 {
+			t.Fatal(err, result.String())
+		}
+		if _, err := compareReport(&result, dir, dir, 4321, 1, 8); err == nil || !strings.Contains(err.Error(), "repeated PNG") || result.Len() != 0 {
+			t.Fatal(err, result.String())
+		}
+		fill(other, "a")
+		if review, err := compareReport(&result, dir, other, 4321, 1, 8); err != nil || review || strings.Count(result.String(), ",none,") != 2 {
+			t.Fatal(err, result.String())
+		}
+	})
+	put(t, dir, "manifest.json", doc)
+	for i, name := range []string{"focus1", "last1", "focus2", "last2"} {
+		put(t, dir, name+".json", []byte(makeRow(i+1)))
 	}
 	for _, bad := range [][2]string{
 		{`"frame":2560`, `"frame":2561`}, {`"waiting":0`, `"waiting":1`}, {`"n":640`, `"n":1`},

@@ -40,6 +40,10 @@ func (r result) location() []string {
 // beside flecks of magenta. Count both within one small area, excluding
 // the same minimap rectangle as the original frame-wide test.
 func scan(img image.RGBA64Image) result {
+	return scanPoints(img, nil)
+}
+
+func scanPoints(img image.RGBA64Image, keep func(image.Point)) result {
 	bounds := img.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
 	// Exclude the minimap corner. Round each scaled edge up.
@@ -63,6 +67,9 @@ func scan(img image.RGBA64Image) result {
 			r, g, b := p.R>>8, p.G>>8, p.B>>8
 			index := (y/edge)*cols + x/edge
 			if g >= 140 && g >= max(r, b)+50 {
+				if keep != nil {
+					keep(image.Pt(x, y).Add(bounds.Min))
+				}
 				out.green++
 				tiles[index].green++
 			} else if min(r, b) >= 125 && min(r, b) >= g+40 {
@@ -207,6 +214,7 @@ func report(out io.Writer, rows []result, threshold, cluster int) (bool, error) 
 
 func main() {
 	scene := flag.String("scene", "pan", "pan, fixed, corridor, sabers, sabers-msaa, sabers-msaa2, sparks, cost, replay or sweep")
+	compare := flag.String("compare", "", "match sparse green points against a second replay directory")
 	tick := flag.Int("tick", 0, "simulation tick for cost, replay or sweep")
 	threshold := flag.Int("threshold", 250, "minimum green pixel count to flag a frame for review")
 	cluster := flag.Int("cluster", 8, "minimum count of each colour in a 32x32 tile (0 disables)")
@@ -217,6 +225,10 @@ func main() {
 	timed := *scene == "cost" || *scene == "replay"
 	if !timed && *scene != "sweep" && *tick != 0 {
 		fmt.Fprintln(os.Stderr, "-tick only applies to cost, replay and sweep")
+		os.Exit(2)
+	}
+	if *compare != "" && (*scene != "replay" || *printOnly) {
+		fmt.Fprintln(os.Stderr, "-compare requires -scene replay and a capture directory")
 		os.Exit(2)
 	}
 	if *printOnly && flag.NArg() == 0 {
@@ -242,7 +254,9 @@ func main() {
 	}
 	var flagged bool
 	var err error
-	if *scene == "sweep" {
+	if *compare != "" {
+		flagged, err = compareReport(os.Stdout, flag.Arg(0), *compare, *tick, *threshold, *cluster)
+	} else if *scene == "sweep" {
 		flagged, err = sweepReport(os.Stdout, flag.Arg(0), *tick, *threshold, *cluster)
 	} else if *scene == "sparks" {
 		flagged, err = sparkReport(os.Stdout, flag.Arg(0), *threshold, *cluster)

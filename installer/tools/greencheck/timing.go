@@ -135,6 +135,9 @@ func measure(dir, scene string, tick int) ([][6]string, error) {
 			}
 			d := pair[pos]
 			f := d.Facts
+			if scene == "replay" && (f.Sim.Source != "replay" || f.Sim.ReplayMatched != nil && !*f.Sim.ReplayMatched) {
+				return nil, fmt.Errorf("%s: check input replay", name)
+			}
 			if state == "" {
 				state = f.Sim.Hash
 				blades = f.Blades
