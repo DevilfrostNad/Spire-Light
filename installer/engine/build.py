@@ -21,7 +21,13 @@ DETAIL = ROOT / "experimental" / "detail" / "Spire-Light-Detail-K1.patch"
 DETAIL_SHA = "bb337c39b9e028d2a4ccbc9751289d6fc88fb0a8c47fcc372e235029bf1dcfeb"
 EDGES = ROOT / "experimental" / "edges" / "Spire-Light-Edges-K1.patch"
 EDGES_SHA = "82e54030ba7935d5fdbb16c996642c01ee9bd8a457855ae24d03359c3965c838"
+# The field-test recipes build on dev.1 and add their own version suffix.
 SPIRE = "1.3.0-dev.1"
+COMBINED = "1.3.0-dev.2"
+PHOTO = ROOT / "experimental" / "photo" / "Spire-Light-Photo-K1.patch"
+PHOTO_SHA = "ef894ad0ee0dec38ee1cb4c42a12104a1845d7e5c5f7d2da13a9ebe674077d23"
+SPEECH = ROOT / "experimental" / "speech" / "Spire-Light-Speech-K1.patch"
+SPEECH_SHA = "a86e2888e13ee739dcb3fd858e554242ba7b2068340b1ec1225149bb881f12e4"
 ENGINE = "0.26.1"
 COMMIT = "5a13aa7ed31306242c46bd0d2c51ba545148d944"
 PATCH_SHA = "8c93e1a88d87ac7e63b5dba6a4c8b67fba409bc9e0c7c9eebcf22a1df4fbc959"
@@ -59,6 +65,12 @@ def checkout(source):
     apply_portraits(source)
     apply_detail(source)
     apply_checked(source, EDGES, EDGES_SHA, "edges")
+
+
+def checkout_combined(source):
+    checkout(source)
+    apply_checked(source, PHOTO, PHOTO_SHA, "photo mode")
+    apply_checked(source, SPEECH, SPEECH_SHA, "speech and eyelids")
 
 
 def apply_portraits(source):
@@ -111,12 +123,16 @@ def check_exe(path):
             "Expected a 64-bit Windows x86 executable")
 
 
-def pack(stage, archive):
+def pack(stage, archive, *, combined=False):
     exe = stage / "kjk.exe"
     check_exe(exe)
     manifest = dict(engine=ENGINE, spire=SPIRE, commit=COMMIT, sha256=sha(exe),
                     patch_sha256=PATCH_SHA, portraits_sha256=PORTRAIT_SHA, detail_sha256=DETAIL_SHA,
                     edges_sha256=EDGES_SHA)
+    if combined:
+        require(SPIRE == "1.3.0-dev.1" and "checks" not in FEATURES[-1].split(","),
+                "Refusing to label a test build as a combined player")
+        manifest.update(spire=COMBINED, photo_sha256=PHOTO_SHA, speech_sha256=SPEECH_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:
@@ -172,11 +188,11 @@ def main():
         work = Path(temp).resolve()
         source, stage = work / "src", work / "payload"
         stage.mkdir()
-        checkout(source)
+        checkout_combined(source)
         compile_player(source, stage)
         smoke(stage, work)
         archive = work / "player.zip"
-        pack(stage, archive)
+        pack(stage, archive, combined=True)
         checksum = sha(archive)
         shutil.copyfile(archive, out)
         require(sha(out) == checksum, "Engine archive differs after copy")
