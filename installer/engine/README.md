@@ -105,3 +105,12 @@ python -B installer/engine/build.py --out artifacts/Spire-Light-Engine-K1-1.3.0-
 | --- | --- |
 | `Spire-Light-Engine-K1-1.3.0-dev.10-windows-x64.zip` | `3dd5b1ac548aeee41255388ada070db3428d1992d1e421c3c550dd55dcca7973` |
 | `kjk.exe` | `2c06686cb75f5e043ba6b1ffe47a7ff5060335aa1d0e57bb83a7a2a3043d4c01` |
+
+## Проверка архива dev.11
+
+В [сборке 52976297248](https://github.com/DevilfrostNad/Spire-Light/actions/runs/52976297248) прошли сборка для Windows, проверка шейдеров, тесты выбора предметов, размеров подписей и кнопки смены оружия. Из 31 архива упаковщик принял 11 версий от `dev.1` до `dev.11` и отклонил 20 других сборок. В [18 запусках на Тарисе](../../testing/taris/weapons.md#подписи-в-dev11) проверили перенос номеров в окнах с тремя соотношениями сторон.
+
+| Файл | SHA-256 |
+| --- | --- |
+| `Spire-Light-Engine-K1-1.3.0-dev.11-windows-x64.zip` | `f77c9760ebca07f997f445a6d0e8961e89d3e274d9c897f9a988d82adf12a63b` |
+| `kjk.exe` | `c6f1d8305ec476a6b5b04665109c2e0623d5a554c3a3e6a089be7ee230134085` |
