@@ -109,7 +109,23 @@ func TestFightState(t *testing.T) {
 	if err != nil || msaa != script || checkSaber(alternate, "sabers-msaa") == nil {
 		t.Fatal("single sample was accepted as MSAA or the scenario changed")
 	}
+	two, err := commands("sabers-msaa2")
+	if err != nil || two != script || checkSaber(alternate, "sabers-msaa2") == nil {
+		t.Fatal("wrong 2x sample count or scene")
+	}
+	alternate.Facts.Particles[0].Samples = 2
+	if checkSaber(alternate, "sabers-msaa2") != nil || checkSaber(alternate, "sabers-msaa") == nil {
+		t.Fatal("MSAA 2x should be distinct from 4x")
+	}
+	*alternate.Facts.Light.Active = true
+	if checkSaber(alternate, "sabers-msaa2") == nil {
+		t.Fatal("unexpected active lighting")
+	}
+	*alternate.Facts.Light.Active = false
 	alternate.Facts.Particles[0].Samples = 4
+	if checkSaber(alternate, "sabers-msaa2") == nil {
+		t.Fatal("MSAA 4x accepted as 2x")
+	}
 	if err := checkSaber(alternate, "sabers-msaa"); err != nil {
 		t.Fatal(err)
 	}

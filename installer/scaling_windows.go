@@ -34,8 +34,11 @@ func (s *session) setScale(aa string) {
 
 // MSAA uses a different transparency path. Keep values for single-sample
 // effects intact so selecting native TAA can use them again.
-func (s *session) useMSAA() {
-	s.settings["display.msaa"] = "4"
+func (s *session) useMSAA(samples string) {
+	if samples != "2" && samples != "4" {
+		return
+	}
+	s.settings["display.msaa"] = samples
 	s.settings["display.frame_gen"] = "off"
 	s.settings["display.preset"] = "custom"
 }
@@ -94,12 +97,14 @@ func (h *hub) scalingPage() {
 	h.line(scaling, "scaleHint", "", 327)
 	h.line(scaling, "", "Тест FPS всегда измеряет базовую частоту без генерации и лимита.", 357)
 	h.sub(scaling, "Готовые настройки", 391)
-	h.line(scaling, "", "MSAA 4× при цветных вспышках. Отключает генерацию, объёмный свет, SSR и RT.", 426)
+	h.line(scaling, "", "MSAA 2× и 4× отключают генерацию кадров, объёмный свет, SSR и RT.", 426)
 	h.line(scaling, "", "Профиль 60 FPS включает FSR «Качество» и низкие эффекты без генерации.", 454)
 	h.btn(scaling, "", "К эффектам", 264, 497, 222, 43, "", func() { h.show(effects) })
-	h.btn(scaling, "scale_msaa4", "MSAA 4×", 496, 497, 222, 43, "", func() {
-		h.change(func(s *session) { s.useMSAA() })
-	})
+	for i, samples := range []string{"2", "4"} {
+		h.btn(scaling, "scale_msaa"+samples, "MSAA "+samples+"×", 496+i*116, 497, 106, 43, "", func() {
+			h.change(func(s *session) { s.useMSAA(samples) })
+		})
+	}
 	h.btn(scaling, "", "Профиль 60 FPS", 728, 497, 222, 43, "accent", func() {
 		h.change(func(s *session) { s.portable60() })
 	})
@@ -110,13 +115,14 @@ func (h *hub) refreshScaling() {
 	for _, m := range scaleModes {
 		h.active[h.fields["scale_"+m.value]] = aa == m.value
 	}
+	h.active[h.fields["scale_msaa2"]] = aa == "2"
 	h.active[h.fields["scale_msaa4"]] = aa == "4"
 	h.active[h.fields["gen"]] = h.s.generating()
 	h.put("gen", choose(h.s.generating(), "FSR 3.1", "Выкл."))
 	h.put(frameLimit.key, frameLimit.label(fallback(h.s.settings[frameLimit.key], "0")))
 	switch {
-	case aa == "4":
-		h.put("scaleHint", "Выбрано MSAA 4×. Чтобы вернуть объёмный свет и отражения, выберите TAA.")
+	case aa == "2" || aa == "4":
+		h.put("scaleHint", "Выбрано MSAA "+aa+"×. Чтобы вернуть объёмный свет и отражения, выберите TAA.")
 	case selectedScale(aa) == "":
 		h.put("scaleHint", "Метод задан в KJK. Для генерации выберите TAA или один из режимов FSR.")
 	case h.s.generating():

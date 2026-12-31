@@ -42,12 +42,20 @@ func TestMSAACompatibility(t *testing.T) {
 	s.settings["display.size"] = "1920x1080"
 	s.settings["game.combat_mode"] = "ja"
 	want := maps.Clone(s.settings)
-	want["display.msaa"] = "4"
+	for _, bad := range []string{"", "1", "8", "msaa_2", "fsr_quality"} {
+		s.useMSAA(bad)
+		if !maps.Equal(s.settings, want) {
+			t.Fatalf("invalid MSAA selection %q changed settings", bad)
+		}
+	}
 	want["display.frame_gen"] = "off"
-	s.useMSAA()
-	s.useMSAA()
-	if s.toggleGeneration() || s.canEnableRays() || !maps.Equal(s.settings, want) {
-		t.Fatalf("MSAA changed unrelated options or allowed incompatible mode: %v", s.settings)
+	for _, samples := range []string{"2", "4", "2", "2"} {
+		s.settings["display.frame_gen"] = "fsr3"
+		s.useMSAA(samples)
+		want["display.msaa"] = samples
+		if s.toggleGeneration() || s.canEnableRays() || !maps.Equal(s.settings, want) {
+			t.Fatalf("MSAA %s changed unrelated options or allowed incompatible mode: %v", samples, s.settings)
+		}
 	}
 	s.setScale("taa")
 	want["display.msaa"] = "taa"

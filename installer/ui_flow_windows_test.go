@@ -269,6 +269,8 @@ func TestSetupEXE(t *testing.T) {
 	click("К эффектам")
 	click("Масштаб и кадры")
 	button("FSR · Качество")
+	click("MSAA 2×")
+	control("STATIC", "Выбрано MSAA 2×. Чтобы вернуть объёмный свет и отражения, выберите TAA.")
 	click("MSAA 4×")
 	control("STATIC", "Выбрано MSAA 4×. Чтобы вернуть объёмный свет и отражения, выберите TAA.")
 	click("TAA · Исходное")

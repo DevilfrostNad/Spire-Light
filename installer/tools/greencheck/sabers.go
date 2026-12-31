@@ -209,9 +209,13 @@ func checkSaber(d timingDump, scene string) error {
 		if p.Samples != 1 || !*f.Light.Active || !*f.Light.Enabled || f.Light.Quality != "high" {
 			return fmt.Errorf("expected a single sample and active high volumetric lighting")
 		}
-	case "sabers-msaa":
-		if p.Samples != 4 || *f.Light.Active || *f.Light.Enabled || f.Light.Quality != "high" {
-			return fmt.Errorf("expected MSAA 4x and inactive high volumetric lighting")
+	case "sabers-msaa", "sabers-msaa2":
+		want := 4
+		if scene == "sabers-msaa2" {
+			want = 2
+		}
+		if p.Samples != want || *f.Light.Active || *f.Light.Enabled || f.Light.Quality != "high" {
+			return fmt.Errorf("expected MSAA %dx and inactive high volumetric lighting", want)
 		}
 	case "sparks":
 		// The still sequence compares several render paths.

@@ -206,7 +206,7 @@ func report(out io.Writer, rows []result, threshold, cluster int) (bool, error) 
 }
 
 func main() {
-	scene := flag.String("scene", "pan", "pan, fixed, corridor, sabers, sabers-msaa, sparks, cost or replay")
+	scene := flag.String("scene", "pan", "pan, fixed, corridor, sabers, sabers-msaa, sabers-msaa2, sparks, cost or replay")
 	tick := flag.Int("tick", 0, "simulation tick for cost or replay")
 	threshold := flag.Int("threshold", 250, "minimum green pixel count to flag a frame for review")
 	cluster := flag.Int("cluster", 8, "minimum count of each colour in a 32x32 tile (0 disables)")
@@ -235,14 +235,14 @@ func main() {
 		return
 	}
 	if *printOnly || flag.NArg() != 1 || *threshold < 1 || *cluster < 0 || *cluster > 512 {
-		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene pan|fixed|corridor|sabers|sabers-msaa|sparks|cost|replay] [-tick N] [-threshold N] [-cluster N] [-strict] (-commands | CAPTURE_DIR)")
+		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene pan|fixed|corridor|sabers|sabers-msaa|sabers-msaa2|sparks|cost|replay] [-tick N] [-threshold N] [-cluster N] [-strict] (-commands | CAPTURE_DIR)")
 		os.Exit(2)
 	}
 	var flagged bool
 	var err error
 	if *scene == "sparks" {
 		flagged, err = sparkReport(os.Stdout, flag.Arg(0), *threshold, *cluster)
-	} else if *scene == "sabers" || *scene == "sabers-msaa" {
+	} else if *scene == "sabers" || *scene == "sabers-msaa" || *scene == "sabers-msaa2" {
 		flagged, err = saberReport(os.Stdout, flag.Arg(0), *scene, *threshold, *cluster)
 	} else if timed {
 		flagged, err = timingReport(os.Stdout, flag.Arg(0), *scene, *tick, *threshold, *cluster)
