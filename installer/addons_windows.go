@@ -43,8 +43,8 @@ func (h *hub) modPages() {
 		h.btn(addons, key, []string{"Включить", "Раньше", "Позже", "Удалить"}[j], 264+j*175, 409, 161, 42, choose(j == 3, "warn", ""), func() { h.editMod(key) })
 	}
 	h.btn(addons, "k1rOpen", "Сюжет  ·  K1R", 264, 482, 161, 46, "accent", func() { h.show(restoration) })
-	h.txt(addons, "", "Вырезанные сцены", 445, 479, 241, 26, 16, snow, true)
-	h.txt(addons, "", "Отдельные сохранения", 445, 506, 241, 24, 15, soft, false)
+	h.btn(addons, "", "Профили модов", 440, 482, 244, 46, "", func() { h.show(modProfiles) })
+	h.modProfilePage()
 	h.btn(addons, "checkOverlaps", "Проверить конфликты", 699, 482, 251, 46, "", func() {
 		h.work("Сверяем имена файлов…", true, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
 			report, err := s.overlapReport(ctx)

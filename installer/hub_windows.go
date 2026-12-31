@@ -50,6 +50,7 @@ const (
 	rays
 	movement
 	photos
+	modProfiles
 )
 
 type hub struct {
@@ -190,7 +191,7 @@ func (h *hub) draw(item *drawItem) {
 		if section == downloads {
 			section = localize
 		}
-		if section == models || section == catalog || section == nexus || section == restoration || section == portraits {
+		if section == models || section == catalog || section == nexus || section == restoration || section == portraits || section == modProfiles {
 			section = addons
 		}
 		if section == h.nav[btn] {
@@ -370,6 +371,7 @@ func (h *hub) refresh() {
 		h.put(row.key, row.label(opts[row.key]))
 	}
 	h.refreshMods()
+	h.refreshProfiles()
 	h.refreshMaterials()
 	h.refreshEffects()
 	h.refreshScaling()

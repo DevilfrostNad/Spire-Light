@@ -103,7 +103,11 @@ func load(dir string) (catalog, error) {
 }
 
 func (c catalog) save(dir string) error {
-	data, err := json.MarshalIndent(c, "", "  ")
+	return writeList(dir, indexName, c)
+}
+
+func writeList(dir, name string, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -122,7 +126,7 @@ func (c catalog) save(dir string) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(dir, indexName))
+	return os.Rename(f.Name(), filepath.Join(dir, name))
 }
 
 func (c catalog) find(id string) int {
