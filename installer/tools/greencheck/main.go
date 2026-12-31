@@ -1,4 +1,4 @@
-// Command greencheck screens local Endar Spire captures for bright green
+// Command greencheck screens local KJK captures for bright green
 // pixels. A high count calls for visual inspection, not a bug verdict.
 package main
 
@@ -79,8 +79,8 @@ func scan(img image.RGBA64Image) result {
 	return out
 }
 
-func inspect(dir, name string) (result, error) {
-	var out result
+func loadPNG(dir, name string) (image.RGBA64Image, error) {
+	var out image.RGBA64Image
 	f, err := os.Open(filepath.Join(dir, name+".png"))
 	if err != nil {
 		return out, err
@@ -104,7 +104,15 @@ func inspect(dir, name string) (result, error) {
 	if !ok {
 		return out, fmt.Errorf("unsupported PNG type %T", img)
 	}
-	out = scan(pixels)
+	return pixels, nil
+}
+
+func inspect(dir, name string) (result, error) {
+	pixels, err := loadPNG(dir, name)
+	if err != nil {
+		return result{}, err
+	}
+	out := scan(pixels)
 	out.name = name
 	return out, nil
 }
@@ -198,7 +206,7 @@ func report(out io.Writer, rows []result, threshold, cluster int) (bool, error) 
 }
 
 func main() {
-	scene := flag.String("scene", "pan", "pan, fixed, corridor, cost or replay")
+	scene := flag.String("scene", "pan", "pan, fixed, corridor, sabers, sparks, cost or replay")
 	tick := flag.Int("tick", 0, "simulation tick for cost or replay")
 	threshold := flag.Int("threshold", 250, "minimum green pixel count to flag a frame for review")
 	cluster := flag.Int("cluster", 8, "minimum count of each colour in a 32x32 tile (0 disables)")
@@ -227,12 +235,16 @@ func main() {
 		return
 	}
 	if *printOnly || flag.NArg() != 1 || *threshold < 1 || *cluster < 0 || *cluster > 512 {
-		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene pan|fixed|corridor|cost|replay] [-tick N] [-threshold N] [-cluster N] [-strict] (-commands | CAPTURE_DIR)")
+		fmt.Fprintln(os.Stderr, "usage: greencheck [-scene pan|fixed|corridor|sabers|sparks|cost|replay] [-tick N] [-threshold N] [-cluster N] [-strict] (-commands | CAPTURE_DIR)")
 		os.Exit(2)
 	}
 	var flagged bool
 	var err error
-	if timed {
+	if *scene == "sparks" {
+		flagged, err = sparkReport(os.Stdout, flag.Arg(0), *threshold, *cluster)
+	} else if *scene == "sabers" {
+		flagged, err = saberReport(os.Stdout, flag.Arg(0), *threshold, *cluster)
+	} else if timed {
 		flagged, err = timingReport(os.Stdout, flag.Arg(0), *scene, *tick, *threshold, *cluster)
 	} else {
 		var rows []result

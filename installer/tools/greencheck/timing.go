@@ -46,13 +46,22 @@ type timingDump struct {
 	Elapsed int `json:"elapsed_ms"`
 	Facts   struct {
 		Sim struct {
-			Tick int
-			Hash string
+			Module string
+			Tick   int
+			Hash   string
 		}
 		Blades int
-		RTWP   struct {
+		Ends   []blade `json:"blade_ends"`
+		Light  struct {
+			Active, Enabled bool
+			Blades          int
+			Quality         string
+		} `json:"spire_volumetrics"`
+		RTWP struct {
 			Me struct {
-				Weapon struct {
+				InCombat bool `json:"sim_in_combat"`
+				Weapon   struct {
+					Lit   bool `json:"saber_lit"`
 					Drawn bool
 					Shown []string
 				}
@@ -60,10 +69,12 @@ type timingDump struct {
 		}
 		Duel      struct{ Rules string }
 		Pipelines struct {
+			Failed  *int
 			Waiting *int
 			Total   int
 		}
 		Particles []struct {
+			Samples int
 			Effects string
 			Half    *int    `json:"half_res_particles"`
 			Pixels  float64 `json:"view_pixels"`
@@ -144,16 +155,24 @@ func measure(dir, scene string, tick int) ([][6]string, error) {
 				return nil, fmt.Errorf("%s: require full resolution effects at 1080p", name)
 			}
 		}
-		frames, ms := pair[1].Frame-pair[0].Frame, pair[1].Elapsed-pair[0].Elapsed
-		v := pair[1].Facts.Vitals
-		if frames < 2 || frames > 4000 || frames != v.Frames || ms < 8000 || ms > 9000 || v.Draws.N != frames || v.Draws.Mean <= 0 ||
-			v.Time.P50 <= 0 || v.Time.P95 < v.Time.P50 || v.Time.P95 > float64(ms) {
-			return nil, fmt.Errorf("interval %d: inconsistent frame samples", i)
+		row, err := sampleInterval(pair[0], pair[1])
+		if err != nil {
+			return nil, fmt.Errorf("interval %d: %w", i, err)
 		}
-		rows = append(rows, [6]string{strconv.Itoa(frames), strconv.Itoa(ms), fmt.Sprintf("%.2f", 1000*float64(frames)/float64(ms)),
-			fmt.Sprintf("%.2f", v.Time.P50), fmt.Sprintf("%.2f", v.Time.P95), fmt.Sprintf("%.2f", v.Draws.Mean)})
+		rows = append(rows, row)
 	}
 	return rows, nil
+}
+
+func sampleInterval(start, end timingDump) ([6]string, error) {
+	frames, ms := end.Frame-start.Frame, end.Elapsed-start.Elapsed
+	v := end.Facts.Vitals
+	if frames < 2 || frames > 4000 || frames != v.Frames || ms < 8000 || ms > 9000 || v.Draws.N != frames || v.Draws.Mean <= 0 ||
+		v.Time.P50 <= 0 || v.Time.P95 < v.Time.P50 || v.Time.P95 > float64(ms) {
+		return [6]string{}, fmt.Errorf("inconsistent frame samples")
+	}
+	return [6]string{strconv.Itoa(frames), strconv.Itoa(ms), fmt.Sprintf("%.2f", 1000*float64(frames)/float64(ms)),
+		fmt.Sprintf("%.2f", v.Time.P50), fmt.Sprintf("%.2f", v.Time.P95), fmt.Sprintf("%.2f", v.Draws.Mean)}, nil
 }
 
 func timingReport(out io.Writer, dir, scene string, tick, threshold, cluster int) (bool, error) {

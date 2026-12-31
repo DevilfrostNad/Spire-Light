@@ -33,6 +33,29 @@ func TestScaleModes(t *testing.T) {
 	}
 }
 
+func TestMSAACompatibility(t *testing.T) {
+	s := session{settings: discover.Settings("high")}
+	s.settings["display.shadows"] = "ultra"
+	s.settings["display.msaa"] = "fsr_quality"
+	s.settings["display.frame_gen"] = "fsr3"
+	s.settings["display.frame_limit"] = "90"
+	s.settings["display.size"] = "1920x1080"
+	s.settings["game.combat_mode"] = "ja"
+	want := maps.Clone(s.settings)
+	want["display.msaa"] = "4"
+	want["display.frame_gen"] = "off"
+	s.useMSAA()
+	s.useMSAA()
+	if s.toggleGeneration() || s.canEnableRays() || !maps.Equal(s.settings, want) {
+		t.Fatalf("MSAA changed unrelated options or allowed incompatible mode: %v", s.settings)
+	}
+	s.setScale("taa")
+	want["display.msaa"] = "taa"
+	if !s.canEnableRays() || !maps.Equal(s.settings, want) {
+		t.Fatal("did not return to native TAA with retained settings")
+	}
+}
+
 func TestPortableSettings(t *testing.T) {
 	s := session{settings: discover.Settings("high")}
 	s.settings["display.size"] = "1920x1080"

@@ -49,7 +49,7 @@ func (h *hub) effectsPage() {
 	})
 	h.btn(effects, "", "Свет и вода", 724, 319, 226, 40, "accent", func() { h.show(colour) })
 	h.line(effects, "particleStatus", "", 366)
-	h.line(effects, "", "Если остались зелёные блоки, попробуйте низкое качество эффектов.", 396)
+	h.line(effects, "", "При зелёных вспышках попробуйте MSAA 4× в разделе «Масштаб и кадры».", 396)
 	h.line(effects, "roomGuardHint", "", 426)
 	h.btn(effects, "", "К графике", 264, 497, 190, 43, "", func() { h.show(video) })
 	h.btn(effects, "", "Масштаб и кадры", 466, 497, 246, 43, "accent", func() { h.show(scaling) })

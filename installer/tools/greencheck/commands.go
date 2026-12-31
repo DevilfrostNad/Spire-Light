@@ -10,6 +10,10 @@ import (
 func commands(scene string) (string, error) {
 	var camera string
 	switch scene {
+	case "sparks":
+		return sparkScript(), nil
+	case "sabers":
+		return saberScript, nil
 	case "corridor":
 		return "wait world; tick 375; anim 3; wait 30f; " +
 			"camera 16.58 22.20 0.06 241 -7 42; wait 32f; screenshot uniform; dump detail; " +
