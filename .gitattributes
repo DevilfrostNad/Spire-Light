@@ -7,5 +7,6 @@ experimental/detail/*.patch whitespace=-blank-at-eol
 experimental/edges/*.patch whitespace=-blank-at-eol
 experimental/contact/*.patch whitespace=-blank-at-eol
 experimental/photo/*.patch whitespace=-blank-at-eol
+experimental/photo/controls/*.patch whitespace=-blank-at-eol
 experimental/speech/*.patch whitespace=-blank-at-eol
 testing/campaign/*.patch whitespace=-blank-at-eol

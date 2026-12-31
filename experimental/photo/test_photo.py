@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from build_photo import PATCH, PATCH_SHA, rules
+from build_photo import KEYS, KEYS_SHA, PATCH, PATCH_SHA, rules
 
 
 class LensPatch(unittest.TestCase):
@@ -23,9 +23,15 @@ class LensPatch(unittest.TestCase):
         self.assertIn("-                BloomPlugin,", diff)
         self.assertFalse(any(s.startswith("+") and "DepthOfFieldPlugin" in s for s in diff))
 
+    def test_control_scope(self):
+        blob = KEYS.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), KEYS_SHA)
+        files = [line[6:] for line in blob.decode().splitlines() if line.startswith("+++ b/")]
+        self.assertEqual(files, ["crates/game/src/photo_mode.rs"])
+
     def test_private_version(self):
         build = rules()
-        self.assertTrue(build.SPIRE.endswith("-photo." + PATCH_SHA[:12]))
+        self.assertTrue(build.SPIRE.endswith("-photo." + PATCH_SHA[:12] + ".keys." + KEYS_SHA[:12]))
         self.assertNotIn("checks", build.FEATURES[-1].split(","))
 
 

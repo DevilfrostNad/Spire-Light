@@ -1,0 +1,105 @@
+diff --git a/crates/game/src/photo_mode.rs b/crates/game/src/photo_mode.rs
+index b27836c..d7462b3 100644
+--- a/crates/game/src/photo_mode.rs
++++ b/crates/game/src/photo_mode.rs
+@@ -967,35 +967,45 @@ pub(crate) fn photo_keys(
+     if pressed(Control::HideOwn) {
+         on.hide_own = !on.hide_own;
+     }
++    // A binding such as Shift+F also owns the unmodified key. Use the same
++    // decision for the shutter, focus controls and their on-screen labels.
++    let map = controls.map.as_deref().unwrap_or(KeyMap::defaults());
++    let free = |key| {
++        ![
++            Action::Forward,
++            Action::Backward,
++            Action::Left,
++            Action::Right,
++            Action::Jump,
++            Action::Crouch,
++            Action::PhotoMode,
++        ]
++        .iter()
++        .any(|action| map.key(*action) == Some(key))
++    };
++    let focus = free(KeyCode::KeyF);
++    let nearer = free(KeyCode::BracketLeft);
++    let farther = free(KeyCode::BracketRight);
++    let shutter = free(KeyCode::Enter);
+     let tap = |key| {
+-        !toggled
+-            && controls.keys.as_deref().is_some_and(|k| k.just_pressed(key))
+-            && !controls.map.as_deref().is_some_and(|map| {
+-                [
+-                    Action::Forward,
+-                    Action::Backward,
+-                    Action::Left,
+-                    Action::Right,
+-                    Action::Jump,
+-                    Action::Crouch,
+-                ]
+-                .iter()
+-                .any(|action| map.input(*action) == Some(crate::settings::Input::Key(key)))
+-            })
++        !toggled && controls.keys.as_deref().is_some_and(|k| k.just_pressed(key))
+     };
+     let full_size = native(controls.temporal.as_deref());
+-    if !full_size {
++    if !full_size || !focus {
+         photo.focus_step = None;
+     } else if tap(KeyCode::KeyF) {
++        // A simultaneous bracket press must not change the initial 2 m.
+         photo.focus_step = if photo.focus_step.is_some() { None } else { Some(0) };
+         touched = true;
+-    }
+-    if let Some(step) = &mut photo.focus_step {
+-        let delta = i32::from(tap(KeyCode::BracketRight)) - i32::from(tap(KeyCode::BracketLeft));
++    } else if let Some(step) = &mut photo.focus_step {
++        let delta = i32::from(farther && tap(KeyCode::BracketRight))
++            - i32::from(nearer && tap(KeyCode::BracketLeft));
+         *step = (*step + delta).clamp(-8, 16);
+         touched |= delta != 0;
+     }
+-    if pressed(Control::Screenshot) || controls.clicked() || tap(KeyCode::Enter) {
++    if !toggled
++        && (pressed(Control::Screenshot) || controls.clicked() || (shutter && tap(KeyCode::Enter)))
++    {
+         photo.shot = Shot::Asked;
+     }
+     touched |= CONTROLS.iter().any(|(control, ..)| pressed(*control));
+@@ -1014,12 +1024,31 @@ pub(crate) fn photo_keys(
+     let mut words = line_words(on.speed, state, keys.device);
+     if keys.device == Device::Keys {
+         let hint = match photo.focus_step {
+-            Some(step) => format!("   F: focus off   [ ]: {:.2} m", focus_distance(step)),
+-            None if full_size => "   F: focus".to_string(),
+-            None => "   Focus needs native resolution.".to_string(),
++            Some(step) => {
++                let adjust = match (nearer, farther) {
++                    (true, true) => "   [ ]: distance",
++                    (true, false) => "   [: nearer",
++                    (false, true) => "   ]: farther",
++                    (false, false) => "",
++                };
++                format!("   F: focus off ({:.2} m){adjust}", focus_distance(step))
++            }
++            None if !full_size => "   Focus unavailable with scaling or FSR.".to_string(),
++            None if !focus => "   Focus unavailable (F bound).".to_string(),
++            None => "   F: focus".to_string(),
+         };
+         words[0].extend_from_slice(hint.as_bytes());
+-        words[1] = b"Esc: leave    Enter or left click: take a screenshot".to_vec();
++        words[1] = if shutter {
++            b"Esc: leave    Enter or left click: take a screenshot".to_vec()
++        } else {
++            b"Esc: leave    Left click: take a screenshot".to_vec()
++        };
++    }
++    if facts.wanted() {
++        let hints = words.each_ref().map(|line| String::from_utf8_lossy(line));
++        if let Some(entry) = facts.0.get_mut("photo") {
++            entry["hints"] = serde_json::json!(hints);
++        }
+     }
+     ui.photo = Some(ui::screens::photo::Lines {
+         words,
