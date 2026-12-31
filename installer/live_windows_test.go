@@ -243,6 +243,30 @@ func TestLiveTaris(t *testing.T) {
 	}
 }
 
+func TestLiveMetal(t *testing.T) {
+	s := liveBenchmarkProfile(t, "SPIRE_LIVE_METAL")
+	s.settings["display.msaa"] = "taa"
+	s.settings["display.effects"] = "high"
+	s.settings["display.shadows"] = "high"
+	s.settings[roomFill.key] = "0.35"
+	s.settings["game.combat_mode"] = classic
+	s.p.MergeTransparency, s.p.GuardTransparency = false, s.guardSupport
+	s.p.Detail = modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
+	for _, cfg := range []struct{ room, metal bool }{
+		{false, false}, {false, true}, {true, true}, {true, false},
+		{true, false}, {true, true}, {false, true}, {false, false},
+	} {
+		s.p.RoomGuard, s.p.MetalFill = cfg.room, cfg.metal
+		r, err := s.measureScene(context.Background(), benchmark.Taris, nil)
+		testOK(t, err)
+		if r.Scene != benchmark.Taris || r.PoseMS <= 0 || r.Posed <= 0 || r.FPS <= 0 ||
+			r.RoomGuard != cfg.room || r.MetalFill != cfg.metal || r.GuardObserved != s.guardSupport {
+			t.Fatalf("unexpected Taris report for %+v: %+v", cfg, r)
+		}
+		t.Logf("room %t / metal %t · %s", cfg.room, cfg.metal, r.String())
+	}
+}
+
 func TestLiveManaan(t *testing.T) {
 	s := liveBenchmarkProfile(t, "SPIRE_LIVE_WATER")
 	s.settings["display.water"] = "enhanced"

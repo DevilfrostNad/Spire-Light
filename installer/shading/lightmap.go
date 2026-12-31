@@ -35,7 +35,20 @@ const layersName = "legacy_blend.wesl"
 //go:embed legacy_blend.wesl
 var layers []byte
 
-type Guards struct{ Lightmap, Room, Water, FullDepth, Layers bool }
+type Guards struct{ Lightmap, Room, Metal, Water, FullDepth, Layers bool }
+
+// Compile one ambient shader for the requested combination. Only the two
+// built-in switches vary. No text from the player profile enters the source.
+func (g Guards) ambientSource() []byte {
+	body := ambient
+	if !g.Room {
+		body = bytes.Replace(body, []byte("const SPIRE_ROOM_GUARD: bool = true;"), []byte("const SPIRE_ROOM_GUARD: bool = false;"), 1)
+	}
+	if g.Metal {
+		body = bytes.Replace(body, []byte("const SPIRE_METAL_FILL: bool = false;"), []byte("const SPIRE_METAL_FILL: bool = true;"), 1)
+	}
+	return body
+}
 
 type shader struct {
 	name string
@@ -51,8 +64,8 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 	if g.Lightmap {
 		wanted = append(wanted, shader{fileName, source})
 	}
-	if g.Room {
-		wanted = append(wanted, shader{ambientName, ambient})
+	if g.Room || g.Metal {
+		wanted = append(wanted, shader{ambientName, g.ambientSource()})
 	}
 	if g.Water {
 		wanted = append(wanted, shader{waterName, water})

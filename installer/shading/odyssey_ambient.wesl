@@ -29,7 +29,7 @@ import kjk::tone::{decode, encode, decode_22, encode_22};
 @if(OCCLUDED) import bevy_pbr::render::mesh_view_bindings::screen_space_ambient_occlusion_texture;
 @if(OCCLUDED) import bevy_pbr::ssao::utils::ssao_multibounce;
 @if(DEPTH_PREPASS) import bevy_pbr::render::mesh_view_bindings::depth_prepass_texture;
-import kjk::odyssey_bindings::{LUMA, ROOM, lights, params};
+import kjk::odyssey_bindings::{LUMA, ROOM, ENVMAP, PROBED, UNLIT, lights, params};
 import kjk::odyssey_helpers::{view_distance};
 
 // How open the fragment at `pixel` is to the room's light: 1 in the open,
@@ -80,6 +80,10 @@ fn dark_room_light() -> f32 {
     return max(lights.sun_color.w, 0.0);
 }
 
+// The launcher sets these switches independently before KJK compiles the module.
+const SPIRE_ROOM_GUARD: bool = true;
+const SPIRE_METAL_FILL: bool = false;
+
 // Smoothly lifts very dark and unlit indirect lighting in linear space when the
 // player raises `display.dark_room_light` (`0.0` = off, `1.0` = 100%). Bright
 // lit areas are untouched, and subtle hemisphere + AO modulation preserves 3D
@@ -110,8 +114,19 @@ fn apply_dark_room_lift(
     // Keep the deepest authored room shadows. On brighter surfaces,
     // taper back to the original fill. Never scale the base illumination.
     let room = (params.flags & ROOM) != 0u;
-    let weight = select(1.0, smoothstep(0.0, 0.012, cur_luma), room);
-    return lin + fill * (dark_w * weight);
+    let weight = select(1.0, smoothstep(0.0, 0.012, cur_luma), SPIRE_ROOM_GUARD && room);
+    let regular = dark_w * weight;
+    // Environment maps can also appear on non-metal surfaces. Limit the
+    // extra sky fill to shaded, probe-lit meshes outside the room geometry.
+    let candidate = (params.flags & (PROBED | ENVMAP | UNLIT | ROOM)) == (PROBED | ENVMAP);
+    if SPIRE_METAL_FILL && candidate {
+        // Preserve the model's darker underside. Cap the extra light at
+        // the 35% setting, then taper it as the indirect light rises.
+        let upper = select(0.55, smoothstep(-0.3, 0.9, normal.y), has_normal);
+        let metal = (1.0 + upper * 8.0) * min(1.0, 0.35 / lift) * clamp(1.0 - cur_luma / 0.48, 0.0, 1.0);
+        return lin + fill * max(regular, metal);
+    }
+    return lin + fill * regular;
 }
 
 // What the room's light is multiplied by on a surface of colour `base`

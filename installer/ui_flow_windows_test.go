@@ -263,7 +263,16 @@ func TestSetupEXE(t *testing.T) {
 		click("С защитой")
 	}
 	button("Вместе")
+	if state.edgeSupport {
+		click("Подсветка металла   ·   Выкл.")
+		button("Подсветка металла   ·   На паузе")
+	} else {
+		findControl("BUTTON", "Подсветка металла   ·   Недоступно", false)
+	}
 	click("0 %")
+	if state.edgeSupport {
+		button("Подсветка металла   ·   Вкл.")
+	}
 	button("35 %")
 	click("Нет")
 	button("Да")
@@ -385,7 +394,7 @@ func TestSetupEXE(t *testing.T) {
 	if state.p.WaterGuard != state.edgeSupport || !state.p.LightmapGuard || state.settings["display.shadows"] != "high" || state.settings["display.exposure_bias"] != "0.0" {
 		t.Fatal("RT and colour choices did not persist")
 	}
-	if !state.p.RoomGuard || state.settings["display.dark_room_light"] != "0.35" {
+	if state.p.MetalFill != state.edgeSupport || !state.p.RoomGuard || state.settings["display.dark_room_light"] != "0.35" {
 		t.Fatal("room light did not persist")
 	}
 	if !state.p.MergeTransparency || state.p.GuardTransparency {

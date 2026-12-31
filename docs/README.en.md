@@ -48,6 +48,8 @@ The [1.5 Preview 2 setup candidate](field-tests.md#кандидат-15-preview-2
 
 The source launcher includes [three external mod profiles](../installer/README.md#моды). Each slot saves the enabled packages in load order. Applying an empty slot disables external packages and keeps their files. The launcher checks package versions and contents before restoring a set. Built-in graphics, community models, translations and K1R are separate.
 
+To bring out details on armor and droids in shadow, try **Графика → Эффекты → Свет в тёмных зонах → 35 %** and enable **Подсветка металла**. This optional [lighting adjustment](field-tests.md#подсветка-металла-на-тарисе) requires Enhanced lighting and the 1.3 development engine. It uses environment maps as a material hint, so it may affect other reflective surfaces.
+
 The optional [deep water filter](field-tests.md#просвечивание-пены-на-манаане) in the source launcher reduces the bright arc caused by foam showing through a second water surface at Ahto City. The FPS test now includes a Manaan camera. When used with MSAA, the filter requests a full depth prepass throughout the game, which may affect performance.
 
 Source builds from `main` now include [FPS tests on Dantooine, the Endar Spire, Manaan and Taris](../installer/README.md#тест-fps), [optional lightmap seam protection](field-tests.md#стыки-на-песке), tone mapping, exposure and [ray tracing controls](field-tests.md#трассировка-лучей). On [Taris](field-tests.md#патруль-в-верхнем-городе), the report shows the time spent updating character poses per frame. The FPS report also checks for active tracing on both measurement boundaries. The experimental SSR and contact filters require a new engine build. The downloads above are the existing releases.

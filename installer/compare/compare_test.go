@@ -352,6 +352,17 @@ func TestUniformOnly(t *testing.T) {
 	}
 }
 
+func TestMetalLabelIsSharedByBothFrames(t *testing.T) {
+	var cfg Config
+	for _, on := range []bool{false, true} {
+		cfg.Shaders.Metal = on
+		page := cfg.page(shot{}, shot{}, false)
+		if bytes.Contains(page, []byte("Для обоих кадров выбрана подсветка металла в тени.")) != on {
+			t.Fatal("wrong metal lighting report")
+		}
+	}
+}
+
 func TestTransparencyMatchesInBothFrames(t *testing.T) {
 	t.Setenv("KJK_LEGACY_BLEND_MERGE", "stale")
 	for merge, flag := range map[bool]string{true: "1", false: "0"} {

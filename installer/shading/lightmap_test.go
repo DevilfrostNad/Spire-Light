@@ -36,12 +36,24 @@ func TestStrictLayersRequireNativeGuard(t *testing.T) {
 	}
 }
 
+func TestAmbientSwitches(t *testing.T) {
+	for g, want := range map[Guards]string{
+		{Room: true}:              "4e15e22577d258d7f80cc0b10de04bca5d8717ebaedf8f7dd5c79d62d4af36a8",
+		{Metal: true}:             "39528ddd4feabc627e42ee04ce6250210c97770a067a5f5c8836b69d7769c2f0",
+		{Room: true, Metal: true}: "ae240cfa20e1d154360654a0ab8aa3ad5893b8bfec4d132e26fb35d7f46e918d",
+	} {
+		if got := fmt.Sprintf("%x", sha256.Sum256(g.ambientSource())); got != want {
+			t.Errorf("unexpected ambient shader for %+v: %s", g, got)
+		}
+	}
+}
+
 func TestAllGuardsUseOneCheckedFolder(t *testing.T) {
 	base := t.TempDir()
 	plain := func(os.FileInfo) bool { return false }
 	seen := map[string]bool{}
-	for i := 0; i < 16; i++ {
-		g := Guards{Lightmap: i&1 != 0, Room: i&2 != 0, Water: i&4 != 0, Layers: i&8 != 0}
+	for i := 0; i < 32; i++ {
+		g := Guards{Lightmap: i&1 != 0, Room: i&2 != 0, Water: i&4 != 0, Layers: i&8 != 0, Metal: i&16 != 0}
 		var cmd exec.Cmd
 		if g.Layers {
 			cmd.Env = []string{"KJK_LEGACY_BLEND_MERGE=0", "KJK_SPIRE_LAYER_GUARD=on"}
@@ -64,13 +76,13 @@ func TestAllGuardsUseOneCheckedFolder(t *testing.T) {
 			t.Fatal("shared folder")
 		}
 		seen[folder] = true
-		for file, required := range map[string]bool{fileName: g.Lightmap, ambientName: g.Room, waterName: g.Water, layersName: g.Layers} {
+		for file, required := range map[string]bool{fileName: g.Lightmap, ambientName: g.Room || g.Metal, waterName: g.Water, layersName: g.Layers} {
 			_, err := os.Stat(filepath.Join(folder, file))
 			if required != (err == nil) {
 				t.Fatal(g, file, err)
 			}
 		}
-		if g.Room || g.Water || g.Layers {
+		if g.Room || g.Metal || g.Water || g.Layers {
 			file := ambientName
 			if g.Water {
 				file = waterName

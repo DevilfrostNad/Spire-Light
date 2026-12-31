@@ -39,6 +39,43 @@ func TestRoomLightIsOptional(t *testing.T) {
 	}
 }
 
+func TestMetalFillRequiresLightAndRoomLevel(t *testing.T) {
+	s := session{settings: discover.Settings("high")}
+	s.base.Enhanced, s.edgeSupport = true, true
+	s.settings[roomFill.key] = "0.35"
+	if status, _ := s.metalLabel(); status != "Выкл." || s.shaders().Metal {
+		t.Fatal("enabled by default")
+	}
+	s.p.MetalFill = true
+	for _, c := range []struct {
+		enhanced, supported  bool
+		light, value, status string
+	}{
+		{true, true, "enhanced", "0.35", "Вкл."},
+		{true, true, "baked", "0.70", "Вкл."},
+		{true, true, "classic", "0.70", "На паузе"},
+		{true, true, "enhanced", "0.00", "На паузе"},
+		{true, true, "enhanced", "1.45", "На паузе"},
+		{true, true, "enhanced", "", "На паузе"},
+		{true, false, "enhanced", "0.35", "Недоступно"},
+		{false, true, "enhanced", "0.35", "Недоступно"},
+		{true, true, "enhanced", "0.70", "Вкл."},
+	} {
+		s.base.Enhanced, s.edgeSupport = c.enhanced, c.supported
+		s.settings["display.lighting"], s.settings[roomFill.key] = c.light, c.value
+		orig := maps.Clone(s.settings)
+		for _, room := range []bool{false, true} {
+			s.p.RoomGuard = room
+			guards := s.shaders()
+			status, hint := s.metalLabel()
+			if status != c.status || hint == "" || guards.Metal != (c.status == "Вкл.") ||
+				guards.Room != room || !s.p.MetalFill || !maps.Equal(orig, s.settings) {
+				t.Fatalf("unexpected state for %+v: %s %+v", c, status, guards)
+			}
+		}
+	}
+}
+
 func TestParticleWorkaroundIsReversible(t *testing.T) {
 	s := session{settings: discover.Settings("high")}
 	s.p.Preset = "high"

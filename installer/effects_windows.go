@@ -46,11 +46,19 @@ func (h *hub) effectsPage() {
 	})
 	h.pair(effects, "roomGuard", "Беречь глубокие тени", 264, 319, 328, func() {
 		h.change(func(s *session) { s.p.RoomGuard = !s.p.RoomGuard })
+		h.clearMeasurement()
 	})
-	h.btn(effects, "", "Свет и вода", 724, 319, 226, 40, "accent", func() { h.show(colour) })
+	h.btn(effects, "metalFill", "", 622, 319, 328, 40, "", func() {
+		if h.s.edgeSupport && h.s.base.Enhanced {
+			h.change(func(s *session) { s.p.MetalFill = !s.p.MetalFill })
+			h.clearMeasurement()
+		}
+	})
 	h.line(effects, "particleStatus", "", 366)
-	h.line(effects, "", "При зелёных вспышках попробуйте MSAA 4× в разделе «Масштаб и кадры».", 396)
-	h.line(effects, "roomGuardHint", "", 426)
+	h.line(effects, "roomGuardHint", "", 392)
+	h.line(effects, "metalHint", "", 418)
+	h.txt(effects, "", "При зелёных вспышках попробуйте MSAA 4×.", 264, 457, 450, 27, 16, soft, false)
+	h.btn(effects, "", "Свет и вода", 724, 446, 226, 40, "accent", func() { h.show(colour) })
 	h.btn(effects, "", "К графике", 264, 497, 190, 43, "", func() { h.show(video) })
 	h.btn(effects, "", "Масштаб и кадры", 466, 497, 246, 43, "accent", func() { h.show(scaling) })
 	h.btn(effects, "", "Тест в коридоре", 724, 497, 226, 43, "accent", func() {
@@ -64,6 +72,19 @@ func (s *session) cycleGraphic(row graphicOption) {
 	s.settings["display.preset"] = "custom"
 }
 
+func (s session) metalLabel() (string, string) {
+	switch {
+	case !s.base.Enhanced || !s.edgeSupport:
+		return "Недоступно", "Для подсветки металла нужен тестовый движок Spire Light 1.3."
+	case !s.p.MetalFill:
+		return "Выкл.", "Подсветка металла помогает различить броню и детали дроидов в тени."
+	case !s.metalFill():
+		return "На паузе", "Для металла нужны улучшенное освещение и свет в тёмных зонах 35 % или 70 %."
+	default:
+		return "Вкл.", "Свет сверху действует на модели с картой отражений, включая броню и дроидов."
+	}
+}
+
 func (h *hub) refreshEffects() {
 	for _, row := range effectRows {
 		h.put(row.key, row.label(h.s.settings[row.key]))
@@ -73,6 +94,16 @@ func (h *hub) refreshEffects() {
 	h.put("roomGuardHint", choose(h.s.p.RoomGuard && h.s.roomValue() == "0.00",
 		"Для защиты теней выберите подсветку 35 % или 70 % в тёмных зонах.",
 		"Защита теней ограничивает подсветку тёмных поверхностей, сохраняя свет на лицах."))
+	status, hint := h.s.metalLabel()
+	h.put("metalFill", "Подсветка металла   ·   "+status)
+	h.put("metalHint", hint)
+	metal := h.fields["metalFill"]
+	h.active[metal] = h.s.metalFill()
+	var enabled uintptr
+	if !h.busy && h.s.edgeSupport && h.s.base.Enhanced {
+		enabled = 1
+	}
+	enableWin.Call(metal, enabled)
 	if h.s.guardSupport && h.s.p.GuardTransparency && !h.s.p.MergeTransparency {
 		active := h.s.layerGuard()
 		h.put("blendMode", choose(active, "С защитой", "На паузе"))

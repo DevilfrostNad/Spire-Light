@@ -22,6 +22,7 @@ type Result struct {
 	BakedFallback                        bool
 	EdgeFilters, Motion                  string
 	LightmapGuard, RoomGuard, WaterGuard bool
+	MetalFill                            bool
 	RaysRequested, RaysActive            bool
 	RayOptions                           string
 	MergeTransparency, GuardTransparency bool
@@ -57,6 +58,9 @@ func (r Result) String() string {
 		} else {
 			line += "\nДвижок не подтвердил расчёт поз персонажей за весь замер."
 		}
+	}
+	if r.MetalFill {
+		line += "\nВыбрана подсветка металла в тени."
 	}
 	if r.RoomGuard {
 		line += "\nВключена защита глубоких теней при подсветке."
