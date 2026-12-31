@@ -1,0 +1,124 @@
+diff --git a/crates/game_render/src/legacy_blend.rs b/crates/game_render/src/legacy_blend.rs
+index 1184f5c..669832e 100644
+--- a/crates/game_render/src/legacy_blend.rs
++++ b/crates/game_render/src/legacy_blend.rs
+@@ -244,6 +244,15 @@ fn mrt_copy(original: &RenderPipelineDescriptor) -> Option<RenderPipelineDescrip
+     let target = fragment.targets.first().and_then(|t| t.as_ref())?;
+     let (accum_blend, trans_blend, is_modulate) = mrt_blend(target.blend?)?;
+ 
++    // Zero times source plus one times destination is a no-op on
++    // transmittance, including alpha. Do not mask modulating blends.
++    let preserve_trans = blend_trial() == BlendTrial::Mask
++        && !is_modulate
++        && trans_blend.color.dst_factor == BlendFactor::One;
++    if preserve_trans {
++        static MASKED: std::sync::Once = std::sync::Once::new();
++        MASKED.call_once(|| bevy::log::info!("Spire blend: masked identity pipeline"));
++    }
+     let mut copy = original.clone();
+     copy.label = Some("legacy_blend_mrt".into());
+     copy.multisample = MultisampleState::default();
+@@ -261,7 +270,11 @@ fn mrt_copy(original: &RenderPipelineDescriptor) -> Option<RenderPipelineDescrip
+         Some(ColorTargetState {
+             format: TARGET_FORMAT,
+             blend: Some(trans_blend),
+-            write_mask: ColorWrites::ALL,
++            write_mask: if preserve_trans {
++                ColorWrites::empty()
++            } else {
++                ColorWrites::ALL
++            },
+         }),
+     ];
+     if let Some(depth) = copy.depth_stencil.as_mut() {
+@@ -731,6 +744,30 @@ fn drawn_extent(
+     (full, bounds)
+ }
+ 
++// Private test player only. Select exactly one path per process. Keep
++// merging, material order and half-resolution passes independent.
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++enum BlendTrial {
++    Native,
++    Clear,
++    Swap,
++    Whole,
++    Mask,
++    Direct,
++}
++
++fn blend_trial() -> BlendTrial {
++    static TRIAL: std::sync::OnceLock<BlendTrial> = std::sync::OnceLock::new();
++    *TRIAL.get_or_init(|| match std::env::var("KJK_SPIRE_BLEND_TEST").as_deref() {
++        Ok("clear") => BlendTrial::Clear,
++        Ok("swap") => BlendTrial::Swap,
++        Ok("whole") => BlendTrial::Whole,
++        Ok("mask") => BlendTrial::Mask,
++        Ok("direct") => BlendTrial::Direct,
++        _ => BlendTrial::Native,
++    })
++}
++
+ fn legacy_blend_merge_enabled() -> bool {
+     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+     *ENABLED.get_or_init(|| {
+@@ -828,6 +865,13 @@ fn hold_back(
+     if !composite_ready {
+         return;
+     }
++    // Diagnostic reference only: use the original single-target pipelines.
++    // These can shift gamma and must not become an automatic fallback.
++    if blend_trial() == BlendTrial::Direct {
++        static BYPASS: std::sync::Once = std::sync::Once::new();
++        BYPASS.call_once(|| bevy::log::info!("Spire blend: Direct"));
++        return;
++    }
+ 
+     held.order.clear();
+     held.items.items.clear();
+@@ -1556,10 +1600,27 @@ fn draw_legacy_blend(
+             }
+             None => run.has_particles,
+         };
+-        let scissored_clear = if !use_full_ping_pong { scissor } else { None };
++        let trial = blend_trial();
++        let sparse = if use_full_ping_pong { None } else { scissor };
++        let draw_rect = if trial == BlendTrial::Whole { None } else { sparse };
++        let use_full_ping_pong = use_full_ping_pong
++            || matches!(trial, BlendTrial::Swap | BlendTrial::Whole);
++        let triangle_clear = draw_rect.is_some()
++            && matches!(trial, BlendTrial::Native | BlendTrial::Mask);
++        static FIRST: std::sync::Once = std::sync::Once::new();
++        FIRST.call_once(|| bevy::log::info!("Spire blend: {trial:?}"));
++        if sparse.is_some() {
++            static BOUNDED: std::sync::Once = std::sync::Once::new();
++            BOUNDED.call_once(|| {
++                bevy::log::info!(
++                    "Spire blend sparse: clipped={} triangle={} swap={}",
++                    draw_rect.is_some(), triangle_clear, use_full_ping_pong
++                );
++            });
++        }
+ 
+         {
+-            let (accum_load, trans_load) = if scissored_clear.is_some() {
++            let (accum_load, trans_load) = if triangle_clear {
+                 (LoadOp::Load, LoadOp::Load)
+             } else {
+                 (
+@@ -1597,10 +1658,12 @@ fn draw_legacy_blend(
+             if let Some(viewport) = &viewport {
+                 pass.set_camera_viewport(viewport);
+             }
+-            if let Some([sx0, sy0, sx1, sy1]) = scissored_clear {
++            if let Some([sx0, sy0, sx1, sy1]) = draw_rect {
+                 pass.set_scissor_rect(sx0, sy0, sx1 - sx0, sy1 - sy0);
+-                pass.set_render_pipeline(clear_mrt);
+-                pass.draw(0..3, 0..1);
++                if triangle_clear {
++                    pass.set_render_pipeline(clear_mrt);
++                    pass.draw(0..3, 0..1);
++                }
+             }
+             if let Err(err) =
+                 held.items
