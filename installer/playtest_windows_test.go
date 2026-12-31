@@ -103,7 +103,9 @@ func TestPackagedK1(t *testing.T) {
 			if !slices.Contains(cmd.Env, "KJK_SPIRE_LAYER_GUARD="+map[bool]string{true: "on", false: "off"}[guard]) {
 				t.Fatal("incorrect guard option")
 			}
-			cmd.Env = append(cmd.Env, "KJK_STORE="+filepath.Join(base, "store"), "KJK_MOVIES=0", "KJK_MUTE=1", "KJK_NO_SPLASH=1", "KJK_UNCAPPED=1")
+			// The default player log only includes warnings. Require positive
+			// evidence of INFO output even when checking that the guard is off.
+			cmd.Env = append(cmd.Env, "RUST_LOG=info", "KJK_STORE="+filepath.Join(base, "store"), "KJK_MOVIES=0", "KJK_MUTE=1", "KJK_NO_SPLASH=1", "KJK_UNCAPPED=1")
 			err = cmd.Run()
 			s.afterPlayer()
 			testOK(t, err)
@@ -115,6 +117,9 @@ func TestPackagedK1(t *testing.T) {
 			checkPackagedConversation(t, filepath.Dir(logs[0]), mode)
 			log, err := os.ReadFile(filepath.Join(filepath.Dir(logs[0]), "kjk.log"))
 			testOK(t, err)
+			if !bytes.Contains(log, []byte("INFO kjk_game::viewer: Spire Light detail ")) {
+				t.Fatal("no INFO evidence of the requested model detail")
+			}
 			if bytes.Contains(log, []byte("INFO game_render::legacy_blend: Spire Light layer guard active")) != guard {
 				t.Fatal("guard activation disagrees with profile")
 			}

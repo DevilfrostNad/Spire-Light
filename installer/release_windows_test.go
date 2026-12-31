@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"spirelight/characters"
 	"spirelight/lighting"
 	"spirelight/mods"
@@ -106,6 +107,13 @@ func TestPackagedPlayer(t *testing.T) {
 		t.Fatal("original game path not restored")
 	}
 
+	edit := func(slot int, save bool) {
+		t.Helper()
+		shown, err := mods.ProfileStatus(s.root, slot)
+		testOK(t, err)
+		testOK(t, mods.EditProfile(ctx, s.root, slot, shown, save))
+	}
+	edit(1, true)
 	// Import a loose Override without a mod.toml, as shipped by a K1 retexture.
 	nexus := t.TempDir()
 	stars := make([]byte, 18)
@@ -138,7 +146,6 @@ func TestPackagedPlayer(t *testing.T) {
 	if !active.OK || active.Game != "k1" || active.Profile != "spire-session" || !loaded {
 		t.Fatalf("KJK did not enable the imported Nexus layer: %s", data)
 	}
-	testOK(t, mods.Remove(s.root, entry.ID))
 
 	dir := filepath.Join(filepath.Dir(s.root), "test mod")
 	putTest(t, filepath.Join(dir, "mod.toml"), `[mod]
@@ -154,6 +161,43 @@ assets=true
 	putTest(t, filepath.Join(dir, "Override/demo.tga"), string(b))
 	_, err = mods.Import(s.root, dir)
 	testOK(t, err)
+	edit(2, true)
+	testOK(t, mods.Move(s.root, entry.ID, 1))
+	edit(3, true)
+	for _, tc := range []struct {
+		slot int
+		want []string
+	}{
+		{2, []string{entry.ID, "demo-addon"}},
+		{1, nil},
+		{3, []string{"demo-addon", entry.ID}},
+	} {
+		edit(tc.slot, false)
+		testOK(t, state.prepare(ctx))
+		result, err := playerOutput(state.command(ctx, "mod", "list", "--game", "k1", "--json"))
+		testOK(t, err)
+		active.Mods = nil
+		testOK(t, json.Unmarshal(result, &active))
+		var order []string
+		full := false
+		for _, layer := range active.Mods {
+			if !layer.Enabled || layer.Paused != "" {
+				continue
+			}
+			switch layer.Name {
+			case "demo-addon", entry.ID:
+				order = append(order, layer.Name)
+			case "spire-light-full":
+				full = true
+			case "spire-light-dantooine-haze":
+				t.Fatal("profile enabled the disabled Haze layer")
+			}
+		}
+		if !active.OK || active.Game != "k1" || active.Profile != "spire-session" || !full || !slices.Equal(order, tc.want) {
+			t.Fatalf("profile %d: unexpected player layers %s", tc.slot, result)
+		}
+	}
+	testOK(t, mods.Remove(s.root, entry.ID))
 	testOK(t, state.prepare(ctx))
 	list, err := playerOutput(state.command(ctx, "mod", "list", "--game", "k1", "--json"))
 	testOK(t, err)
