@@ -9,6 +9,7 @@ on:
       - 'testing/campaign/Spire-Light-Trace-K1.patch'
       - 'testing/campaign/Spire-Light-Next-K1.patch'
       - 'testing/campaign/Spire-Light-Round-K1.patch'
+      - 'testing/campaign/Spire-Light-Steer-K1.patch'
 permissions:
   contents: read
 

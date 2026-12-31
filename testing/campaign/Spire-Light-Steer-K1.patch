@@ -1,0 +1,35 @@
+diff --git a/crates/sim/src/world/minds.rs b/crates/sim/src/world/minds.rs
+--- a/crates/sim/src/world/minds.rs
++++ b/crates/sim/src/world/minds.rs
+@@ -1096,6 +1096,31 @@
+             &player_avoid,
+             rulebook,
+         );
++        if mod_goal.is_some()
++            && now % 512 < 8
++            && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1")
++        {
++            let at = player.0.origin;
++            let mm = |v: f32| (v * UNIT * 1000.0).round() as i32;
++            let foe = mod_nav_goals.0.get(&id.0.0)
++                .and_then(|entry| entry.target)
++                .map_or(u32::MAX, |target| target.0);
++            eprintln!(
++                "spire-qa steer ms={now} actor={} foe={foe} ground={ground_nav} held={held_still} forward={} right={} range={} x={} y={} z={} dx={} dy={} dz={}",
++                id.0.0, command.forward, command.right, mm(goal.range),
++                mm(at[0]), mm(at[1]), mm(at[2]),
++                mm(goal.point[0] - at[0]), mm(goal.point[1] - at[1]), mm(goal.point[2] - at[2])
++            );
++            for &(who, pos, space, still, _) in &avoid_raw {
++                if math::flat_distance(at, pos) * UNIT <= 3.5 {
++                    eprintln!(
++                        "spire-qa body ms={now} actor={} who={} space={} still={still} dx={} dy={} dz={}",
++                        id.0.0, who.0, (space * 1000.0).round() as i32,
++                        mm(pos[0] - at[0]), mm(pos[1] - at[1]), mm(pos[2] - at[2])
++                    );
++                }
++            }
++        }
+         fighting.0.last_command = command;
+         driven.0.push(id.0);
+     }

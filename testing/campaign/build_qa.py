@@ -15,9 +15,12 @@ NEXT = Path(__file__).with_name("Spire-Light-Next-K1.patch")
 NEXT_SHA = "c3d538cf7a698f01891fee646fb61d4756e059f809bcf264bdeddf3c6e73e874"
 ROUND = Path(__file__).with_name("Spire-Light-Round-K1.patch")
 ROUND_SHA = "ff9a70b2ee433e9f40dc8ce0d2fe4a6f4f8bcf9c33171aadb3bec6d1e8c9561c"
+STEER = Path(__file__).with_name("Spire-Light-Steer-K1.patch")
+STEER_SHA = "e5071987eb5c9d2027239b13ce668726e64415322e3591b141fefb0cdeba664c"
 
 
-def rules(*, trace=False, next_candidate=False, rounds=False):
+def rules(*, trace=False, next_candidate=False, rounds=False, steer=False):
+    rounds = rounds or steer
     next_candidate = next_candidate or rounds
     # Keep the extra feature and incompatible version marker private to this
     # module instance. Normal player packaging must never accept a QA build.
@@ -31,6 +34,8 @@ def rules(*, trace=False, next_candidate=False, rounds=False):
         module.SPIRE += ".next." + NEXT_SHA[:12]
     if rounds:
         module.SPIRE += ".round." + ROUND_SHA[:12]
+    if steer:
+        module.SPIRE += ".steer." + STEER_SHA[:12]
     flags, features = module.FEATURES[:-1], module.FEATURES[-1]
     module.require(flags == ["--no-default-features", "--features"] and "checks" not in features.split(","),
                    "Review the player feature list before building the campaign tool")
@@ -39,7 +44,7 @@ def rules(*, trace=False, next_candidate=False, rounds=False):
 
 
 def main():
-    build = rules(rounds=True)
+    build = rules(steer=True)
     build.require(sys.platform == "win32", "Build the QA tool on Windows x64")
     out = ROOT / "artifacts" / "Spire-Light-Campaign-QA.zip"
     out.parent.mkdir(exist_ok=True)
@@ -52,6 +57,7 @@ def main():
         build.apply_checked(source, TRACE, TRACE_SHA, "campaign diagnostics")
         build.apply_checked(source, NEXT, NEXT_SHA, "K1 next candidate experiment")
         build.apply_checked(source, ROUND, ROUND_SHA, "classic combat observations")
+        build.apply_checked(source, STEER, STEER_SHA, "classic pursuit observations")
         build.compile_player(source, stage)
         build.smoke(stage, work)
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("KJK_")}

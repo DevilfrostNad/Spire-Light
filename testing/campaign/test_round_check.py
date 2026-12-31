@@ -1,0 +1,60 @@
+import unittest
+
+from round_check import summarize
+
+
+FINISH = "playthrough: 9 goals, 9 met, 0 blocked; 54.0 s of play; faults 0, runaways 0, aborted 0, gaps 0, missing scripts 1"
+
+
+def trace(offset=0):
+    rows = []
+    for t in range(512 + offset, 6144 + offset, 512):
+        rows.append(f"spire-qa step ms={t} actor=0 target=9 next=123 cc=0 nav=true moving=true "
+                    "active=false round=8 queued=3 front=Some((1, 9))")
+        rows.append(f"spire-qa reach ms={t} actor=0 foe=9 dist_cm=240 reach_cm=225 los=true nav=true")
+    return rows + [f"spire-qa stuck ms={6144 + offset} foe=SimId(9) distance=2.40 hp=1800 elapsed=6000", FINISH]
+
+
+class RoundCheck(unittest.TestCase):
+    def test_pursuit(self):
+        data = summarize(trace())
+        self.assertEqual((data["goals"], data["missing"]), (9, 1))
+        self.assertEqual(data["timeouts"], [dict(samples=11, active=0, pursuing=11, stunned=0, stagger=0,
+                                                item_front=0, attack_front=11, checks=11, visible=11,
+                                                in_reach=0, clear_gap_cm=[15, 15], elapsed_ms=6000, distance_m=2.4)])
+
+    def test_stun_bit_and_item_queue_are_independent(self):
+        rows = [s.replace("cc=0", "cc=5").replace("(1, 9)", "(4, 0)") for s in trace()
+                if " reach " not in s]
+        rows[0] = rows[0].replace("cc=5", "cc=4").replace("queued=3 front=Some((4, 0))", "queued=0 front=None")
+        t = summarize(rows)["timeouts"][0]
+        self.assertEqual((t["stunned"], t["item_front"], t["checks"], t["clear_gap_cm"]), (10, 10, 0, None))
+
+    def test_los_and_boundary(self):
+        rows = trace()
+        rows[1] = rows[1].replace("los=true", "los=false")
+        rows[3] = rows[3].replace("240", "225")
+        rows.insert(4, "spire-qa stagger ms=1024 actor=0 foe=9 until=2048")
+        rows.insert(0, "spire-qa reach ms=136 actor=0 foe=6 dist_cm=150 reach_cm=225 los=true nav=false")
+        t = summarize(rows)["timeouts"][0]
+        self.assertEqual((t["visible"], t["in_reach"], t["clear_gap_cm"], t["stagger"]), (10, 1, [0, 15], 1))
+
+    def test_each_interval_separately(self):
+        rows = trace()[:-1] + trace(8192)
+        self.assertEqual([t["samples"] for t in summarize(rows)["timeouts"]], [11, 11])
+
+    def test_incomplete_or_ambiguous_window(self):
+        rows = trace()
+        for bad in (rows[1:], rows[:-1], [rows[0], *rows], rows + rows, [FINISH],
+                    [rows[0].replace("actor=0", "actor=1"), *rows[1:]],
+                    [rows[0].replace("target=9", "target=99"), *rows[1:]],
+                    [rows[0].replace("queued=3", "queued=0"), *rows[1:]],
+                    [rows[0].replace("nav=true", "nav=maybe"), *rows[1:]],
+                    [*rows[:-1], FINISH.replace("faults 0", "faults 1")],
+                    [*rows[:-1], FINISH.replace("9 met", "8 met")]):
+            with self.assertRaises(ValueError):
+                summarize(bad)
+
+
+if __name__ == "__main__":
+    unittest.main()
