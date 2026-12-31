@@ -9,18 +9,22 @@ PATCH = Path(__file__).with_name("Spire-Light-Contact-K1.patch")
 PATCH_SHA = "bdb301dfc611594a1502a5acad94273b69c67a1c85e563e4b5c44d132519985d"
 DROID = Path(__file__).with_name("Spire-Light-Droid-K1.patch")
 DROID_SHA = "fac457a97e60ed5bafd118c8890c1614778f04f25cb35cf30a858b320b44d62d"
+SUPPORT = Path(__file__).with_name("Spire-Light-Support-K1.patch")
+SUPPORT_SHA = "765ab18b89306783442b9fec830747f1d6a6939323c0551c0eb6c7d7dabb9afa"
 
 
-def rules():
+def rules(*, support=False):
     spec = importlib.util.spec_from_file_location("contact_engine", ROOT / "installer/engine/build.py")
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
     build.SPIRE += "-contact." + PATCH_SHA[:12] + ".droid." + DROID_SHA[:12]
+    if support:
+        build.SPIRE += ".support." + SUPPORT_SHA[:12]
     return build
 
 
 def main():
-    build = rules()
+    build = rules(support=True)
     build.require(sys.platform == "win32", "Build the contact player on Windows x64")
     out = ROOT / "artifacts/Spire-Light-Contact-Test.zip"
     out.parent.mkdir(exist_ok=True)
@@ -32,6 +36,7 @@ def main():
         build.checkout(source)
         build.apply_checked(source, PATCH, PATCH_SHA, "contact")
         build.apply_checked(source, DROID, DROID_SHA, "droid contact")
+        build.apply_checked(source, SUPPORT, SUPPORT_SHA, "visible floor and droid stance trial")
         build.compile_player(source, stage)
         build.smoke(stage, work)
         build.pack(stage, out)

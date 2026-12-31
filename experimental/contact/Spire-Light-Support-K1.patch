@@ -1,0 +1,98 @@
+diff --git a/crates/game/src/cast.rs b/crates/game/src/cast.rs
+--- a/crates/game/src/cast.rs
++++ b/crates/game/src/cast.rs
+@@ -3407,6 +3407,8 @@
+     /// `head_arc_v`), where its row gives it (`head_look::PITCH_ARC_DEG`
+     /// else).
+     head_arc_v: Option<f32>,
++    spire_lift_m: f32,
++    spire_applied_m: f32,
+     /// Its legs, planted on the floor under them (`foot_plant`): a
+     /// humanoid's, and a biped creature's that does not lean with the floor.
+     legs: Option<crate::foot_plant::Legs>,
+@@ -4504,6 +4506,14 @@
+             })
+     }
+ 
++    pub(crate) fn spire_drawn_z(&self, at: Vec3) -> Option<f32> {
++        self.drawn_floor.1.below(at + Vec3::Z * 0.4, at.z - 0.8).map(|p| p.z)
++    }
++
++    pub(crate) fn spire_lift(&self, id: SimId) -> Option<f32> {
++        self.members.get(&id)?.as_ref().map(|m| m.body.spire_applied_m)
++    }
++
+     /// How many characters have a body to draw them.
+     pub fn drawn(&self) -> usize {
+         self.members.values().flatten().count()
+@@ -5241,6 +5251,24 @@
+             flinch_nodes: ([None; LOCATIONS], None),
+             model,
+             head,
++            // Opt-in QA only, limited to the measured K1 meshes. Moving
++            // the entire visual rig keeps the two rigid foot pieces joined.
++            spire_applied_m: 0.0,
++            spire_lift_m: if placed.ir.name.eq_ignore_ascii_case("l_drdprot")
++                && matches!(
++                    placed.ir.meshes.iter().map(|m| m.positions.len()).sum::<usize>(),
++                    1257 | 1354
++                )
++            {
++                match std::env::var("KJK_SPIRE_DROID_LIFT_MM").as_deref() {
++                    Ok("8") => 0.008,
++                    Ok("12") => 0.012,
++                    Ok("16") => 0.016,
++                    _ => 0.0,
++                }
++            } else {
++                0.0
++            },
+             head_arc_v: None,
+             legs,
+             face,
+@@ -6963,6 +6991,26 @@
+             }
+         });
+         let stands = stands - Vec3::Z * grounding.as_ref().map_or(0.0, |g| g.drop);
++        // A flat, grounded test surface only. Do not mix the experiment
++        // with human foot planting, slopes, scripted poses or the player.
++        member.body.spire_applied_m = 0.0;
++        if member.body.spire_lift_m > 0.0
++            && stage.level.name().eq_ignore_ascii_case("tar_m02ac")
++            && Some(id) != stage.me && !self.staged && !member.body.fell
++            && at.state.ground.is_some() && grounding.is_none() && !leans
++            && at.fighter.as_ref().is_none_or(|f| f.alive())
++            && let Some(base) = floor
++            && base.normal.z >= 0.999 && (base.z - stands.z).abs() <= 0.010
++            && let Some(visible) = stage.drawn_floor.below(stands + Vec3::Z * 0.05, stands.z - 0.05)
++            && visible.normal.z >= 0.999 && (visible.z - base.z).abs() <= 0.010
++        {
++            member.body.spire_applied_m = member.body.spire_lift_m;
++        }
++        let stands = if member.body.spire_applied_m > 0.0 {
++            stands + Vec3::Z * member.body.spire_applied_m
++        } else {
++            stands
++        };
+         member.figure.under = soles.z - stands.z;
+         let own = Some(id) == stage.me;
+         let eye = stage.eye.filter(|_| own);
+diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
+--- a/crates/game/src/play_view.rs
++++ b/crates/game/src/play_view.rs
+@@ -3824,6 +3824,7 @@
+                         "pivot_m": pivot.to_array(),
+                         "centre_m": centre.to_array(),
+                         "low_m": low.to_array(),
++                        "drawn_m": view.cast.spire_drawn_z(low),
+                         "floor_m": floor,
+                     }))
+                 };
+@@ -3831,6 +3832,7 @@
+                     "id": id.0,
+                     "model": ir.name.to_ascii_lowercase(),
+                     "vertices": ir.meshes.iter().map(|mesh| mesh.positions.len()).sum::<usize>(),
++                    "lift_m": view.cast.spire_lift(id),
+                     // The Lite variant has a second rigid piece on each foot.
+                     "left_extra": foot("lfoot02"),
+                     "right_extra": foot("rfoot02"),

@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from build_contact import DROID, DROID_SHA, PATCH, PATCH_SHA, rules
+from build_contact import DROID, DROID_SHA, PATCH, PATCH_SHA, SUPPORT, SUPPORT_SHA, rules
 
 
 class ContactPatch(unittest.TestCase):
@@ -48,6 +48,21 @@ class ContactPatch(unittest.TestCase):
         self.assertIn('foot("rfoot")', added)
         self.assertNotIn("&mut transforms", added)
         self.assertNotIn("foot_plant::", added)
+
+    def test_drawn_floor_and_isolated_support(self):
+        blob = SUPPORT.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), SUPPORT_SHA)
+        lines = blob.decode().splitlines()
+        self.assertEqual([s[6:] for s in lines if s.startswith("+++ b/")],
+                         ["crates/game/src/cast.rs", "crates/game/src/play_view.rs"])
+        self.assertFalse(any(s.startswith("-") and not s.startswith("--- a/") for s in lines))
+        added = "\n".join(s[1:] for s in lines if s.startswith("+") and not s.startswith("+++"))
+        for token in ('"drawn_m"', '"lift_m"', 'KJK_SPIRE_DROID_LIFT_MM', '_ => 0.0',
+                      'eq_ignore_ascii_case("tar_m02ac")', 'eq_ignore_ascii_case("l_drdprot")',
+                      '1257 | 1354', 'Some(id) != stage.me', 'at.state.ground.is_some()',
+                      '!self.staged', 'grounding.is_none()', 'visible.normal.z >= 0.999'):
+            self.assertIn(token, added)
+        self.assertEqual(rules(support=True).SPIRE, rules().SPIRE + ".support." + SUPPORT_SHA[:12])
 
     def test_private_version(self):
         build = rules()
