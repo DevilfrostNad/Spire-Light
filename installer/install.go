@@ -424,7 +424,13 @@ func (s installer) install(o options) (string, error) {
 	if err = s.confirm(state); err != nil {
 		return "", err
 	}
-	parts := []string{"App", profilePath, configPath}
+	parts := []string{"App", profilePath}
+	// KJK needs the staged base profile and installation paths for validation.
+	// An upgrade must leave the active session, game paths and key bindings
+	// exactly as it found them, including keys unknown to this launcher.
+	if !o.RetainSettings || state.settings == nil {
+		parts = append(parts, configPath)
+	}
 	if state.launcher != nil {
 		var p preferences
 		if json.Unmarshal(state.launcher, &p) != nil || !validPreset(p.Preset) {

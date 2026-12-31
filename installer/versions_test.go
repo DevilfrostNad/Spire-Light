@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,6 +37,39 @@ func TestBundleUpgradeKeepsControlSettings(t *testing.T) {
 		t.Fatal(after.p, after.settings)
 	}
 }
+func TestUpgradePreservesActiveGameSettings(t *testing.T) {
+	setup, o := testInstaller(t)
+	record := installTest(t, setup, o)
+	path := filepath.Join(setup.root, configPath)
+	// The profile can point to an isolated translation, restoration or
+	// custom game. The staging check still needs the two installer paths.
+	const active = `{
+  "mods.profile.k1":"spire-session",
+  "install.k1":"separate K1",
+  "install.tsl":"separate K2",
+  "key.photo_mode":"F6",
+  "display.frame_limit":"60",
+  "game.combat_mode":"ja"
+}
+`
+	putTest(t, path, active)
+	putTest(t, filepath.Join(setup.root, runPath), "private session")
+	checked := false
+	setup.inspect = func(stage string, i installation) error {
+		var values map[string]string
+		testOK(t, json.Unmarshal([]byte(readTest(t, filepath.Join(stage, configPath))), &values))
+		if stage == setup.root || values["mods.profile.k1"] != "spire-light" || values["install.k1"] != o.K1 || values["install.tsl"] != o.K2 {
+			t.Fatal("validation did not use the isolated base profile")
+		}
+		checked = true
+		return nil
+	}
+	testOK(t, setup.upgrade(record))
+	if !checked || readTest(t, path) != active || readTest(t, filepath.Join(setup.root, runPath)) != "private session" {
+		t.Fatal("upgrade replaced the active game settings or profile")
+	}
+}
+
 func TestAutomaticScope(t *testing.T) {
 	p := preferences{}
 	r := updateReport{app: feed.Release{Version: "1.3.0", Newer: true}, engine: feed.Release{Newer: true}, packages: map[string]community.Release{"jc": {Version: "1.5.0"}}, ru: translation.Release{Version: "1.2", SHA256: strings.Repeat("a", 64)}}
