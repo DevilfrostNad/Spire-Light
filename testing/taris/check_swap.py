@@ -1,0 +1,99 @@
+"""Check both the K1 swap button and its effect on the equipped weapon."""
+import argparse
+import json
+from pathlib import Path
+
+from check_equipment import ITEMS, RULES, SIZE, require, validate
+
+BUTTON = "BTN_SWAPWEAPONS"
+SCRIPT = (
+    "wait world; wait 2500ms; dump ready; ui open equip; wait 20f; "
+    "ui pointer 890 272; wait 8f; ui click 381 210; wait 15f; ui click 391 636; wait 30f; "
+    "ui pointer 968 418; wait 8f; ui click 381 210; wait 15f; ui click 391 636; wait 30f; "
+    "ui pointer 968 493; wait 8f; ui click 381 210; wait 15f; ui click 391 636; wait 35f; "
+    "dump before; screenshot before; ui pointer 897 547; wait 8f; dump hover; screenshot hover; "
+    "ui click 897 547; wait 45f; dump after; screenshot after; ui close; wait 1400ms; dump closed; "
+    "ui open equip; wait 20f; dump reopen; screenshot reopen; ui click 897 547; wait 45f; "
+    "dump reset; screenshot reset; ui close; wait 1400ms; dump end; quit"
+)
+
+
+def yellow(path):
+    """Count highlighted text inside the button, excluding its border."""
+    from PIL import Image
+    with Image.open(path) as image:
+        require(image.format == "PNG" and image.size == SIZE, "incorrect screenshot")
+        area = image.crop((663, 535, 1128, 562)).convert("RGB")
+        pixels = area.get_flattened_data() if hasattr(area, "get_flattened_data") else area.getdata()
+        return sum(r > 155 and g > 140 and b < 100 for r, g, b in pixels)
+
+
+CYCLE_SCRIPT = SCRIPT.removesuffix("quit") + (
+    "ui keys tap F7; wait 1500ms; dump switched; ui open equip; wait 25f; "
+    "ui pointer 897 547; wait 10f; dump disabled; screenshot disabled; ui click 897 547; wait 45f; "
+    "dump blocked; screenshot blocked; ui close; wait 1s; ui keys tap F7; wait 1500ms; dump returned; "
+    "ui open equip; wait 25f; ui pointer 897 547; wait 10f; dump enabled; screenshot enabled; "
+    "ui click 897 547; wait 45f; dump swapped; screenshot swapped; ui close; wait 1s; dump finish; quit"
+)
+
+
+def check(run, mode, cycle=False):
+    require(not cycle or mode == "ja", "start the F7 test in JA")
+    meta = json.loads((run / "manifest.json").read_bytes())
+    require(meta["headless"] and meta["script"] == (CYCLE_SCRIPT if cycle else SCRIPT) and meta["render_adapter"],
+            "different input script or missing renderer")
+    tick = -1
+    counts = {}
+    names = ("ready", "before", "hover", "after", "closed", "reopen", "reset", "end")
+    if cycle:
+        names += ("switched", "disabled", "blocked", "returned", "enabled", "swapped", "finish")
+    for name in names:
+        active = "classic" if name in ("switched", "disabled", "blocked") else mode
+        facts = json.loads((run / (name + ".json")).read_bytes())["facts"]
+        swapped = active == "ja" and name in ("after", "closed", "reopen", "swapped", "finish")
+        contact = name in ("hover", "after", "reset", "disabled", "blocked", "enabled", "swapped")
+        focus = {"before": "BTN_EQUIP", "reopen": "BTN_INV_BODY"}.get(name)
+        try:
+            if contact:
+                focus = facts["ui"]["focused"]
+                require(focus and (focus == BUTTON) == (active == "ja"), "unexpected swap focus")
+            now = validate(facts, active, 0 if name == "ready" else 3, focus, swapped=swapped,
+                           ja_session=cycle)
+            require(now >= tick, "time went backwards")
+            tick = now
+            if name != "ready":
+                primary, secondary = facts["armory"]["holds"]["Seat(0)"]
+                expected = ITEMS[2 if swapped else 1][1]
+                require(primary and primary[1] == expected and secondary is None and
+                        not facts["armory"]["loading"], "incorrect visible weapon")
+            if focus:
+                counts[name] = yellow(run / (name + ".png"))
+                if contact and active == "ja":
+                    require(counts[name] >= 150, "missing swap highlight")
+                else:
+                    require(counts[name] < 20, "unexpected swap highlight")
+        except ValueError as exc:
+            raise ValueError(f"{name}: {exc}") from exc
+    return counts
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--script", action="store_true")
+    parser.add_argument("--cycle", action="store_true", help="switch JA to Classic and back with F7")
+    parser.add_argument("--mode", choices=RULES)
+    parser.add_argument("run", nargs="?", type=Path)
+    args = parser.parse_args()
+    if args.script:
+        print(CYCLE_SCRIPT if args.cycle else SCRIPT)
+        return
+    if not args.run or not args.mode:
+        parser.error("provide a run directory and --mode, or use --script")
+    try:
+        print(check(args.run, args.mode, args.cycle))
+    except (ValueError, KeyError, TypeError, IndexError, OSError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

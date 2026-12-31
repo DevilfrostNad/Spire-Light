@@ -44,14 +44,19 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def validate(facts, mode, count, focus, size=SIZE):
+def validate(facts, mode, count, focus, size=SIZE, *, swapped=False, ja_session=False):
     sim, ui, loot, p = (facts[k] for k in ("sim", "ui", "loot", "pipelines"))
     require(sim["module"] == "tar_m02ac" and not sim["script_faults"], "wrong area or a script fault")
-    require((facts["duel"]["rules"], facts["rtwp"]["mode"]) == RULES[mode], "combat mode changed")
+    # F7 changes the active mode but the session keeps the original saber rules.
+    rules = RULES["ja" if ja_session else mode][0]
+    require((facts["duel"]["rules"], facts["rtwp"]["mode"]) == (rules, RULES[mode][1]), "combat mode changed")
     require(p["total"] > 0 and p["waiting"] == p["failed"] == 0, "graphics pipelines not ready")
     require(tuple(ui["window"]) == size and ui["scale_factor"] == 1, "incorrect window or UI scale")
     require(ui["screens"] == (["equip"] if focus else []) and ui["focused"] == focus, "unexpected menu focus")
     worn = [list(pair) for pair in ITEMS[:count]]
+    if swapped:
+        require(mode == "ja" and count == len(ITEMS), "unexpected weapon swap")
+        worn[1][1], worn[2][1] = worn[2][1], worn[1][1]
     require(sorted(loot["worn"]) == worn and len(loot["members"]) == 1 and
             loot["members"][0]["id"] == 0 and sorted(loot["members"][0]["worn"]) == worn,
             "wrong equipment or wearer")
