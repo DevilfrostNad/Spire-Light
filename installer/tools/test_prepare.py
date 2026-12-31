@@ -124,13 +124,22 @@ class Embed(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "metadata"):
                 self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
 
-    def test_combined_requires_both_patches(self):
+    def test_combined_requires_exact_patches_per_version(self):
         archive = self.home / "combined.zip"
         prepare.engine.pack(self.stage, archive, combined=True)
         self.cli("--engine", archive, "--sha256", prepare.engine.sha(archive))
         name = "SPIRE-ENGINE.json"
         doc = json.loads((self.stage / name).read_bytes())
-        for key in ("photo_sha256", "speech_sha256", "edges_sha256", "spire"):
+        self.assertEqual(doc["spire"], "1.3.0-dev.3")
+        prior = dict(doc, spire="1.3.0-dev.2")
+        del prior["controls_sha256"]
+        old = self.rewritten(name, json.dumps(prior))
+        self.cli("--engine", old, "--sha256", prepare.engine.sha(old))
+        for mixed in (dict(doc, spire=prior["spire"]), dict(prior, spire=doc["spire"])):
+            bad = self.rewritten(name, json.dumps(mixed))
+            with self.assertRaisesRegex(ValueError, "metadata"):
+                self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
+        for key in ("photo_sha256", "controls_sha256", "speech_sha256", "edges_sha256", "spire"):
             for changed in ({k: v for k, v in doc.items() if k != key}, {**doc, key: "invalid"}):
                 bad = self.rewritten(name, json.dumps(changed))
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "metadata"):

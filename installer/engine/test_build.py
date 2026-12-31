@@ -54,18 +54,21 @@ class WindowsPlayer(unittest.TestCase):
             edges = build.EDGES.read_bytes().replace(b"\r\n", b"\n")
             self.assertEqual(doc["edges_sha256"], hashlib.sha256(edges).hexdigest())
 
-    def test_combined_uses_both_patches_and_no_qa_features(self):
-        for path, digest in [(build.PHOTO, build.PHOTO_SHA), (build.SPEECH, build.SPEECH_SHA)]:
+    def test_combined_uses_camera_controls_speech_and_no_qa_features(self):
+        for path, digest in [(build.PHOTO, build.PHOTO_SHA), (build.CONTROLS, build.CONTROLS_SHA),
+                             (build.SPEECH, build.SPEECH_SHA)]:
             self.assertEqual(hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest(), digest)
         with patch.object(build, "checkout") as baseline, patch.object(build, "apply_checked") as apply:
             build.checkout_combined(self.home)
             baseline.assert_called_once_with(self.home)
             self.assertEqual([x.args[1:3] for x in apply.call_args_list],
-                             [(build.PHOTO, build.PHOTO_SHA), (build.SPEECH, build.SPEECH_SHA)])
+                             [(build.PHOTO, build.PHOTO_SHA), (build.CONTROLS, build.CONTROLS_SHA),
+                              (build.SPEECH, build.SPEECH_SHA)])
         self.assertNotIn("checks", build.FEATURES[-1].split(","))
         build.pack(self.stage, self.home / "combo.zip", combined=True)
         doc = json.loads((self.stage / build.FILES[-1]).read_bytes())
-        self.assertEqual(doc["spire"], "1.3.0-dev.2")
+        self.assertEqual(doc["spire"], "1.3.0-dev.3")
+        self.assertEqual(doc["controls_sha256"], build.CONTROLS_SHA)
         self.assertEqual(doc["photo_sha256"], build.PHOTO_SHA)
         self.assertEqual(doc["speech_sha256"], build.SPEECH_SHA)
         self.assertEqual(doc["edges_sha256"], build.EDGES_SHA)

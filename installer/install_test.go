@@ -314,7 +314,7 @@ func TestEnginePatchVersions(t *testing.T) {
 		{engineVersion, "", true}, {engineVersion, edgePatch, false},
 		{edgeVersion, "", false}, {edgeVersion, detailPatch, false},
 		{edgeVersion, edgePatch, true}, {"unknown", edgePatch, false},
-		{testLens, edgePatch, false}, {testSpeech, edgePatch, false}, {combinedVersion, edgePatch, false},
+		{testLens, edgePatch, false}, {testSpeech, edgePatch, false}, {combinedVersion, edgePatch, false}, {controlsVersion, edgePatch, false},
 	} {
 		t.Run(tc.version+"-"+tc.edge, func(t *testing.T) {
 			s, _ := testInstaller(t)
@@ -337,20 +337,34 @@ func TestEnginePatchVersions(t *testing.T) {
 }
 
 func TestCombinedPatches(t *testing.T) {
+	for _, version := range []string{combinedVersion, controlsVersion} {
+		t.Run(version, func(t *testing.T) { checkCombinedPatches(t, version) })
+	}
+}
+
+func checkCombinedPatches(t *testing.T, version string) {
 	s, _ := testInstaller(t)
 	files := testPlayer(t)
 	var doc map[string]string
 	testOK(t, json.Unmarshal([]byte(files["SPIRE-ENGINE.json"]), &doc))
-	doc["spire"], doc["edges_sha256"] = combinedVersion, edgePatch
+	doc["spire"], doc["edges_sha256"] = version, edgePatch
 	doc["photo_sha256"], doc["speech_sha256"] = photoPatch, speechPatch
-	for _, tc := range []struct{ key, replacement string }{
+	type change struct{ key, replacement string }
+	cases := []change{
 		{"", ""}, {"photo_sha256", ""}, {"speech_sha256", ""},
 		{"photo_sha256", speechPatch}, {"speech_sha256", photoPatch},
 		{"edges_sha256", ""}, {"portraits_sha256", patch}, {"detail_sha256", patch},
 		{"spire", edgeVersion}, {"spire", testLens}, {"extra", "true"},
-	} {
+	}
+	if version == controlsVersion {
+		doc["controls_sha256"] = controlsPatch
+		cases = append(cases, change{"controls_sha256", ""}, change{"controls_sha256", photoPatch}, change{"spire", combinedVersion})
+	} else {
+		cases = append(cases, change{"controls_sha256", controlsPatch}, change{"spire", controlsVersion})
+	}
+	for _, tc := range cases {
 		key := tc.key
-		old := doc[key]
+		old, present := doc[key]
 		if key != "" {
 			if tc.replacement == "" {
 				delete(doc, key)
@@ -363,11 +377,17 @@ func TestCombinedPatches(t *testing.T) {
 		files["SPIRE-ENGINE.json"] = string(body)
 		putZip(t, s.data, "engine.zip", files)
 		err = s.data.extract("engine.zip", t.TempDir())
-		if (err == nil) != (key == "") || (playerSchema(body, doc["sha256"], true) == combinedVersion) != (key == "") {
+		want := ""
+		if key == "" {
+			want = version
+		}
+		if (err == nil) != (key == "") || playerSchema(body, doc["sha256"], true) != want {
 			t.Fatalf("unexpected package result for %q: %v", key, err)
 		}
-		if key != "" {
+		if present {
 			doc[key] = old
+		} else {
+			delete(doc, key)
 		}
 	}
 }

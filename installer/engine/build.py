@@ -23,9 +23,12 @@ EDGES = ROOT / "experimental" / "edges" / "Spire-Light-Edges-K1.patch"
 EDGES_SHA = "82e54030ba7935d5fdbb16c996642c01ee9bd8a457855ae24d03359c3965c838"
 # The field-test recipes build on dev.1 and add their own version suffix.
 SPIRE = "1.3.0-dev.1"
-COMBINED = "1.3.0-dev.2"
+PREVIOUS_COMBINED = "1.3.0-dev.2"
+COMBINED = "1.3.0-dev.3"
 PHOTO = ROOT / "experimental" / "photo" / "Spire-Light-Photo-K1.patch"
 PHOTO_SHA = "ef894ad0ee0dec38ee1cb4c42a12104a1845d7e5c5f7d2da13a9ebe674077d23"
+CONTROLS = PHOTO.parent / "controls/Spire-Light-Controls-K1.patch"
+CONTROLS_SHA = "05ef73284b7555ea4e04c5b7167845d0ccaf05538e39cfb06065812f32ec0e14"
 SPEECH = ROOT / "experimental" / "speech" / "Spire-Light-Speech-K1.patch"
 SPEECH_SHA = "a86e2888e13ee739dcb3fd858e554242ba7b2068340b1ec1225149bb881f12e4"
 ENGINE = "0.26.1"
@@ -70,6 +73,7 @@ def checkout(source):
 def checkout_combined(source):
     checkout(source)
     apply_checked(source, PHOTO, PHOTO_SHA, "photo mode")
+    apply_checked(source, CONTROLS, CONTROLS_SHA, "camera controls")
     apply_checked(source, SPEECH, SPEECH_SHA, "speech and eyelids")
 
 
@@ -132,7 +136,8 @@ def pack(stage, archive, *, combined=False):
     if combined:
         require(SPIRE == "1.3.0-dev.1" and "checks" not in FEATURES[-1].split(","),
                 "Refusing to label a test build as a combined player")
-        manifest.update(spire=COMBINED, photo_sha256=PHOTO_SHA, speech_sha256=SPEECH_SHA)
+        manifest.update(spire=COMBINED, photo_sha256=PHOTO_SHA, controls_sha256=CONTROLS_SHA,
+                        speech_sha256=SPEECH_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:

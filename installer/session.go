@@ -74,8 +74,8 @@ func loadSession(root string, i installation) (session, error) {
 	}
 	variant := installedVariant(root, i)
 	s.edgeSupport = variant != ""
-	s.lensSupport = variant == testLens || variant == combinedVersion
-	s.speechSupport = variant == testSpeech || variant == combinedVersion
+	s.lensSupport = variant == testLens || combinedPlayer(variant)
+	s.speechSupport = variant == testSpeech || combinedPlayer(variant)
 	if !i.Enhanced {
 		s.p.Geometry = false
 		s.p.Detail = modelDetail{}

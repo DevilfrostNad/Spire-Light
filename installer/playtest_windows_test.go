@@ -47,7 +47,7 @@ func TestPackagedK1(t *testing.T) {
 					return fmt.Errorf("unexpected staged executable")
 				}
 				manifest, err := existing(path, "App/Engine/SPIRE-ENGINE.json")
-				if err != nil || playerSchema(manifest, sum, false) != combinedVersion {
+				if err != nil || !combinedPlayer(playerSchema(manifest, sum, false)) {
 					return fmt.Errorf("unexpected staged engine")
 				}
 				return validateProfile(path, i)
