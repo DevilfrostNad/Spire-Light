@@ -54,11 +54,15 @@ def window(events, stop):
     )
 
 
-def summarize(lines):
+def summarize(lines, *, next_candidate=False):
+    loads = samples = 0
     history, results, finish = deque(), [], None
     last = -1
     for line in lines:
         line = line.rstrip("\r\n")
+        if line.endswith("spire-qa k1-next applied"):
+            loads += 1
+            continue
         if line.startswith("playthrough: ") and " goals," in line:
             if finish or not (finish := FINISH.fullmatch(line)) or finish[1] != finish[2] or int(finish[1]) < 1:
                 raise ValueError("Expected one completed route.")
@@ -81,18 +85,22 @@ def summarize(lines):
         else:
             if event == "step" and (now % SAMPLE_MS or (match["kind"] is None) != (match["count"] == "0")):
                 raise ValueError("Inconsistent round sample.")
+            samples += event == "step"
             history.append((now, event, match))
-    if not results or not finish:
-        raise ValueError("Need a completed .round. trace with a timeout.")
-    return dict(goals=int(finish[1]), missing=int(finish[3]), timeouts=results)
+    if not samples or not finish:
+        raise ValueError("Need a completed .round. trace with combat samples.")
+    if bool(loads) != next_candidate:
+        raise ValueError("Check --next-candidate against the observed AI library loads.")
+    return dict(goals=int(finish[1]), missing=int(finish[3]), next_loads=loads, timeouts=results)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("log", type=Path)
+    parser.add_argument("--next-candidate", action="store_true", help="require experimental AI loads")
     args = parser.parse_args()
     with args.log.open(encoding="utf-8-sig", errors="replace") as log:
-        print(json.dumps(summarize(log), indent=2))
+        print(json.dumps(summarize(log, next_candidate=args.next_candidate), indent=2))
 
 
 if __name__ == "__main__":

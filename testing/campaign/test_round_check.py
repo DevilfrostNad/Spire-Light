@@ -43,6 +43,17 @@ class RoundCheck(unittest.TestCase):
         rows = trace()[:-1] + trace(8192)
         self.assertEqual([t["samples"] for t in summarize(rows)["timeouts"]], [11, 11])
 
+    def test_experimental_ai_is_explicit(self):
+        rows = ["spire-qa k1-next applied", *trace()]
+        with self.assertRaisesRegex(ValueError, "next-candidate"):
+            summarize(rows)
+        with self.assertRaisesRegex(ValueError, "next-candidate"):
+            summarize(trace(), next_candidate=True)
+        self.assertEqual(summarize(rows, next_candidate=True)["next_loads"], 1)
+        self.assertEqual(summarize(trace()[:-2] + [FINISH])["timeouts"], [])
+        with self.assertRaises(ValueError):
+            summarize([FINISH])
+
     def test_incomplete_or_ambiguous_window(self):
         rows = trace()
         for bad in (rows[1:], rows[:-1], [rows[0], *rows], rows + rows, [FINISH],
