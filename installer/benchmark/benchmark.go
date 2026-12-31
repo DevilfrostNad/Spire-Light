@@ -159,6 +159,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.LightmapGuard = cfg.LightmapGuard
 	res.RoomGuard = cfg.RoomGuard
 	res.RaysRequested = settings["display.shadows"] == "ultra"
+	res.RayOptions = rayOptions(settings)
 	res.FSRRequested = strings.HasPrefix(strings.TrimSpace(settings["display.msaa"]), "fsr_")
 	res.BakedFallback = cfg.Settings["display.lighting"] == "baked"
 	progress(100, "Завершение проверки…")

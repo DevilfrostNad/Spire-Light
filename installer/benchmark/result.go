@@ -23,6 +23,7 @@ type Result struct {
 	EdgeFilters, Motion                  string
 	LightmapGuard, RoomGuard             bool
 	RaysRequested, RaysActive            bool
+	RayOptions                           string
 	MergeTransparency, GuardTransparency bool
 	GuardObserved                        bool
 	FSRRequested, FSRReady               bool
@@ -74,6 +75,12 @@ func (r Result) String() string {
 		line += "\nТрассировка лучей активна в начале и конце замера."
 	} else if r.RaysRequested {
 		line += "\nВыбрано «Ультра». Движок не подтвердил трассировку на обеих границах замера."
+	}
+	if r.RaysRequested && r.RayOptions != "" {
+		line += "\nВыбранные эффекты RT — " + r.RayOptions + "."
+		if r.RaysActive {
+			line += " Тест не проверяет каждый эффект отдельно."
+		}
 	}
 	if r.TrackedBytes > 0 {
 		line += "\nРесурсы, учтённые KJK к концу теста — " + number(float64(r.TrackedBytes)/(1<<20), 1) + " МиБ. Это часть расхода видеопамяти."
@@ -147,15 +154,39 @@ func guardObserved(folder string) bool {
 	return false
 }
 
+// ray_structures measures the scene, not the contribution of each pass.
+// Report only explicit settings and keep a disabled SSR prerequisite visible.
+func rayOptions(s map[string]string) string {
+	var names []string
+	switch s["display.rt_direct"] {
+	case "auto":
+		names = append(names, "прямой свет (авто)")
+	case "all":
+		names = append(names, "прямой свет (все)")
+	}
+	if s["display.rt_gi"] == "true" {
+		names = append(names, "непрямой свет")
+	}
+	if s["display.rt_reflections"] == "true" {
+		label := "отражения"
+		if s["display.ssr"] == "off" {
+			label += " (нужно включить SSR)"
+		}
+		names = append(names, label)
+	}
+	return strings.Join(names, ", ")
+}
+
 // Require live scene structures and a tracing pass, not just device support.
 // A positive result does not imply a particular GI or reflection pass ran.
 type rayStats struct {
-	Available, Traced, Held bool
-	Frames, Instances       int
+	Available, Traced bool
+	Held              *bool
+	Frames, Instances int
 }
 
 func (r rayStats) active() bool {
-	return r.Available && r.Traced && !r.Held && r.Frames > 0 && r.Instances > 0
+	return r.Available && r.Traced && r.Held != nil && !*r.Held && r.Frames > 0 && r.Instances > 0
 }
 
 type snapshot struct {

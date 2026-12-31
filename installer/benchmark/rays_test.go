@@ -33,7 +33,7 @@ func TestGuardEvidenceFromThisRun(t *testing.T) {
 func TestRayEvidenceFromBothReports(t *testing.T) {
 	active := `"ray_structures":{"available":true,"traced":true,"held":false,"frames":60,"instances":3},`
 	for _, alt := range []string{
-		active, "", strings.Replace(active, `"held":false`, `"held":true`, 1),
+		active, "", strings.Replace(active, `"held":false,`, "", 1), strings.Replace(active, `"held":false`, `"held":null`, 1), strings.Replace(active, `"held":false`, `"held":true`, 1),
 		strings.Replace(active, `"available":true`, `"available":false`, 1),
 		strings.Replace(active, `"traced":true`, `"traced":false`, 1),
 		strings.Replace(active, ":60", ":0", 1), strings.Replace(active, ":3", ":0", 1),
@@ -59,6 +59,25 @@ func TestRayEvidenceFromBothReports(t *testing.T) {
 				t.Fatal(r.String())
 			}
 		}
+	}
+}
+
+func TestEffectsSeparateFromRayEvidence(t *testing.T) {
+	opts := map[string]string{"display.rt_direct": "auto", "display.rt_gi": "true", "display.rt_reflections": "true", "display.ssr": "off"}
+	r := Result{Scene: EndarSpire, RaysRequested: true, RayOptions: rayOptions(opts)}
+	if strings.Contains(r.String(), "Трассировка лучей активна") || !strings.Contains(r.String(), "нужно включить SSR") {
+		t.Fatal(r.String())
+	}
+	opts["display.ssr"] = "full"
+	opts["display.rt_direct"] = "all"
+	r.RayOptions = rayOptions(opts)
+	r.RaysActive = true
+	if r.RayOptions != "прямой свет (все), непрямой свет, отражения" || !strings.Contains(r.String(), "Тест не проверяет каждый эффект отдельно") {
+		t.Fatal(r.String())
+	}
+	r.RaysRequested = false
+	if strings.Contains(r.String(), "Выбранные эффекты RT") || rayOptions(nil) != "" {
+		t.Fatal(r.String())
 	}
 }
 
