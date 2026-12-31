@@ -1,8 +1,24 @@
 diff --git a/crates/game/src/photo_mode.rs b/crates/game/src/photo_mode.rs
-index b27836c..d7462b3 100644
+index b27836c..adabc69 100644
 --- a/crates/game/src/photo_mode.rs
 +++ b/crates/game/src/photo_mode.rs
-@@ -967,35 +967,45 @@ pub(crate) fn photo_keys(
+@@ -679,6 +679,15 @@ impl Controls<'_, '_> {
+             self.feel.as_deref(),
+             crate::sim_host::grabbed(self.cursors.iter()),
+         );
++        // Absolute pointer reports from a virtual mouse can appear as a
++        // single relative jump of several thousand degrees at the shutter.
++        // Discard only that frame's mouse turn. Stick and scripted camera
++        // input are independent, and gameplay uses the unfiltered path.
++        let mouse = if mouse.is_finite() && mouse.abs().max_element() <= 720.0 {
++            mouse
++        } else {
++            Vec2::ZERO
++        };
+         let dt = self.time.delta_secs();
+         Input {
+             forward: either(
+@@ -967,35 +976,45 @@ pub(crate) fn photo_keys(
      if pressed(Control::HideOwn) {
          on.hide_own = !on.hide_own;
      }
@@ -67,7 +83,7 @@ index b27836c..d7462b3 100644
          photo.shot = Shot::Asked;
      }
      touched |= CONTROLS.iter().any(|(control, ..)| pressed(*control));
-@@ -1014,12 +1024,31 @@ pub(crate) fn photo_keys(
+@@ -1014,12 +1033,31 @@ pub(crate) fn photo_keys(
      let mut words = line_words(on.speed, state, keys.device);
      if keys.device == Device::Keys {
          let hint = match photo.focus_step {

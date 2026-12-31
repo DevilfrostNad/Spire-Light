@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PATCH = Path(__file__).with_name("Spire-Light-Photo-K1.patch")
 PATCH_SHA = "ef894ad0ee0dec38ee1cb4c42a12104a1845d7e5c5f7d2da13a9ebe674077d23"
 KEYS = PATCH.parent / "controls/Spire-Light-Controls-K1.patch"
-KEYS_SHA = "669b81af2c8252a250373c1d2188fabc856e9c4f98bd45150398b06b66cf5c95"
+KEYS_SHA = "05ef73284b7555ea4e04c5b7167845d0ccaf05538e39cfb06065812f32ec0e14"
 
 
 def rules():
