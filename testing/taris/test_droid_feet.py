@@ -37,6 +37,51 @@ class Feet(unittest.TestCase):
         with self.assertRaises(ValueError):
             feet.sample(row)
 
+    def test_drawn_floor_is_distinct_from_collision(self):
+        row = facts()
+        with self.assertRaisesRegex(ValueError, "drawn floor"):
+            feet.sample(row, surface="drawn")
+        d = row["droid_feet"][0]
+        for k in ("left", "right", "left_extra", "right_extra"):
+            d[k]["drawn_m"] = 0.01
+        foot = feet.sample(row, surface="drawn")["feet"]["right_extra"]
+        self.assertAlmostEqual(foot["gap"], -30)
+        self.assertAlmostEqual(foot["floor_delta_mm"], 10)
+        self.assertAlmostEqual(feet.sample(row)["feet"]["right_extra"]["gap"], -20)
+        for value in (True, None, float("nan"), -3.0):
+            d["left"]["drawn_m"] = value
+            with self.assertRaises(ValueError):
+                feet.sample(row, surface="drawn")
+
+    def test_require_applied_lift_and_two_untouched_controls(self):
+        row = facts()
+        probes = row["droid_feet"]
+        probes[0]["lift_m"] = 0.012000001
+        probes.extend(dict(id=i, model="c_drdprot", lift_m=0.0) for i in (3, 14))
+        feet.sample(row, lift_mm=12)
+        for choice in (8, 0, 10, True):
+            with self.assertRaises(ValueError):
+                feet.sample(row, lift_mm=choice)
+        for value in (0.008, None, False):
+            probes[-1]["lift_m"] = value
+            with self.assertRaisesRegex(ValueError, "droid 14"):
+                feet.sample(row, lift_mm=12)
+        probes.pop()
+        with self.assertRaisesRegex(ValueError, "control"):
+            feet.sample(row, lift_mm=12)
+
+    def test_support_uses_lower_foot_and_strict_band(self):
+        contact = feet.sample(facts())
+        raised = deepcopy(contact)
+        raised["feet"]["right_extra"]["gap"] = 25
+        self.assertEqual(feet.support([contact, raised], 20),
+                         dict(samples=2, lowest_mm=[-20, 25], penetration=0, airborne=1,
+                              mean_abs_mm=22.5))
+        contact["feet"]["left"]["gap"] = -30
+        result = feet.support([contact], 20)
+        self.assertEqual(result["penetration"], 1)
+        self.assertEqual(result["airborne"], 0)
+
     def test_track_fixed_points_only(self):
         first = feet.sample(facts())
         second = deepcopy(first)
