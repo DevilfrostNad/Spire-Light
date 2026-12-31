@@ -44,6 +44,31 @@ def changed_keys(a, b):
 PARTY_FIELDS = ("carried", "gold", "health", "player", "worn")
 
 
+def timing(left, right):
+    """Compare only consecutive matching goals, keeping inherited time separate."""
+    for goals in (left, right):
+        prior = 0
+        for goal in goals:
+            start, end = goal.get("started_ms"), goal.get("ended_ms")
+            require(type(start) is int and type(end) is int and prior <= start <= end,
+                    "Invalid simulation clock in goal sequence.")
+            prior = end
+    shared = changed = 0
+    first = None
+    for a, b in zip(left, right):
+        if a["goal"] != b["goal"] or a.get("module") != b.get("module"):
+            break
+        shared += 1
+        before = a["ended_ms"] - a["started_ms"]
+        after = b["ended_ms"] - b["started_ms"]
+        if before != after:
+            changed += 1
+            if first is None:
+                first = dict(number=shared, before_ms=before, after_ms=after)
+    return dict(start_delta_ms=right[0]["started_ms"] - left[0]["started_ms"],
+                matched_prefix=shared, changed_durations=changed, first_duration_change=first)
+
+
 def compare(a, b):
     left, right = counts(a), counts(b)
     l_combat, r_combat = combat_counts(a["hybrid"]), combat_counts(b["hybrid"])
@@ -59,6 +84,7 @@ def compare(a, b):
     absent = object()
     fields = {key: a["party"].get(key, absent) != b["party"].get(key, absent) for key in PARTY_FIELDS}
     return dict(same_goals=x == y, same_party=a["party"] == b["party"],
+                timing=timing(a["goals"], b["goals"]),
                 goals_added=(after - before).total(), goals_removed=(before - after).total(),
                 goals_reordered=before == after and x != y, party_changes=fields,
                 same_fights=a["fights"] == b["fights"], simulation_delta_ms=b["ms"] - a["ms"],

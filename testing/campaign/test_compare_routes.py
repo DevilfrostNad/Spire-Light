@@ -7,7 +7,7 @@ from run_chain import HYBRID_COUNTS
 
 
 def route():
-    return dict(verb="playthrough", game="k1", goals=[dict(goal="enter", met=True)],
+    return dict(verb="playthrough", game="k1", goals=[dict(goal="enter", met=True, started_ms=0, ended_ms=100)],
                 ms=1700, blocked=0, flags={}, globals={}, party={}, fights=[],
                 faults=[], runaways=[], aborted=[], gaps={}, missing={},
                 hybrid=dict.fromkeys(HYBRID_COUNTS, 0))
@@ -38,8 +38,8 @@ class CompareRoutes(unittest.TestCase):
 
     def test_repeated_goals_and_party_fields(self):
         a, b = route(), route()
-        a["goals"] += [dict(goal="local encounter", met=True)] * 2
-        b["goals"] += [dict(goal="local encounter", met=True)]
+        a["goals"] += [dict(goal="local encounter", met=True, started_ms=100, ended_ms=100)] * 2
+        b["goals"] += [dict(goal="local encounter", met=True, started_ms=100, ended_ms=100)]
         b["party"]["health"] = ["private value"]
         b["party"]["gold"] = 0
         b["party"]["private key"] = 4
@@ -49,11 +49,45 @@ class CompareRoutes(unittest.TestCase):
         self.assertFalse(report["details"]["tar"]["goals_reordered"])
         self.assertNotIn("private", str(report))
         self.assertNotIn("encounter", str(report))
-        b["goals"] = list(reversed(a["goals"]))
+        b["goals"] = [dict(g, started_ms=0, ended_ms=0) for g in reversed(a["goals"])]
         row = comparison({"tar": a}, {"tar": b})["details"]["tar"]
         self.assertTrue(row["goals_reordered"])
         self.assertFalse(row["same_goals"])
         self.assertEqual((row["goals_added"], row["goals_removed"]), (0, 0))
+
+    def test_inherited_simulation_time_is_not_a_duration_change(self):
+        a, b = route(), route()
+        a["goals"] = [dict(goal="private step", met=True, module="secret",
+                           started_ms=i * 100, ended_ms=(i + 1) * 100) for i in range(3)]
+        b["goals"] = [dict(g, started_ms=g["started_ms"] + 80, ended_ms=g["ended_ms"] + 80,
+                           wall_ms=9900) for g in a["goals"]]
+
+        def result():
+            report = comparison({"tar": a}, {"tar": b})
+            self.assertNotIn("private", str(report))
+            self.assertNotIn("secret", str(report))
+            return report["details"]["tar"]["timing"]
+
+        self.assertEqual(result(), dict(start_delta_ms=80, matched_prefix=3, changed_durations=0,
+                                        first_duration_change=None))
+        b["goals"][1]["ended_ms"] -= 50
+        b["goals"][2]["started_ms"] -= 50
+        self.assertEqual(result()["changed_durations"], 2)
+        self.assertEqual(result()["first_duration_change"], dict(number=2, before_ms=100, after_ms=50))
+        for key in ("goal", "module"):
+            old = b["goals"][1][key]
+            b["goals"][1][key] = "different"
+            self.assertEqual(result()["matched_prefix"], 1)
+            self.assertIsNone(result()["first_duration_change"])
+            b["goals"][1][key] = old
+
+    def test_bad_clocks_after_unmatched_goals_are_still_rejected(self):
+        a, b = route(), route()
+        for start, end in [(0, 30), (200, 190), (True, 300), (200, None), (120, 230.5)]:
+            b["goals"] = [dict(goal="other", met=True, started_ms=0, ended_ms=100),
+                          dict(goal="late", met=True, started_ms=start, ended_ms=end)]
+            with self.assertRaisesRegex(ValueError, "clock"):
+                comparison({"tar": a}, {"tar": b})
 
     def test_missing_or_blocked(self):
         with self.assertRaises(ValueError):
