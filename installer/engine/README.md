@@ -46,3 +46,12 @@ python -B installer/engine/build.py --out artifacts/Spire-Light-Engine-K1-1.3.0-
 | --- | --- |
 | `Spire-Light-Engine-K1-1.3.0-dev.5-windows-x64.zip` | `4cb6d65c64e03a855104c118f676c01770351672bc7117b93b6a1d7c2d0a14b1` |
 | `kjk.exe` | `525cdcbab9ac815dc1e4cac95e9179c4696dde0650d21e77f4fc872a8151ccd3` |
+
+## Проверка архива dev.6
+
+[Сборка 52929760561](https://github.com/DevilfrostNad/Spire-Light/actions/runs/52929760561) используется для кандидата 1.5 Preview 2. Установщик принял версии от `dev.1` до `dev.6` и отклонил 18 диагностических сборок.
+
+| Файл | SHA-256 |
+| --- | --- |
+| `Spire-Light-Engine-K1-1.3.0-dev.6-windows-x64.zip` | `8aab2b63ddbcf9eaecf8c87ea928cfc041b71293a8f436c2ee7e26638998f457` |
+| `kjk.exe` | `5c6e6d5835b16d812b125e2d2ce9f39fcb8ddf1e9d026cf682a4625c1af5822f` |

@@ -44,7 +44,9 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 
 ## Source builds
 
-The [1.5 Preview 2 setup candidate](field-tests.md#кандидат-15-preview-2) uses engine 1.3.0-dev.4. The installer briefly waits for KJK to release its executable and rechecks the settings before an update or removal. Separate dev.5 tests covered [six dialogue runs](field-tests.md#диалог-и-защита-в-dev5) and [first-run progress](field-tests.md#индикатор-первого-импорта-в-dev5). We reproduced a case where dev.5 marked setup complete after failing to save templates. The downloads above are unchanged.
+**[1.5 Preview 2 (RU)](preview-1.5-2.md) is in testing.** The candidate uses engine 1.3.0-dev.6. The first import shows progress for file checks and voice processing. If the cache cannot be written, [you can retry the import](field-tests.md#восстановление-импорта-в-dev6). [Six game sessions](field-tests.md#диалог-и-обновление-в-dev6) covered Trask’s dialogue and photo mode. The stable and Preview 1 downloads above are unchanged.
+
+**Green flashes behind the first door.** When turning the camera on a Radeon 890M, we found large green patches in [40 of 64 frames](field-tests.md#дым-при-повороте-камеры) with transparent layers merged. We found none in 64 frames with separate layers, the default in the candidate. Isolated dots still appeared against the planet outside the bridge windows.
 
 The source launcher includes [three external mod profiles](../installer/README.md#моды). Each slot saves the enabled packages in load order. Applying an empty slot disables external packages and keeps their files. The launcher checks package versions and contents before restoring a set. Built-in graphics, community models, translations and K1R are separate.
 

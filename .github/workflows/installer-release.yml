@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  ENGINE_SHA256: 'c4c3ac7403566f2ade162953cdf55bee97e53a077d9eab432af65712ea234fd5'
+  ENGINE_SHA256: '8aab2b63ddbcf9eaecf8c87ea928cfc041b71293a8f436c2ee7e26638998f457'
 
 jobs:
   build:
@@ -42,18 +42,18 @@ jobs:
           python-version: '3.12'
       - name: Check that the release links include the model guide, demo and screenshots
         run: |
-          foreach ($file in 'docs/preview-1.5.md','docs/assets/detail-v15p1.png','docs/assets/packs-v15p1.png','experimental/detail/Spire-Light-Detail.html') {
+          foreach ($file in 'docs/preview-1.5-2.md','docs/preview-1.5.md','docs/assets/detail-v15p1.png','docs/assets/packs-v15p1.png','experimental/detail/Spire-Light-Detail.html') {
             if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file" }
           }
       - name: Verify the offline geometry comparison
         run: node experimental/models/test-models.cjs experimental/detail/Spire-Light-Detail.html
       - name: Test the local TGA and TPC mask editor
         run: node --test installer/tools/test-mask.cjs
-      - name: Download the tested dev.4 archive from the engine workflow
+      - name: Download the tested dev.6 archive from the engine workflow
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           github-token: ${{ github.token }}
-          run-id: '52904320914'
+          run-id: '52929760561'
           name: spire-engine-x64
           path: ${{ runner.temp }}/engine
       - name: Verify the packager and embed the pinned Spire Light engine
@@ -61,7 +61,7 @@ jobs:
         run: |
           python -B -m unittest discover -s tools -v
           if ($LASTEXITCODE) { exit 1 }
-          $zip = Join-Path $env:RUNNER_TEMP "engine/Spire-Light-Engine-K1-1.3.0-dev.4-windows-x64.zip"
+          $zip = Join-Path $env:RUNNER_TEMP "engine/Spire-Light-Engine-K1-1.3.0-dev.6-windows-x64.zip"
           python -B tools/prepare.py --engine $zip --sha256 $env:ENGINE_SHA256
       - name: Verify the K1 profile, launcher settings, mods, language detection, update and removal
         working-directory: installer
@@ -128,11 +128,14 @@ jobs:
 
           Первый запуск требует установленных KOTOR I и KOTOR II. Для боевой системы Jedi Academy нужна своя копия этой игры. Перед обновлением закрой игру и лаунчер и сохрани копию папки User. Установка вручную. EXE без цифровой подписи. Проверь контрольную сумму в SHA256SUMS.
 
-          - Для проверки защиты от цветных вспышек открой **Графика → Эффекты → Прозрачные слои → С защитой**. Выбери TAA и улучшенное освещение. На Radeon 890M остались редкие точки при взмахе клинка. Защита может снизить частоту кадров.
+          - Для проверки защиты от цветных вспышек открой **Графика → Эффекты → Прозрачные слои → С защитой**. Выбери TAA или FSR «Качество» с улучшенным освещением. На Radeon 890M остаются редкие точки на фоне планеты. Защита может снизить частоту кадров.
           - В **Моды → Профили модов** можно запомнить три набора внешних пакетов с порядком загрузки. Пустой набор отключает внешние моды. Встроенные пакеты, модели, перевод и K1R меняются отдельно.
+          - При первом запуске виден ход проверки файлов KOTOR I и обработки голосов. При сбое записи кэша доступен повтор.
+          - В **Графика → Эффекты** можно включить подсветку металла. В разделе **Свет и вода** появился фильтр глубокой воды. На странице трассировки можно сравнить время кадра с отражениями RT.
+          - В **Тест FPS** добавлены Тарис и Манаан.
           - В фоторежиме доступны затвор Enter и ручной фокус с TAA. Сохранены раздельные настройки детализации и материалов персонажей.
 
-          Spire Light Engine 1.3.0-dev.4 на базе KJK 0.26.1. Игровые ресурсы, модели сторонних авторов и экспериментальные изменения ИИ не включены. [Результаты испытаний](https://github.com/DevilfrostNad/Spire-Light/blob/v1.5.0-preview.2/docs/field-tests.md) · [Инструкция](https://github.com/DevilfrostNad/Spire-Light/blob/v1.5.0-preview.2/installer/README.md) · [Стабильная 1.3.0](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0)
+          Spire Light Engine 1.3.0-dev.6 на базе KJK 0.26.1. Игровые ресурсы, модели сторонних авторов и экспериментальные изменения ИИ не включены. [Результаты испытаний](https://github.com/DevilfrostNad/Spire-Light/blob/v1.5.0-preview.2/docs/field-tests.md) · [Инструкция по Preview 2](https://github.com/DevilfrostNad/Spire-Light/blob/v1.5.0-preview.2/docs/preview-1.5-2.md) · [Стабильная 1.3.0](https://github.com/DevilfrostNad/Spire-Light/releases/tag/v1.3.0)
           NOTES
           gh release create v1.5.0-preview.2 "$file" SHA256SUMS Spire-Light-Detail.html sl-hills-1.0.0.zip sl-panels-1.0.0.zip --target "$GITHUB_SHA" --prerelease --latest=false \
             --title "Spire Light 1.5 Preview 2 · Прозрачность и профили модов" \
