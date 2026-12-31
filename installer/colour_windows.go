@@ -96,11 +96,22 @@ func (h *hub) rayPage() {
 	h.lightPairs(rays, 226, rayRows)
 	h.sub(rays, "Проверка работы", 344)
 	h.line(rays, "rayHint", "", 383)
-	h.line(rays, "", "Для отражений RT включите отражения в разделе «Графика».", 411)
+	h.line(rays, "raySSR", "", 411)
 	h.line(rays, "", "Сравнение на Манаане запустит 4 теста с TAA и тенями «Ультра» без записи настроек.", 439)
 	h.btn(rays, "", "К свету и воде", 264, 497, 211, 43, "", func() { h.show(colour) })
 	h.btn(rays, "", "Сравнить отражения RT", 487, 497, 269, 43, "accent", h.measureReflections)
 	h.btn(rays, "", "Тест FPS", 768, 497, 182, 43, "", func() { h.show(speed) })
+}
+
+func reflectionHint(ssr string) string {
+	switch ssr {
+	case "half":
+		return "Для игры выбраны экранные отражения в половинном разрешении."
+	case "full":
+		return "Для игры выбраны экранные отражения в полном разрешении."
+	default:
+		return "Для отражений RT включите отражения в разделе «Графика»."
+	}
 }
 
 func (s session) canEnableRays() bool {
@@ -154,6 +165,7 @@ func (h *hub) refreshColour() {
 	h.put("deepWater", "Глубокая вода   ·   "+label)
 	h.put("depthHint", hint)
 	enableWin.Call(water, enabled)
+	h.put("raySSR", reflectionHint(h.s.settings["display.ssr"]))
 	shadows := h.s.settings["display.shadows"]
 	h.active[h.fields["rayOn"]] = shadows == "ultra"
 	h.active[h.fields["rayOff"]] = shadows == "high"

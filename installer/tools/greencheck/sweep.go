@@ -36,25 +36,28 @@ func sweepScript(first int) (string, error) {
 }
 
 func sweepState(dir, name string, tick, previous int, fight bool) (timingDump, error) {
+	return particleState(dir, name, tick, previous, "replay", fight)
+}
+
+func particleState(dir, name string, tick, previous int, source string, requireParticles bool) (timingDump, error) {
 	var d timingDump
-	if err := checkDump(dir, name, true); err != nil {
+	if err := checkDump(dir, name, source == "replay"); err != nil {
 		return d, err
 	}
 	if err := readTiming(dir, name, &d); err != nil {
 		return d, err
 	}
 	f := d.Facts
-	if f.Sim.Tick != tick || f.Sim.Source != "replay" || f.Sim.ReplayMatched != nil && !*f.Sim.ReplayMatched ||
-		!stateHash.MatchString(f.Sim.Hash) || d.Frame <= previous || f.Duel.Rules != "ja" || f.Pipelines.Total == 0 || f.Pipelines.Waiting == nil || *f.Pipelines.Waiting != 0 {
-		return d, fmt.Errorf("%s: check input replay, combat rules, tick and pipelines", name)
+	if f.Sim.Tick != tick || f.Sim.Source != source || (source == "replay" && f.Sim.ReplayMatched != nil && !*f.Sim.ReplayMatched) ||
+		!stateHash.MatchString(f.Sim.Hash) || d.Frame <= previous || f.Duel.Rules != "ja" || f.Pipelines.Total < 1 || f.Pipelines.Waiting == nil || *f.Pipelines.Waiting != 0 {
+		return d, fmt.Errorf("%s: check input source, combat rules, tick and pipelines", name)
 	}
 	if len(f.Particles) != 1 {
 		return d, fmt.Errorf("%s: expected one particle view", name)
 	}
-	// The pan can face the planet through an empty stretch of glass.
-	// Only the first twelve samples must also cover particles in combat.
+	// A view through glass can be empty, unlike combat and corridor smoke.
 	p := f.Particles[0]
-	if p.Samples != 1 || p.Half == nil || *p.Half != 0 || p.Effects != "high" || p.Pixels != 1920*1080 || p.Quads == nil || *p.Quads < 0 || (fight && *p.Quads == 0) {
+	if p.Samples != 1 || p.Half == nil || *p.Half != 0 || p.Effects != "high" || p.Pixels != 1920*1080 || p.Quads == nil || *p.Quads < 0 || (requireParticles && *p.Quads == 0) {
 		return d, fmt.Errorf("%s: expected single-sample full resolution particles at 1080p", name)
 	}
 	return d, nil
@@ -65,6 +68,14 @@ func sweepReport(out io.Writer, dir string, first, threshold, cluster int) (bool
 	if err != nil {
 		return false, err
 	}
+	return particleReport(out, dir, want, threshold, cluster, sweepFrames, func(i, prev int) (string, timingDump, error) {
+		name := fmt.Sprintf("sweep%02d", i+1)
+		d, err := sweepState(dir, name, first+8*i, prev, i < 12)
+		return name, d, err
+	})
+}
+
+func particleReport(out io.Writer, dir, want string, threshold, cluster, count int, sample func(int, int) (string, timingDump, error)) (bool, error) {
 	var m struct {
 		Headless bool
 		Script   string
@@ -73,14 +84,13 @@ func sweepReport(out io.Writer, dir string, first, threshold, cluster int) (bool
 		return false, err
 	}
 	if !m.Headless || m.Script != want {
-		return false, fmt.Errorf("unexpected replay sweep or start tick")
+		return false, fmt.Errorf("unexpected particle sequence or tick")
 	}
 	rows := [][]string{{"frame", "tick", "hash", "quads", "green", "review", "paired", "tile_x", "tile_y"}}
 	flagged := false
 	prev := 0
-	for i := range sweepFrames {
-		name := fmt.Sprintf("sweep%02d", i+1)
-		d, err := sweepState(dir, name, first+8*i, prev, i < 12)
+	for i := range count {
+		name, d, err := sample(i, prev)
 		if err != nil {
 			return false, err
 		}

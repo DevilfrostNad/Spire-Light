@@ -111,7 +111,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	if err := interrupted(ctx); err != nil {
 		return res, err
 	}
-	progress(0, "Подготовка теста производительности")
+	progress(0, "Подготовка теста FPS")
 	settings, err := cfg.settings()
 	if err != nil {
 		return res, err
@@ -334,7 +334,7 @@ func execute(cmd *exec.Cmd, progress func(int, string)) error {
 				}
 			}
 			if _, err := os.Lstat(filepath.Join(folder, "start.json")); err == nil {
-				progress(60, fmt.Sprintf("Измерение частоты кадров · %d с", measure))
+				progress(60, fmt.Sprintf("Замер FPS · %d с", measure))
 				return <-done
 			}
 		}

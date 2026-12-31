@@ -18,6 +18,14 @@ func reflectionResult(on bool) benchmark.Result {
 	}
 }
 
+func TestReflectionHint(t *testing.T) {
+	for k, want := range map[string]string{"off": "включите отражения", "half": "в половинном разрешении", "full": "в полном разрешении"} {
+		if got := reflectionHint(k); !strings.Contains(got, want) {
+			t.Errorf("%s: %s", k, got)
+		}
+	}
+}
+
 func TestReflectionSeries(t *testing.T) {
 	original := session{settings: map[string]string{
 		"display.lighting": "classic", "display.msaa": "4", "display.frame_gen": "on",
@@ -27,7 +35,7 @@ func TestReflectionSeries(t *testing.T) {
 	saved := maps.Clone(original.settings)
 	var calls, last int
 	progress := func(n int, detail string) {
-		if n < last || n > 100 || !strings.Contains(detail, "Манаан") {
+		if n < last || n > 100 || strings.Count(detail, "Манаан") != 1 {
 			t.Fatalf("bad progress %d %q", n, detail)
 		}
 		last = n
@@ -52,7 +60,7 @@ func TestReflectionSeries(t *testing.T) {
 		cfg["display.size"] = "test-only"
 		r := reflectionResult(on)
 		r.MeanMS = []float64{10, 11, 12, 14}[calls]
-		p(15, "launch")
+		p(10, "Манаан · Загрузка · 1280x720")
 		p(100, "done")
 		calls++
 		return r, nil

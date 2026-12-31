@@ -21,6 +21,7 @@ type sceneTimer func(session, context.Context, benchmark.Scene, func(int, string
 
 func timeReflections(ctx context.Context, original session, progress func(int, string), run sceneTimer) (reflectionSeries, error) {
 	var results reflectionSeries
+	sceneLabel := benchmark.Manaan.Name() + " · "
 	for i, enabled := range []bool{false, true, true, false} {
 		if err := ctx.Err(); err != nil {
 			return reflectionSeries{}, err
@@ -38,6 +39,7 @@ func timeReflections(ctx context.Context, original session, progress func(int, s
 		label := fmt.Sprintf("Манаан %d/4 · отражения RT %s", i+1, choose(enabled, "вкл.", "выкл."))
 		notify := func(n int, detail string) {
 			if progress != nil {
+				detail = strings.TrimPrefix(detail, sceneLabel)
 				progress((i*100+max(0, min(100, n)))/4, label+" · "+detail)
 			}
 		}
