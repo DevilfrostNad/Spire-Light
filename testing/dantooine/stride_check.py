@@ -16,9 +16,14 @@ BODIES = {"m": "pmbbl", "f": "pfbbl"}
 PLANTS = ("on", "collision", "off")
 
 
-def commands(*, frames=FRAMES):
+CAMERAS = {"wide": "164.4 137.4 2.67 117 -9 63",
+           "backstep": "172.70 142.02 2.21 180 -7 51",
+           "stop": "172.78 140.07 2.18 180 -7 51"}
+
+
+def commands(*, frames=FRAMES, camera="wide"):
     samples = "; ".join(f"dump m{i:03}" for i in range(frames))
-    return ("wait world; tick 375; camera 164.4 137.4 2.67 117 -9 63; wait 2500ms; wait 64f; "
+    return (f"wait world; tick 375; camera {CAMERAS[camera]}; wait 2500ms; wait 64f; "
             f"dump start; roll gait 60fps; tick run; {samples}; cut; dump finish; quit")
 
 
@@ -98,9 +103,9 @@ def check_run(rows, mode, body, plant, *, frames=FRAMES):
     return timeline, summary
 
 
-def snapshots(folder, *, frames=FRAMES):
+def snapshots(folder, *, frames=FRAMES, camera="wide"):
     meta = json.loads((folder / "manifest.json").read_bytes())
-    require(meta["headless"] is True and meta["script"] == commands(frames=frames), "Wrong capture recipe.")
+    require(meta["headless"] is True and meta["script"] == commands(frames=frames, camera=camera), "Wrong capture recipe.")
     for i in range(frames):
         yield json.loads((folder / f"m{i:03}.json").read_bytes())
 

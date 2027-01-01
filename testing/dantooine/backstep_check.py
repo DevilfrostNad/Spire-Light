@@ -7,7 +7,7 @@ from pathlib import Path
 
 from boot_check import FLOORS, SIDES, measure
 from contact_check import feet, mm, point
-from stride_check import BODIES, MODES, check_run, finite, require, snapshots
+from stride_check import BODIES, CAMERAS, MODES, check_run, commands, finite, require, snapshots
 
 
 BACK, REST = "BOTH_WALKBACK1", "BOTH_STAND1"
@@ -133,12 +133,22 @@ def compare(control, trial, mode, body, plant, limit):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    cli.add_argument("control", type=Path)
-    cli.add_argument("trial", type=Path)
-    cli.add_argument("--body", choices=BODIES, required=True)
+    cli.add_argument("control", type=Path, nargs="?")
+    cli.add_argument("trial", type=Path, nargs="?")
+    cli.add_argument("--camera", choices=CAMERAS, default="wide")
+    cli.add_argument("--commands", action="store_true", help="Print the capture recipe only")
+    cli.add_argument("--body", choices=BODIES)
     cli.add_argument("--mode", choices=MODES, default="ja")
     cli.add_argument("--plant", choices=("on", "collision"), default="on")
-    cli.add_argument("--cap", type=int, required=True, help="Positive trial cap in millimetres")
+    cli.add_argument("--cap", type=int, help="Positive trial cap in millimetres")
     args = cli.parse_args()
-    print(json.dumps(compare(snapshots(args.control), snapshots(args.trial),
-                             args.mode, args.body, args.plant, args.cap), indent=2))
+    if args.commands:
+        if args.control or args.trial or args.cap is not None or args.body:
+            cli.error("Use --commands with --camera only.")
+        print(commands(camera=args.camera))
+    elif not (args.control and args.trial and args.body and args.cap is not None):
+        cli.error("Specify both capture directories, --body and --cap.")
+    else:
+        print(json.dumps(compare(snapshots(args.control, camera=args.camera),
+                                 snapshots(args.trial, camera=args.camera),
+                                 args.mode, args.body, args.plant, args.cap), indent=2))

@@ -94,6 +94,21 @@ class Stride(unittest.TestCase):
         with self.assertRaises(ValueError):
             sc.compare(runs)
 
+    def test_close_cameras_do_not_change_timing_or_accept_wrong_views(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            (folder / "m000.json").write_text("{}", encoding="utf-8")
+            for camera in ("backstep", "stop"):
+                recipe = sc.commands(frames=1, camera=camera)
+                self.assertEqual(recipe.replace(sc.CAMERAS[camera], sc.CAMERAS["wide"]),
+                                 sc.commands(frames=1))
+                manifest = dict(headless=True, script=recipe)
+                (folder / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+                self.assertEqual(list(sc.snapshots(folder, frames=1, camera=camera)), [{}])
+                for other in sc.CAMERAS.keys() - {camera}:
+                    with self.assertRaisesRegex(ValueError, "capture recipe"):
+                        list(sc.snapshots(folder, frames=1, camera=other))
+
     def test_script_and_manifest(self):
         self.assertEqual(sc.commands().count("dump m"), 210)
         self.assertIn("dump m209; cut; dump finish; quit", sc.commands())
