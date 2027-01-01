@@ -1,0 +1,109 @@
+--- a/crates/game/src/play_view.rs
++++ b/crates/game/src/play_view.rs
+@@ -3857,6 +3857,106 @@
+             }
+             facts.0.insert("droid_feet".into(), serde_json::Value::Array(rows));
+         }
++        // QA only. Measure referenced skinned vertices, not a rigid
++        // heel/centre/toe proxy. No vertices or bone poses leave this frame.
++        if dump_due.0 && std::env::var("KJK_SPIRE_BOOT_CONTACT").as_deref() == Ok("1") {
++            let probe = || -> Option<serde_json::Value> {
++                let id = view.cast.roots().keys().copied().find(|id| id.0 == 0)?;
++                let (index, nodes) = view.cast.drawn_body(id)?.kotor?;
++                let ir = &scene.models.get(index)?.ir;
++                let model = ir.name.to_ascii_lowercase();
++                if !matches!(model.as_str(), "pmbbl" | "pfbbl") {
++                    return None;
++                }
++                let origin_m = crate::scene::to_game_world(Vec3::ZERO, origin.as_deref());
++                let states = view.history.last().and_then(|snap| view.level.states_in(snap));
++                let foot = |bone: &str| -> Option<serde_json::Value> {
++                    let ix = ir.nodes.iter().position(|node| node.name.eq_ignore_ascii_case(bone))?;
++                    let mut vertices = 0usize;
++                    let mut drawn = Vec::new();
++                    let mut collision = Vec::new();
++                    for mesh in &ir.meshes {
++                        let Some(skin) = mesh.skin.as_ref().filter(|s| s.joints.contains(&ix)) else {
++                            continue;
++                        };
++                        if !mesh.skinned || mesh.positions.len() > 100_000 {
++                            return None;
++                        }
++                        let bones: Vec<_> = skin.joints.iter().zip(&skin.inverse_binds)
++                            .map(|(&joint, inverse)| {
++                                let entity = *nodes.get(joint)?;
++                                let world = first_person::place(entity, &transforms, &parents)?;
++                                Some((world, crate::scene::to_mat4(inverse)))
++                            })
++                            .collect();
++                        let mut seen = vec![false; mesh.positions.len()];
++                        for &v in &mesh.indices {
++                            let v = v as usize;
++                            if std::mem::replace(seen.get_mut(v)?, true) {
++                                continue;
++                            }
++                            let weights = skin.vertex_weights.get(v)?;
++                            let slots = skin.vertex_joints.get(v)?;
++                            let mut total = 0.0_f32;
++                            let mut influence = 0.0_f32;
++                            for (&slot, &w) in slots.iter().zip(weights) {
++                                if !w.is_finite() || w < 0.0 {
++                                    return None;
++                                }
++                                if w > 0.0 {
++                                    total += w;
++                                    if *skin.joints.get(usize::from(slot))? == ix {
++                                        influence += w;
++                                    }
++                                }
++                            }
++                            // Require an absolute majority to avoid counting a seam twice.
++                            if influence <= 0.5 * total {
++                                continue;
++                            }
++                            let rest = Vec3::from_array(*mesh.positions.get(v)?);
++                            let mut point = Vec3::ZERO;
++                            for (&slot, &w) in slots.iter().zip(weights) {
++                                if w > 0.0 {
++                                    let (world, bind) = bones.get(usize::from(slot))?.as_ref()?;
++                                    point += world.transform_point3(bind.transform_point3(rest)) * (w / total);
++                                }
++                            }
++                            let at = point + origin_m;
++                            if !at.is_finite() || vertices >= 4096 {
++                                return None;
++                            }
++                            vertices += 1;
++                            if let Some(z) = view.cast.spire_drawn_z(at) {
++                                drawn.push(at.z - z);
++                            }
++                            if let Some(floor) = crate::ground_lean::floor_down(
++                                &view.level, states.as_deref(), at + Vec3::Z * 0.4, at.z - 0.8,
++                            ) {
++                                collision.push(at.z - floor.z);
++                            }
++                        }
++                    }
++                    if vertices == 0 {
++                        return None;
++                    }
++                    let summary = |gaps: &[f32]| serde_json::json!({
++                        "traced": gaps.len(),
++                        "min_gap_m": gaps.iter().copied().reduce(f32::min),
++                        "below_10mm": gaps.iter().filter(|&&gap| gap < -0.01).count(),
++                    });
++                    Some(serde_json::json!({
++                        "vertices": vertices,
++                        "drawn": summary(&drawn),
++                        "collision": summary(&collision),
++                    }))
++                };
++                let left = foot("lfoot_g")?;
++                let right = foot("rfoot_g")?;
++                Some(serde_json::json!({"id": id.0, "model": model, "left": left, "right": right}))
++            };
++            facts.0.insert("spire_boot_contact".into(), probe().unwrap_or(serde_json::Value::Null));
++        }
+         facts.0.insert(
+             "characters".into(),
+             serde_json::json!({

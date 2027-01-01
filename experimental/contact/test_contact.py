@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from build_contact import DROID, DROID_SHA, FAR, FAR_SHA, PATCH, PATCH_SHA, SUPPORT, SUPPORT_SHA, rules
+from build_contact import BOOTS, BOOTS_SHA, DROID, DROID_SHA, FAR, FAR_SHA, PATCH, PATCH_SHA, SUPPORT, SUPPORT_SHA, rules
 
 
 class ContactPatch(unittest.TestCase):
@@ -83,6 +83,26 @@ class ContactPatch(unittest.TestCase):
             rules(far=True)
         self.assertEqual(rules(support=True, far=True).SPIRE,
                          rules(support=True).SPIRE + ".far." + FAR_SHA[:12])
+
+    def test_boot_probe_is_read_only(self):
+        blob = BOOTS.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), BOOTS_SHA)
+        self.assertEqual([s for s in blob.splitlines() if s.startswith(b"+++ ")],
+                         [b"+++ b/crates/game/src/play_view.rs"])
+        self.assertFalse(any(s.startswith(b"-") and not s.startswith(b"--- ") for s in blob.splitlines()))
+        added = "\n".join(s[1:] for s in blob.decode().splitlines() if s.startswith("+") and not s.startswith("+++"))
+        for token in ('dump_due.0 && std::env::var("KJK_SPIRE_BOOT_CONTACT")', 'id.0 == 0',
+                      '"pmbbl" | "pfbbl"', 'mesh.indices', 'skin.vertex_weights', 'skin.inverse_binds',
+                      'influence <= 0.5 * total', 'w / total', 'vertices >= 4096', 'seen.get_mut(v)?',
+                      'foot("lfoot_g")?', 'foot("rfoot_g")?', 'spire_drawn_z(at)', 'floor_down(',
+                      '"traced"', '"below_10mm"', '"min_gap_m"'):
+            self.assertIn(token, added)
+        self.assertNotIn(".to_array()", added)
+        self.assertNotIn("transform_mut", added)
+        with self.assertRaises(ValueError):
+            rules(boots=True)
+        self.assertEqual(rules(support=True, far=True, boots=True).SPIRE,
+                         rules(support=True, far=True).SPIRE + ".boots." + BOOTS_SHA[:12])
 
     def test_private_version(self):
         build = rules()
