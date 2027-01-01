@@ -68,6 +68,23 @@ func TestPortraitProfilesSurviveRestartAndReset(t *testing.T) {
 	missingTest(t, filepath.Join(s.root, localPack))
 }
 
+func TestCrewModelResult(t *testing.T) {
+	files := map[string]string{
+		"Override/p_joleeh.mdl": "m", "Override/p_joleeh.mdx": "x",
+		"Override/p_missionbb.mdl": "m", "Override/p_missionbb.mdx": "x",
+		"Override/p_candh.mdl": "m", "other/p_candh.mdx": "x",
+		"Override/p_juhanih01.tpc": "skin",
+	}
+	if got := modelResult(false, true, files); got != "Подключено моделей — 2." {
+		t.Fatal(got)
+	}
+	files["models/p_carthh.toml"] = "profile"
+	files["Override/p_carthh01_slp.tga"] = "mask"
+	if got := modelResult(false, true, files); got != "Подключено моделей — 2. Масок — 1. Профилей мимики — 1." {
+		t.Fatal(got)
+	}
+}
+
 func TestPortraitSourceSelection(t *testing.T) {
 	setup, o := testInstaller(t)
 	o.Inputs = portraitInputs(t)

@@ -74,6 +74,14 @@ var rules = []rule{
 	family("carth_suit", "p_carthbb", "party", "redrob"),
 	family("bastila_head", "p_bastilah", "party", "redrob"),
 	family("bastila_suit", "p_bastilabb", "party", "redrob"),
+	family("cand_head", "p_candh", "redrob"),
+	family("cand_suit", "p_candbb", "redrob"),
+	family("jolee_head", "p_joleeh", "redrob"),
+	family("jolee_suit", "p_joleebb", "redrob"),
+	family("juhani_head", "p_juhanih", "redrob"),
+	family("juhani_suit", "p_juhanibb", "redrob"),
+	family("mission_head", "p_missionh", "redrob"),
+	family("mission_suit", "p_missionbb", "redrob"),
 	family("dorak", "n_dorakh", "dorak", "redrob"),
 	family("player_head", "p[fm]h[abc]0[1-5]", "redrob"),
 	family("player_cloth", "p[fm]bb[sml]", "redrob"),
@@ -93,7 +101,8 @@ func HeadModel(name string) bool {
 	for _, r := range rules {
 		if r.match.MatchString(name) {
 			switch r.name {
-			case "trask", "carth_head", "bastila_head", "dorak", "player_head", "soldier_head":
+			case "trask", "carth_head", "bastila_head", "cand_head", "jolee_head",
+				"juhani_head", "mission_head", "dorak", "player_head", "soldier_head":
 				return true
 			}
 			return false

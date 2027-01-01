@@ -19,6 +19,11 @@ SUBJECTS = {
     "player": ("pmbbm", "pmha01"),
     "trask": ("n_repsold", "n_traskh"),
     "carth": ("p_carthbb", "p_carthh"),
+    "bastila": ("p_bastilabb", "p_bastilah"),
+    "canderous": ("p_candbb", "p_candh"),
+    "jolee": ("p_joleebb", "p_joleeh"),
+    "juhani": ("p_juhanibb", "p_juhanih"),
+    "mission": ("p_missionbb", "p_missionh"),
 }
 TICKS = (375, 1000, 2000)
 MODES = ("off", "on")

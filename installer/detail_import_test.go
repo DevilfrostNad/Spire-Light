@@ -28,11 +28,11 @@ func TestSelectiveHeadDetail(t *testing.T) {
 	}
 	const all = "people,armor,weapons,droids"
 	const protected = "people-stock-heads,armor,weapons,droids"
-	for _, head := range []string{"p_carthh", "N_TRASKH", "p_bastilah", "n_dorakh", "n_repsoldh", "n_repsold_fh", "pfhc01", "pmha05"} {
+	for _, head := range []string{"p_carthh", "N_TRASKH", "p_bastilah", "n_dorakh", "p_candh", "p_joleeh", "p_juhanih", "p_missionh", "n_repsoldh", "n_repsold_fh", "pfhc01", "pmha05"} {
 		s.p.ModelFiles = map[string]string{"Override/" + head + ".MDL": "mesh", "Override/" + head + ".mdx": "data"}
 		check(protected, false)
 	}
-	for _, body := range []string{"p_bastilabb", "n_repsold_f", "p_carthbb", "pmhxx1", "p_unknownh"} {
+	for _, body := range []string{"p_bastilabb", "p_candbb", "p_joleebb", "p_juhanibb", "p_missionbb", "n_repsold_f", "p_carthbb", "pmhxx1", "p_unknownh"} {
 		s.p.ModelFiles = map[string]string{"Override/p_carthh.mdl": "head", "Override/" + body + ".mdl": "body"}
 		check("armor,weapons,droids", false)
 	}

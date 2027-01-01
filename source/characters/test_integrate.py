@@ -104,6 +104,58 @@ class Pack(unittest.TestCase):
         self.assertTrue((self.override / "n_traskh.txi").is_file())
         self.assertTrue((self.override / "p_carthh01.tpc").is_file())
 
+    def test_redrob_companion_heads_and_clothing(self):
+        source = self.files["redrob"] = self.home / "Crew K1.zip"
+        expected = {}
+        families = []
+        with zipfile.ZipFile(source, "x") as archive:
+            for actor in ("cand", "jolee", "juhani", "mission"):
+                for part, suffix in (("head", "h"), ("suit", "bb")):
+                    family = actor + "_" + part
+                    families.append(family)
+                    stem = "p_" + actor + suffix
+                    texture = stem + "01"
+                    mdl, mdx = fixture.triangle(stem, texture)
+                    files = {stem + ".mdl": mdl, stem + ".mdx": mdx, texture + ".tpc": fixture.tpc(),
+                             texture + ".txi": b"mipmap 1", texture + "_n.tga": fixture.tga(),
+                             texture + "_rm.tga": fixture.tga()}
+                    for name, data in files.items():
+                        archive.writestr("K1/Override/" + name.upper(), data)
+                        archive.writestr("KOTOR II/Override/" + name, b"ignored")
+                        expected[name] = (family, data)
+                        for key in app.INPUTS.keys() - {"redrob"}:
+                            self.assertIsNone(app.classify(key, name), (key, name))
+                    for name in (texture + "_slp.tga", texture + ".mdl", stem + ".toml",
+                                 stem + "d1.tga", stem + ".ncs"):
+                        archive.writestr("Override/" + name, b"ignored")
+                for ending in ("ba.mdl", "ba.mdx", "ba01.tga"):
+                    archive.writestr("Override/p_" + actor + ending, b"ignored")
+            for name in ("p_hk47_01.tga", "p_t3m3_01.tga"):
+                archive.writestr("Override/" + name, b"ignored")
+        self.build("redrob", "party", "dorak")
+        app.verify(self.dest, progress=lambda *_: None)
+        doc = json.loads((self.dest / app.REPORT).read_text(encoding="utf-8"))
+        order = [row["family"] for row in doc["decisions"]]
+        self.assertEqual(order[order.index("bastila_suit") + 1:order.index("dorak")], families)
+        selected = {row["name"]: (row["family"], (self.override / row["name"]).read_bytes())
+                    for row in doc["files"] if row["source"] == "redrob"}
+        self.assertEqual(selected, expected)
+
+    def test_redrob_companion_parts_are_independent(self):
+        folder = self.files["redrob"] = self.home / "Crew"
+        folder.mkdir()
+        (folder / "P_JoleeH.tga").write_bytes(fixture.tga())
+        mdl, mdx = fixture.triangle("p_missionbb")
+        (folder / "p_missionbb.mdl").write_bytes(mdl)
+        (self.files["party"] / "Override" / "p_missionbb.mdx").write_bytes(mdx)
+        with self.assertRaisesRegex(ValueError, "MDL/MDX.*p_missionbb"):
+            self.build("redrob", "party", dry_run=True)
+        (folder / "p_missionbb.mdx").write_bytes(mdx)
+        self.build("redrob")
+        app.verify(self.dest, progress=lambda *_: None)
+        self.assertEqual({p.name for p in self.override.iterdir()},
+                         {"p_joleeh.tga", "p_missionbb.mdl", "p_missionbb.mdx"})
+
     def test_gear_cli_and_source_isolation(self):
         source = self.home / "Комплект K1.zip"
         weapon = "w_blstrpstl_003"

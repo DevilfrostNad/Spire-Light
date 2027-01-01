@@ -284,8 +284,13 @@ func modelResult(reset, motion bool, files map[string]string) string {
 	}
 	// Only count files that survived source priority and were actually
 	// installed, including the case where a browser renamed the download.
-	var profiles, masks int
+	var profiles, masks, meshes int
 	for name := range files {
+		if base, ok := strings.CutPrefix(name, "Override/"); ok && !strings.Contains(base, "/") && strings.HasSuffix(base, ".mdl") {
+			if _, paired := files[strings.TrimSuffix(name, ".mdl")+".mdx"]; paired {
+				meshes++
+			}
+		}
 		if strings.HasPrefix(name, "models/") && strings.HasSuffix(name, ".toml") {
 			profiles++
 		}
@@ -305,6 +310,16 @@ func modelResult(reset, motion bool, files map[string]string) string {
 		}
 		if motion && profiles > 0 {
 			summary += fmt.Sprintf(" · мимика %d", profiles)
+		}
+		return summary
+	}
+	if meshes > 0 {
+		summary := fmt.Sprintf("Подключено моделей — %d.", meshes)
+		if masks > 0 {
+			summary += fmt.Sprintf(" Масок — %d.", masks)
+		}
+		if motion && profiles > 0 {
+			summary += fmt.Sprintf(" Профилей мимики — %d.", profiles)
 		}
 		return summary
 	}

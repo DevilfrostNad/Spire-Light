@@ -129,6 +129,16 @@ class CharacterTest(unittest.TestCase):
         self.subject = "carth"
         w.main(self.args + ["--subject", "carth"])
 
+    def test_crew_pairs(self):
+        for subject, prefix in (("bastila", "p_bastila"), ("canderous", "p_cand"),
+                                ("jolee", "p_jolee"), ("juhani", "p_juhani"),
+                                ("mission", "p_mission")):
+            with self.subTest(subject=subject):
+                args = w.command("kjk", "profile.toml", subject)
+                self.assertEqual(args[args.index("--body") + 1], prefix + "bb")
+                self.assertEqual(args[args.index("--head") + 1], prefix + "h")
+                self.assertFalse(any("camera" in part for part in args))
+
     def test_mask_and_generated_profile(self):
         self.subject = "carth"
         self.portraits = "on"
