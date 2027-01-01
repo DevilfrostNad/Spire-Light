@@ -3,9 +3,11 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 
 from check_pace import interval, replay, simulation
 from compare_routes import locate
+from round_check import FINISH
 from run_chain import require
 
 
@@ -133,6 +135,47 @@ def prefix_check(origin, full, events, prefix, policy, start, entry=None):
     return result
 
 
+WRITE = re.compile(
+    r"spire-horde ms=([0-9]+) script=(heartbeat|start|reset|other) "
+    r"actor=(none|seat|party|outside) old=(unset|-?[0-9]+) new=(-?[0-9]+)")
+
+
+def write_summary(lines, prefix):
+    """Count assignments separately from changes. Never reproduce log lines."""
+    segment = prefix["interval"]
+    begin, stop = segment["start_ms"], prefix["stop_ms"]
+    current = segment["horde_at_entry"]
+    calls = segment["calls"]
+    bound = dict(zip(("heartbeat", "start", "reset"), SPAWN_SCRIPTS[:3]))
+    require(stop == begin + segment["duration_ms"] + 8, "Unexpected reporting boundary.")
+    previous = begin
+    finished = False
+    events = []
+    counts = {}
+    for line in lines:
+        if end := FINISH.fullmatch(line):
+            require(not finished and end.groups()[:2] == ("11", "11"),
+                    "Joined traces or wrong goal count.")
+            finished = True
+        if not line.startswith("spire-horde"):
+            continue
+        row = WRITE.fullmatch(line)
+        require(not finished and row, "Unexpected counter trace.")
+        clock, script, actor, old, new = row.groups()
+        clock, new = int(clock), int(new)
+        require(previous <= clock <= stop and clock % 8 == 0, "Invalid counter clock.")
+        require(old != "unset" and int(old) == current and -128 <= new <= 127,
+                "Incomplete or inconsistent counter history.")
+        counts[script] = counts.get(script, 0) + 1
+        if script in bound:
+            require(counts[script] <= calls[bound[script]], "More writes than script calls.")
+        events.append(dict(elapsed_ms=clock - begin, script=script, actor=actor, old=current, new=new))
+        current, previous = new, clock
+    require(finished and events and current == prefix["horde"], "Missing trace or unmatched final value.")
+    return dict(assignments=len(events), changes=sum(e["old"] != e["new"] for e in events),
+                writes_by_script=counts, events=events)
+
+
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("origin", type=Path)
@@ -141,7 +184,10 @@ if __name__ == "__main__":
     cli.add_argument("--start", type=int, required=True)
     cli.add_argument("--prefix", type=Path, help="Optional replay ending after goal 11.")
     cli.add_argument("--entry", type=Path, help="Matching prefix ending on the save at goal 10.")
+    cli.add_argument("--writes", action="store_true", help="Verify command-deck writes in the goal 11 log.")
     args = cli.parse_args()
+    if args.writes and not args.entry:
+        cli.error("--writes requires --entry and --prefix")
     if args.entry and not args.prefix:
         cli.error("--entry requires --prefix")
     facts, events, _ = replay(args.origin, args.policy, args.start)
@@ -151,4 +197,8 @@ if __name__ == "__main__":
         if args.entry:
             require(report["prefix"]["interval"]["horde_at_entry"] == report["checkpoints"][1]["horde"],
                     "Save reload and command-deck entry disagree.")
+            if args.writes:
+                with (args.prefix / "check.log").open(encoding="utf-8-sig") as file:
+                    lines = (line.rstrip("\r\n") for line in file)
+                    report["writes"] = write_summary(lines, report["prefix"])
     print(json.dumps(report, indent=2))

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from check_horde import POINTS, inspect, prefix_check, script_delta, value
+from check_horde import POINTS, inspect, prefix_check, script_delta, value, write_summary
 
 
 class HordeTest(unittest.TestCase):
@@ -79,6 +79,36 @@ class HordeTest(unittest.TestCase):
             self.assertRaises(ValueError, prefix_check, *args)
         with patch("check_horde.replay", return_value=(short, events, [])):
             self.assertRaisesRegex(ValueError, "request history", prefix_check, *args)
+
+    def test_write_history_distinguishes_assignments_from_changes(self):
+        report = dict(stop_ms=520, horde=1, interval=dict(
+            start_ms=80, duration_ms=432, horde_at_entry=9,
+            calls=dict(k_psta_spawnhb2=15, k_sta_spawnstart=3, k_sta_spawnreset=19)))
+        lines = [
+            "private local path",
+            "spire-horde ms=80 script=start actor=seat old=9 new=0",
+            "spire-horde ms=80 script=reset actor=outside old=0 new=0",
+            "spire-horde ms=512 script=heartbeat actor=none old=0 new=1",
+            "playthrough: 11 goals, 11 met, 0 blocked; 0.5 s of play; faults 0, "
+            "runaways 0, aborted 0, gaps 0, missing scripts 0",
+        ]
+        data = write_summary(lines, report)
+        self.assertEqual((data["assignments"], data["changes"]), (3, 2))
+        self.assertEqual(data["events"][-1]["elapsed_ms"], 432)
+        self.assertNotIn("private", str(data))
+        for bad in (lines[2:], lines[:-1], lines[:-2] + lines[-1:], lines + lines[1:2], lines + lines):
+            self.assertRaises(ValueError, write_summary, bad, report)
+        for part in ("11 goals", "11 met"):
+            self.assertRaisesRegex(ValueError, "goal count", write_summary,
+                                   lines[:-1] + [lines[-1].replace(part, "10" + part[2:])], report)
+        for before, after in (("ms=512", "ms=519"), ("ms=512", "ms=528"), ("ms=512", "ms=72"),
+                              ("old=0", "old=2"), ("old=0", "old=unset"), ("new=1", "new=128"),
+                              ("new=1", "new=0"), ("actor=none", "actor=name")):
+            edited = lines.copy()
+            edited[-2] = lines[-2].replace(before, after)
+            self.assertRaises(ValueError, write_summary, edited, report)
+        report["interval"]["calls"]["k_sta_spawnreset"] = 0
+        self.assertRaisesRegex(ValueError, "script calls", write_summary, lines, report)
 
     def test_selects_only_spawn_calls_and_checks_all_totals(self):
         def counters(n, h):
