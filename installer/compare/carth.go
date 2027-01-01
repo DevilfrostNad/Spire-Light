@@ -13,14 +13,15 @@ const (
 	Trask Subject = iota
 	Carth
 	PFHC01
+	PMHB05
 )
 
 func (cfg Config) portraitModels() (body, head string) {
 	if cfg.Subject == Carth {
 		return "p_carthbb", "p_carthh"
 	}
-	if cfg.Subject == PFHC01 {
-		return "pfbal", "pfhc01"
+	if player, ok := cfg.Subject.playerHead(); ok {
+		return player.body, player.head
 	}
 	return cfg.Uniform.body(), cfg.Uniform.head()
 }

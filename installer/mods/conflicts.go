@@ -52,6 +52,19 @@ func sourceTarget(dir, name string) string {
 	return ""
 }
 
+// StockTarget maps an entry from a verified pack's slash-separated inventory
+// to the same direct child KJK can load through Override or source conversion.
+func StockTarget(path string) string {
+	dir, name, ok := strings.Cut(path, "/")
+	if !ok || name == "" || strings.Contains(name, "/") {
+		return ""
+	}
+	if strings.EqualFold(dir, "Override") {
+		return name
+	}
+	return sourceTarget(strings.ToLower(dir), name)
+}
+
 // Check each directory once. The existing Nexus and globalcat checks are
 // limited to loose Override files. Only stock guards and the report also
 // consider the models and textures KJK brings in at launch.

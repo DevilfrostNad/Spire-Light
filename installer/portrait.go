@@ -77,6 +77,10 @@ func (s session) allowStockPFHC01() bool {
 	return s.effective().portraits && s.stockModelAvailable(mods.ReplacesPFHC01)
 }
 
+func (s session) allowStockPMHB05() bool {
+	return s.effective().portraits && s.stockModelAvailable(mods.ReplacesPMHB05)
+}
+
 // The uniform has a real roughness map, independent of the face presets.
 func (s session) allowStockUniform() bool {
 	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesRepublicUniform)
@@ -128,9 +132,7 @@ func (s session) stockModelAvailable(replaces func(string) bool) bool {
 			if !ok {
 				continue
 			}
-			// Match the Override directory without folding the pack path.
-			dir, name, ok := strings.Cut(path, "/")
-			if ok && strings.EqualFold(dir, "Override") && replaces(name) {
+			if name := mods.StockTarget(path); name != "" && replaces(name) {
 				return false
 			}
 		}
@@ -231,9 +233,9 @@ func (s session) runPortrait(ctx context.Context, subject compare.Subject, unifo
 		return "", err
 	}
 	var p portraitPlan
-	if subject == compare.PFHC01 {
+	if subject == compare.PFHC01 || subject == compare.PMHB05 {
 		if !s.base.Enhanced {
-			return "", fmt.Errorf("Для сравнения PFHC01 нужен движок Spire Light с поддержкой материалов.")
+			return "", fmt.Errorf("Для сравнения голов героя нужен движок Spire Light с поддержкой материалов.")
 		}
 		p = portraitPlan{materials: true}
 	} else if subject == compare.Carth {

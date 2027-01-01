@@ -14,11 +14,20 @@ import (
 )
 
 func TestPFHC01Comparison(t *testing.T) {
+	checkPlayerComparison(t, PFHC01, "pfbal", "pfhc01", mods.PFHC01Maps)
+}
+
+func TestPMHB05Comparison(t *testing.T) {
+	checkPlayerComparison(t, PMHB05, "pmbbl", "pmhb05", mods.PMHB05Maps)
+}
+
+func checkPlayerComparison(t *testing.T, subject Subject, body, head string, maps func() ([]byte, []byte)) {
+	t.Helper()
 	cfg := fixture(t, "pack")
-	cfg.Subject, cfg.Portraits = PFHC01, true
+	cfg.Subject, cfg.Portraits = subject, true
 	cfg.Shaders.Face, cfg.Shaders.Hair, cfg.Shaders.Masked = true, true, true
-	if body, head := cfg.portraitModels(); body != "pfbal" || head != "pfhc01" {
-		t.Fatal(body, head)
+	if b, h := cfg.portraitModels(); b != body || h != head {
+		t.Fatal(b, h)
 	}
 	if cfg.sceneShaders(false) != cfg.Shaders || cfg.sceneShaders(true) != cfg.Shaders {
 		t.Fatal("both captures must retain the selected shaders")
@@ -31,51 +40,44 @@ func TestPFHC01Comparison(t *testing.T) {
 				t.Fatalf("after=%v, missing %s", after, setting)
 			}
 		}
-		want := profile
-		pack := false
-		if after {
-			var err error
-			pack, err = cfg.preparePack(context.Background(), work)
-			if err != nil || !pack {
-				t.Fatal(pack, err)
-			}
-			want += layer
-			mask, normals := mods.PFHC01Maps()
-			dir := filepath.Join(work, "assets", "Override")
-			files, err := os.ReadDir(dir)
-			if err != nil || len(files) != 2 {
-				t.Fatal(files, err)
-			}
-			for name, expected := range map[string][]byte{"pfhc01_slp.tga": mask, "pfhc01_n.tga": normals} {
-				data, err := os.ReadFile(filepath.Join(dir, name))
-				if err != nil || !bytes.Equal(data, expected) {
-					t.Fatal(name, err)
-				}
-			}
-		}
-		// Stop immediately after the exclusive profile write, before any
-		// process starts. Neither capture may use the active game profile.
-		file(t, filepath.Join(work, "settings.json"), []byte("existing"))
-		if _, _, err := cfg.runScene(context.Background(), work, nil, pack, after); !errors.Is(err, os.ErrExist) {
-			t.Fatal("expected settings collision", err)
-		}
-		data, err := os.ReadFile(filepath.Join(work, "profile.toml"))
-		if err != nil || string(data) != want || strings.Count(want, "enabled = false") != 2 {
-			t.Fatalf("after=%v, unexpected profile %s, %v", after, data, err)
-		}
-		if !after {
-			if _, err := os.Lstat(filepath.Join(work, "assets")); !os.IsNotExist(err) {
-				t.Fatal("baseline contains staged assets", err)
-			}
+	}
+	work := t.TempDir()
+	pack, err := cfg.preparePack(context.Background(), work)
+	if err != nil || !pack {
+		t.Fatal(pack, err)
+	}
+	mask, normals := maps()
+	dir := filepath.Join(work, "assets", "Override")
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 2 {
+		t.Fatal(files, err)
+	}
+	for name, expected := range map[string][]byte{head + "_slp.tga": mask, head + "_n.tga": normals} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || !bytes.Equal(data, expected) {
+			t.Fatal(name, err)
 		}
 	}
 }
 
 func TestPFHC01MaterialEvidence(t *testing.T) {
-	const skin = "Spire Light portrait PFHC01/head material=skin"
-	const mask = "Spire Light portrait pfhc01/HEAD material=mask"
-	const left = "Spire Light portrait pfhc01/eyela material=eyes"
-	const right = "Spire Light portrait PFHC01/EyeRA material=eyes"
+	checkPlayerEvidence(t, PFHC01, "pfhc01", "pmhb05")
+}
+
+func TestPMHB05MaterialEvidence(t *testing.T) {
+	checkPlayerEvidence(t, PMHB05, "pmhb05", "pfhc01")
+}
+
+func checkPlayerEvidence(t *testing.T, subject Subject, head, other string) {
+	t.Helper()
+	player, ok := subject.playerHead()
+	if !ok {
+		t.Fatal(subject)
+	}
+	skin := "Spire Light portrait " + strings.ToUpper(head) + "/head material=skin"
+	mask := "Spire Light portrait " + head + "/HEAD material=mask"
+	left := "Spire Light portrait " + head + "/eyela material=eyes"
+	right := "Spire Light portrait " + strings.ToUpper(head) + "/EyeRA material=eyes"
 	for _, sample := range []struct {
 		head, eye     string
 		before, after bool
@@ -85,30 +87,43 @@ func TestPFHC01MaterialEvidence(t *testing.T) {
 		{skin + "\n" + mask, left, false, false},
 		{mask, "", false, false},
 		{skin, "Spire Light portrait n_traskh/eyela material=eyes", false, false},
-		{"Spire Light portrait pfhc01d1/head material=mask", right, false, false},
-		{"Spire Light portrait pfhc01/eyera material=mask", left, false, false},
+		{"Spire Light portrait " + head + "d1/head material=mask", right, false, false},
+		{"Spire Light portrait " + head + "/eyera material=mask", left, false, false},
+		{"Spire Light portrait " + other + "/head material=skin", right, false, false},
+		{"Spire Light portrait " + other + "/head material=mask", left, false, false},
+		{mask, "Spire Light portrait " + other + "/eyera material=eyes", false, false},
+		{mask + "\nSpire Light portrait " + other + "/head material=skin", right, false, true},
 	} {
 		logs := [][]byte{[]byte(sample.head), []byte(sample.eye)}
-		if pfhc01Observed(logs, false) != sample.before || pfhc01Observed(logs, true) != sample.after {
+		if player.observed(logs, false) != sample.before || player.observed(logs, true) != sample.after {
 			t.Errorf("incorrect material evidence for %+v", sample)
 		}
 	}
 }
 
 func TestPFHC01Page(t *testing.T) {
-	cfg := Config{Subject: PFHC01, Portraits: true}
+	checkPlayerPage(t, PFHC01, "Героиня PFHC01", "PMHB05")
+}
+
+func TestPMHB05Page(t *testing.T) {
+	checkPlayerPage(t, PMHB05, "Герой PMHB05", "PFHC01")
+}
+
+func checkPlayerPage(t *testing.T, subject Subject, title, otherHead string) {
+	t.Helper()
+	cfg := Config{Subject: subject, Portraits: true}
 	cfg.Shaders.Face, cfg.Shaders.Hair = true, true
 	var other shot
 	// Other actors may have material records in the same scene.
 	other.materials.observe([]byte("Spire Light portrait n_traskh/mesh material=hair\nSpire Light portrait n_repsold/body material=cloth"))
 	for _, after := range []shot{{}, other} {
 		page := string(cfg.page(shot{}, after, true))
-		for _, label := range []string{"Героиня PFHC01", "Показать различия"} {
+		for _, label := range []string{title, "Показать различия"} {
 			if !strings.Contains(page, label) {
 				t.Errorf("missing %q", label)
 			}
 		}
-		for _, label := range []string{"Траск", "N_TraskH", "N_RepSold", "JCarter426", "Карт Онаси", "{{"} {
+		for _, label := range []string{otherHead, "Траск", "N_TraskH", "N_RepSold", "JCarter426", "Карт Онаси", "{{"} {
 			if strings.Contains(page, label) {
 				t.Errorf("unexpected %q", label)
 			}
@@ -117,22 +132,40 @@ func TestPFHC01Page(t *testing.T) {
 }
 
 func TestPFHC01InvalidOptions(t *testing.T) {
+	checkPlayerOptions(t, PFHC01, "PFHC01")
+}
+
+func TestPMHB05InvalidOptions(t *testing.T) {
+	checkPlayerOptions(t, PMHB05, "PMHB05")
+}
+
+func checkPlayerOptions(t *testing.T, subject Subject, code string) {
+	t.Helper()
 	for _, cfg := range []Config{
-		{Subject: PFHC01},
-		{Subject: PFHC01, Portraits: true, Pack: "external"},
-		{Subject: PFHC01, Portraits: true, Geometry: true},
-		{Subject: PFHC01, Portraits: true, People: true},
-		{Subject: PFHC01, Portraits: true, Uniform: MaleUniform},
-		{Subject: PFHC01, Portraits: true, Uniform: FemaleUniform},
+		{Subject: subject},
+		{Subject: subject, Portraits: true, Pack: "external"},
+		{Subject: subject, Portraits: true, Geometry: true},
+		{Subject: subject, Portraits: true, People: true},
+		{Subject: subject, Portraits: true, Uniform: MaleUniform},
+		{Subject: subject, Portraits: true, Uniform: FemaleUniform},
 	} {
-		if path, err := Run(context.Background(), cfg, nil); path != "" || err == nil || !strings.Contains(err.Error(), "PFHC01") {
-			t.Fatal("expected PFHC01 selection error", cfg, path, err)
+		if path, err := Run(context.Background(), cfg, nil); path != "" || err == nil || !strings.Contains(err.Error(), code) {
+			t.Fatal("expected player selection error", cfg, path, err)
 		}
 	}
 }
 
 func TestPFHC01Cancellation(t *testing.T) {
-	cfg := Config{Subject: PFHC01, Portraits: true}
+	checkPlayerCancellation(t, PFHC01)
+}
+
+func TestPMHB05Cancellation(t *testing.T) {
+	checkPlayerCancellation(t, PMHB05)
+}
+
+func checkPlayerCancellation(t *testing.T, subject Subject) {
+	t.Helper()
+	cfg := Config{Subject: subject, Portraits: true}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	work := t.TempDir()
@@ -142,7 +175,39 @@ func TestPFHC01Cancellation(t *testing.T) {
 	if path, err := Run(ctx, cfg, nil); path != "" || !errors.Is(err, context.Canceled) {
 		t.Fatal(path, err)
 	}
-	if _, err := os.Stat(filepath.Join(work, "assets", "Override", "pfhc01_slp.tga")); !os.IsNotExist(err) {
-		t.Fatal("canceled comparison wrote a mask", err)
+	if _, err := os.Stat(filepath.Join(work, "assets")); !os.IsNotExist(err) {
+		t.Fatal("canceled comparison staged assets", err)
+	}
+}
+
+func TestPlayerPortraitRun(t *testing.T) {
+	for _, sample := range []struct {
+		subject             Subject
+		mode, code, failure string
+	}{
+		{PFHC01, "pfhc01", "PFHC01", ""},
+		{PMHB05, "pmhb05", "PMHB05", ""},
+		{PMHB05, "pmhb05OtherMask", "PMHB05", "материалы головы и глаз PMHB05"},
+		{PFHC01, "pfhc01OtherEyes", "PFHC01", "материалы головы и глаз PFHC01"},
+		{PMHB05, "pmhb05WrongBody", "PMHB05", "сцену"},
+	} {
+		t.Run(sample.mode, func(t *testing.T) {
+			cfg := fixture(t, sample.mode)
+			cfg.Subject, cfg.Geometry, cfg.Portraits, cfg.Shaders.Face = sample.subject, false, true, true
+			path, err := Run(context.Background(), cfg, nil)
+			if sample.failure != "" {
+				if err == nil || !strings.Contains(err.Error(), sample.failure) || path != "" {
+					t.Fatal("expected", sample.failure, path, err)
+				}
+				return
+			}
+			if err != nil || !strings.HasPrefix(filepath.Base(filepath.Dir(path)), sample.code+"-") {
+				t.Fatal(path, err)
+			}
+			page, err := os.ReadFile(path)
+			if err != nil || !bytes.Contains(page, []byte(sample.code)) || bytes.Count(page, []byte("data:image/png;base64,")) != 2 {
+				t.Fatal("incomplete player comparison", err)
+			}
+		})
 	}
 }

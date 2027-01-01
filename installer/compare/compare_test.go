@@ -47,9 +47,16 @@ func fake(mode string) int {
 		script = "wait world; tick 375; anim 3; wait 1500ms; wait 60f; dump start; quit"
 	}
 	carth := strings.HasPrefix(mode, "carth")
+	player := strings.HasPrefix(mode, "pfhc01") || strings.HasPrefix(mode, "pmhb05")
 	body, head, names := "n_repsold", "n_traskh", portraitNames
 	if carth {
 		body, head, names = "p_carthbb", "p_carthh", []string{"p_carthh.mdl", "p_carthh.mdx", "p_carthh01.tga"}
+	} else if player {
+		body, head = "pfbal", "pfhc01"
+		if strings.HasPrefix(mode, "pmhb05") {
+			body, head = "pmbbl", "pmhb05"
+		}
+		names = []string{head + "_slp.tga", head + "_n.tga"}
 	}
 	want := []string{"--profile", filepath.Join(work, "profile.toml"), "--lighting", "enhanced", "play", "--stage", "end_m01aa", "--body", body, "--head", head, "--walk", "--moves", "12s yaw 0", "--headless", "--size", "1280x720", "--cmds", script}
 	if !slices.Equal(os.Args[1:], want) {
@@ -59,11 +66,11 @@ func fake(mode string) int {
 	geometry, detail := "off", "off"
 	if after && strings.HasPrefix(mode, "people") {
 		detail = "people"
-	} else if after && !carth && mode != "pack" && !strings.HasPrefix(mode, "materials") {
+	} else if after && !carth && !player && mode != "pack" && !strings.HasPrefix(mode, "materials") {
 		geometry = "on"
 	}
 	materials := "off"
-	if after && (strings.HasPrefix(mode, "materials") || mode == "all" || mode == "peopleMixed") {
+	if player || after && (strings.HasPrefix(mode, "materials") || mode == "all" || mode == "peopleMixed") {
 		materials = "on"
 	}
 	for key, val := range map[string]string{
@@ -76,9 +83,9 @@ func fake(mode string) int {
 			return 4
 		}
 	}
-	if mode == "materials" || mode == "geometry" || carth {
+	if mode == "materials" || mode == "geometry" || carth || player {
 		shaders := os.Getenv("KJK_SHADER_DIR")
-		if after && mode == "materials" {
+		if player || after && mode == "materials" {
 			source, err := os.ReadFile(filepath.Join(shaders, "odyssey_ambient.wesl"))
 			if err != nil || !bytes.Contains(source, []byte("let portrait =")) {
 				return 41
@@ -98,7 +105,7 @@ func fake(mode string) int {
 		}
 	}
 	contents := profile
-	if after && (carth || mode == "pack" || mode == "both" || mode == "all" || mode == "peopleMixed") {
+	if after && (player || carth || mode == "pack" || mode == "both" || mode == "all" || mode == "peopleMixed") {
 		contents += layer
 		list, err := os.ReadDir(filepath.Join("assets", "Override"))
 		if err != nil || len(list) != len(names) {
@@ -148,6 +155,20 @@ func fake(mode string) int {
 		}
 		fmt.Fprintln(os.Stderr, "Spire Light portrait n_traskh/mesh-h material=hair\nSpire Light portrait n_repsold/untrusted_mesh material=cloth")
 	}
+	if player {
+		surface, eye, material := head, head, "skin"
+		if after {
+			material = "mask"
+			if mode == "pmhb05OtherMask" {
+				surface = "pfhc01"
+			}
+		}
+		if !after && !calibration && mode == "pfhc01OtherEyes" {
+			eye = "pmhb05"
+		}
+		log += fmt.Sprintf("Spire Light portrait %s/head material=%s\n", surface, material)
+		fmt.Fprintf(os.Stderr, "Spire Light portrait %s/eyera material=eyes\n", eye)
+	}
 	if log != "" {
 		if err := os.WriteFile(filepath.Join(dir, "kjk.log"), []byte(log), 0600); err != nil {
 			return 13
@@ -159,8 +180,8 @@ func fake(mode string) int {
 	"rtwp":{"mode":"kjk.kotor.classic_rtwp","me":{"rig":"OdysseyNative"}},
 	"characters":{"roster":[{"id":0,"who":"player 0","alive":true,"legs":"BOTH_STAND1","torso":"BOTH_STAND1","head_pitch":0,"head_yaw":0,"legs_yaw":90}]},
 	"pipelines":{"total":25,"failed":0,"waiting":0},"lighting":{"active":32}}}`
-	if carth && !(after && mode == "carthWrongBody") {
-		state = strings.Replace(state, "play n_repsold", "play p_carthbb", 1)
+	if (carth || player) && !(after && (mode == "carthWrongBody" || mode == "pmhb05WrongBody")) {
+		state = strings.Replace(state, "play n_repsold", "play "+body, 1)
 	}
 	if after {
 		for _, invalid := range []struct{ mode, from, to string }{

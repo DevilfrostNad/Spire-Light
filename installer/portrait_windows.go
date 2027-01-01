@@ -34,8 +34,14 @@ func (h *hub) portraitPage() {
 	h.btn(portraits, "runPFHC01", "Сравнить PFHC01", 762, 363, 188, 40, "", func() {
 		h.captureModel(compare.PFHC01, compare.NoUniform)
 	})
-	h.txt(portraits, "", "KJK запустится трижды. Отчёт откроется в браузере на этом компьютере.", 264, 417, 686, 24, 15, soft, false)
-	h.txt(portraits, "", "Снимки останутся в User\\Comparisons. Сохранения игры не используются.", 264, 443, 686, 24, 15, soft, false)
+	h.btn(portraits, "pmhb05", "", 264, 412, 220, 40, "", func() {
+		h.localPack(mods.PMHB05ID, mods.AddPMHB05, "Готовим материал PMHB05…", "Материал для исходной головы PMHB05. Статус в отчёте о конфликтах.")
+	})
+	h.txt(portraits, "", "PMHB05   ·   Стрижка и кожа", 494, 418, 251, 26, 16, snow, false)
+	h.btn(portraits, "runPMHB05", "Сравнить PMHB05", 762, 412, 188, 40, "", func() {
+		h.captureModel(compare.PMHB05, compare.NoUniform)
+	})
+	h.txt(portraits, "", "Три запуска без сохранений. Отчёт откроется в браузере из User\\Comparisons.", 264, 457, 686, 24, 15, soft, false)
 	h.btn(portraits, "", "К выбору моделей", 264, 490, 172, 43, "", func() { h.show(models) })
 	h.btn(portraits, "", "К графике", 446, 490, 122, 43, "", func() { h.show(video) })
 	h.btn(portraits, "", "Папка сравнений", 578, 490, 174, 43, "", func() {
@@ -88,11 +94,12 @@ func (h *hub) refreshPortrait() {
 		active = 1
 	}
 	enableWin.Call(h.fields["runPortrait"], active)
-	var heroine uintptr
+	var playerHead uintptr
 	if h.s.base.Enhanced {
-		heroine = 1
+		playerHead = 1
 	}
-	enableWin.Call(h.fields["runPFHC01"], heroine)
+	enableWin.Call(h.fields["runPFHC01"], playerHead)
+	enableWin.Call(h.fields["runPMHB05"], playerHead)
 	var carth uintptr
 	if h.s.carthPlan().available() {
 		carth = 1

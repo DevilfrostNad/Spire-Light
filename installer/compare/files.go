@@ -138,8 +138,8 @@ type asset struct {
 }
 
 func (cfg Config) preparePack(ctx context.Context, work string) (bool, error) {
-	if cfg.Subject == PFHC01 {
-		return preparePFHC01(ctx, work)
+	if player, ok := cfg.Subject.playerHead(); ok {
+		return player.prepare(ctx, work)
 	}
 	pack, uniform := cfg.Pack, cfg.Uniform
 	if pack == "" {

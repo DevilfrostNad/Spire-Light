@@ -21,6 +21,18 @@ func TestLivePFHC01Portrait(t *testing.T) {
 	if os.Getenv("SPIRE_LIVE_PFHC01") != "1" {
 		t.Skip("set SPIRE_LIVE_PFHC01=1 and SPIRE_LIVE_ROOT to a test installation")
 	}
+	livePlayerHead(t, compare.PFHC01, "PFHC01-", "Героиня PFHC01")
+}
+
+func TestLivePMHB05Portrait(t *testing.T) {
+	if os.Getenv("SPIRE_LIVE_PMHB05") != "1" {
+		t.Skip("set SPIRE_LIVE_PMHB05=1 and SPIRE_LIVE_ROOT to a test installation")
+	}
+	livePlayerHead(t, compare.PMHB05, "PMHB05-", "Герой PMHB05")
+}
+
+func livePlayerHead(t *testing.T, subject compare.Subject, prefix, title string) {
+	t.Helper()
 	root := os.Getenv("SPIRE_LIVE_ROOT")
 	if !filepath.IsAbs(root) {
 		t.Fatal("expected absolute installation path")
@@ -41,16 +53,16 @@ func TestLivePFHC01Portrait(t *testing.T) {
 			}
 		})
 	}
-	path, err := s.runPortrait(context.Background(), compare.PFHC01, compare.NoUniform, func(p int, msg string) {
+	path, err := s.runPortrait(context.Background(), subject, compare.NoUniform, func(p int, msg string) {
 		t.Logf("%d%% · %s", p, msg)
 	})
 	testOK(t, err)
-	if filepath.Dir(filepath.Dir(path)) != filepath.Join(root, "User", "Comparisons") || !strings.HasPrefix(filepath.Base(filepath.Dir(path)), "PFHC01-") {
+	if filepath.Dir(filepath.Dir(path)) != filepath.Join(root, "User", "Comparisons") || !strings.HasPrefix(filepath.Base(filepath.Dir(path)), prefix) {
 		t.Fatal("unexpected comparison location")
 	}
 	html, err := os.ReadFile(path)
 	testOK(t, err)
-	if bytes.Count(html, []byte("data:image/png;base64,")) != 2 || !bytes.Contains(html, []byte("Героиня PFHC01")) || bytes.Contains(html, []byte("://")) {
+	if bytes.Count(html, []byte("data:image/png;base64,")) != 2 || !bytes.Contains(html, []byte(title)) || bytes.Contains(html, []byte("://")) {
 		t.Fatal("expected two embedded portraits on an offline page")
 	}
 	t.Log(path)

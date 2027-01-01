@@ -379,6 +379,16 @@ func TestPFHC01SessionLayersAndReport(t *testing.T) {
 		}
 		delete(s.p.ModelFiles, "oVeRrIdE/"+name)
 	}
+	for path, blocks := range map[string]bool{
+		"Models/PFHC01.glb": true, "models/pfhc01.kjkmdl.toml": true, "textures/PFHC01d2.png": true,
+		"models/old/pfhc01.glb": false, "Textures/PFHC01.txi": false, "other/PFHC01.png": false,
+	} {
+		s.p.ModelFiles[path] = "source"
+		if s.allowStockPFHC01() == blocks || !s.allowStockCarth() {
+			t.Fatalf("incorrect source mapping for %s", path)
+		}
+		delete(s.p.ModelFiles, path)
+	}
 	s.p.ModelFiles["oVeRrIdE/P_CarthH.mdl"] = "Carth"
 	putTest(t, filepath.Join(s.root, localPack, "oVeRrIdE/P_CarthH.mdl"), "fixture")
 	check(on, false)
@@ -394,6 +404,45 @@ func TestPFHC01SessionLayersAndReport(t *testing.T) {
 	check(on, true)
 	testOK(t, mods.SetEnabled(s.root, mods.PFHC01ID, false))
 	check("", true)
+}
+
+func TestTwoPlayerMaterials(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	_, err := mods.AddPFHC01(s.root)
+	testOK(t, err)
+	_, err = mods.AddPMHB05(s.root)
+	testOK(t, err)
+	check := func(male, female bool) {
+		t.Helper()
+		layers, err := s.addonLayers()
+		testOK(t, err)
+		status, err := s.overlapReport(context.Background())
+		testOK(t, err)
+		if strings.Contains(layers, mods.PMHB05ID) != male || strings.Contains(layers, mods.PFHC01ID) != female ||
+			strings.Contains(status, "Материал PMHB05 включён") != male ||
+			strings.Contains(status, "Материал PFHC01 включён") != female {
+			t.Fatalf("materials %v %v, got %s\n%s", male, female, layers, status)
+		}
+	}
+	check(false, false)
+	s.p.Portraits = true
+	check(true, true)
+	s.p.K1R = true
+	check(false, false)
+	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
+	check(false, false)
+	s.p.UseOverride = false
+	check(true, true)
+	item := importTextureReplacement(t, s.root, "pmhb05d3.tga")
+	check(false, true)
+	testOK(t, mods.SetEnabled(s.root, item.ID, false))
+	check(true, true)
+	testOK(t, mods.SetEnabled(s.root, mods.PFHC01ID, false))
+	check(true, false)
+	testOK(t, mods.SetEnabled(s.root, mods.PMHB05ID, false))
+	check(false, false)
 }
 
 func TestRepublicTrimWithStockAndCustomModels(t *testing.T) {
