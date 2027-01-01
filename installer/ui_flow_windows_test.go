@@ -487,12 +487,14 @@ func TestSetupEXE(t *testing.T) {
 		button("Включить")
 		click("До и после")
 	}
-	click("Добавить маску Карта")
-	click("Отключить")
-	click("До и после")
-	click("К маске Карта")
-	button("Включить")
-	click("До и после")
+	for _, name := range []string{"Карта", "Траска"} {
+		click("Добавить маску " + name)
+		click("Отключить")
+		click("До и после")
+		click("К маске " + name)
+		button("Включить")
+		click("До и после")
+	}
 	click("Свет по маскам  ·  Выкл.")
 	click("Свет по маскам  ·  На паузе")
 	button("Свет по маскам  ·  Выкл.")

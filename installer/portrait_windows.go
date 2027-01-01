@@ -33,10 +33,13 @@ func (h *hub) portraitPage() {
 	h.btn(portraits, "carthHair", "", 264, 290, 220, 36, "", func() {
 		h.localPack(mods.CarthHairID, mods.AddCarthHair, "Добавляем маску волос…", "Маска только для исходной головы. Включите материалы портретов.")
 	})
-	h.btn(portraits, "maskFill", "", 494, 290, 240, 36, "", func() {
+	h.btn(portraits, "traskHair", "", 494, 290, 220, 36, "", func() {
+		h.localPack(mods.TraskHairID, mods.AddTraskHair, "Готовим маску Траска…", "Маска для исходной головы Траска. Включите «Кожа, глаза и волосы».")
+	})
+	h.btn(portraits, "maskFill", "", 724, 290, 226, 36, "", func() {
 		h.change(func(s *session) { s.p.MaskFill = !s.p.MaskFill })
 	})
-	h.txt(portraits, "maskStatus", "", 746, 295, 204, 27, 15, soft, false)
+	h.txt(portraits, "maskStatus", "", 685, 457, 265, 24, 15, soft, false)
 	for j, m := range playerMaterials {
 		y := 332 + 41*j
 		h.btn(portraits, m.key, "", 264, y, 220, 36, "", func() {
@@ -47,7 +50,7 @@ func (h *hub) portraitPage() {
 			h.captureModel(m.subject, compare.NoUniform)
 		})
 	}
-	h.txt(portraits, "", "Три запуска без сохранений. Отчёт откроется в браузере из User\\Comparisons.", 264, 457, 686, 24, 15, soft, false)
+	h.txt(portraits, "", "Три запуска без сохранений. Отчёт в User\\Comparisons.", 264, 457, 415, 24, 15, soft, false)
 	h.btn(portraits, "", "К выбору моделей", 264, 490, 172, 43, "", func() { h.show(models) })
 	h.btn(portraits, "", "К графике", 446, 490, 122, 43, "", func() { h.show(video) })
 	h.btn(portraits, "", "Папка сравнений", 578, 490, 174, 43, "", func() {
@@ -76,13 +79,17 @@ func (h *hub) refreshPortrait() {
 	h.active[h.fields["maskFill"]] = h.s.shaders().Masked
 	status := choose(h.s.p.MaskFill, choose(h.s.faceFill(), "Вкл.", "На паузе"), "Выкл.")
 	h.put("maskFill", "Свет по маскам  ·  "+status)
-	hint := "Для исходной головы"
+	hint := "Маски для исходных голов"
 	if !h.s.effective().portraits {
 		hint = "Включите материалы"
-	} else if !h.s.allowStockCarth() {
-		hint = "Маска Карта на паузе"
 	} else if h.s.p.MaskFill && !h.s.faceFill() {
 		hint = "Нужен свет на лицах"
+	} else if !h.s.allowStockCarth() && !h.s.allowStockTrask() {
+		hint = "Обе маски на паузе"
+	} else if !h.s.allowStockCarth() {
+		hint = "Маска Карта на паузе"
+	} else if !h.s.allowStockTrask() {
+		hint = "Маска Траска на паузе"
 	}
 	h.put("maskStatus", hint)
 	p := h.s.portraitPlan()

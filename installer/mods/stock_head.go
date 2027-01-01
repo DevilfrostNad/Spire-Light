@@ -15,6 +15,17 @@ func ReplacesCarthHead(name string) bool {
 	return strings.HasPrefix(name, "p_carthh01") && stockTexture(name)
 }
 
+// ReplacesTraskHead matches the unnumbered K1 head material and its maps.
+// The Republic uniform and inventory portrait can be replaced independently.
+func ReplacesTraskHead(name string) bool {
+	name = strings.ToLower(name)
+	switch name {
+	case "n_traskh.mdl", "n_traskh.mdx", "n_traskh.glb", "n_traskh.kjkmdl.toml":
+		return true
+	}
+	return replacesTexture(convertedTexture(name), "n_traskh")
+}
+
 // ReplacesPFHC01 covers the same head across all five alignment textures.
 // Inventory portraits (po_pfhc1*) are separate images, not model materials.
 func ReplacesPFHC01(name string) bool {
@@ -136,13 +147,15 @@ func stockTexture(name string) bool {
 // StockOptions allows individual stock materials in the runtime profile.
 // The zero value suppresses all stock materials without affecting other add-ons.
 type StockOptions struct {
-	Head, Uniform, Armor, WarDroid, Hawk, Suit, Rifle, PFHC01, PMHB05, PFHA01, Forge bool
+	Head, Trask, Uniform, Armor, WarDroid, Hawk, Suit, Rifle, PFHC01, PMHB05, PFHA01, Forge bool
 }
 
 func (s StockOptions) allows(id string) bool {
 	switch id {
 	case CarthHairID:
 		return s.Head
+	case TraskHairID:
+		return s.Trask
 	case RepublicTrimID:
 		return s.Uniform
 	case SithPlateID:
@@ -241,6 +254,9 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			name := resource.target
 			if wanted.Head && ReplacesCarthHead(name) {
 				wanted.Head = false
+			}
+			if wanted.Trask && ReplacesTraskHead(name) {
+				wanted.Trask = false
 			}
 			if wanted.Uniform && ReplacesRepublicUniform(name) {
 				wanted.Uniform = false

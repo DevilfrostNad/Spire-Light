@@ -13,6 +13,7 @@ var materialTitles = map[string]string{
 	mods.PMHB05ID:       "Герой PMHB05",
 	mods.PFHA01ID:       "Героиня PFHA01",
 	mods.CarthHairID:    "Волосы Карта",
+	mods.TraskHairID:    "Волосы Траска",
 	mods.RepublicTrimID: "Форма Республики",
 	mods.SithPlateID:    "Броня ситхов",
 	mods.WarDroidID:     "Боевые дроиды",
@@ -65,7 +66,8 @@ func (s session) planStock(ctx context.Context) (stockPlan, error) {
 		switch {
 		case !s.canUsePortraits():
 			plan.hint = "Для одежды, оружия и персонажей требуется PBR. Для лиц также включите «Кожа, глаза и волосы»."
-		case !s.effective().portraits && (missing[mods.PFHC01ID] || missing[mods.PMHB05ID] || missing[mods.PFHA01ID] || missing[mods.CarthHairID]):
+		case !s.effective().portraits && (missing[mods.PFHC01ID] || missing[mods.PMHB05ID] || missing[mods.PFHA01ID] ||
+			missing[mods.CarthHairID] || missing[mods.TraskHairID]):
 			plan.hint = "Для лиц включите «Кожа, глаза и волосы» в разделе «Графика»."
 		default:
 			plan.hint = "Пропущены материалы для моделей и текстур, которые уже заменены."

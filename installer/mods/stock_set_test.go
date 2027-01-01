@@ -13,10 +13,10 @@ import (
 func TestStockSetOrderAndRepeat(t *testing.T) {
 	root := t.TempDir()
 	all := StockOptions{
-		PFHC01: true, PMHB05: true, PFHA01: true, Head: true, Uniform: true, Armor: true,
+		PFHC01: true, PMHB05: true, PFHA01: true, Head: true, Trask: true, Uniform: true, Armor: true,
 		WarDroid: true, Suit: true, Rifle: true, Hawk: true, Forge: true,
 	}
-	want := []string{PFHC01ID, PMHB05ID, PFHA01ID, CarthHairID, RepublicTrimID, SithPlateID,
+	want := []string{PFHC01ID, PMHB05ID, PFHA01ID, CarthHairID, TraskHairID, RepublicTrimID, SithPlateID,
 		WarDroidID, BastilaSuitID, BlasterRifleID, HawkID, ForgeID}
 	if got := StockSet(all); !slices.Equal(got, want) || len(StockSet(StockOptions{})) != 0 {
 		t.Fatal(got)

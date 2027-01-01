@@ -18,6 +18,7 @@ var stockMaterials = [...]stockMaterial{
 	{PMHB05ID, AddPMHB05},
 	{PFHA01ID, AddPFHA01},
 	{CarthHairID, AddCarthHair},
+	{TraskHairID, AddTraskHair},
 	{RepublicTrimID, AddRepublicTrim},
 	{SithPlateID, AddSithPlate},
 	{WarDroidID, AddWarDroid},

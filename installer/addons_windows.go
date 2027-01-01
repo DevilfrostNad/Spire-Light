@@ -155,6 +155,7 @@ func (h *hub) refreshMods() {
 	for _, m := range playerMaterials {
 		h.put(m.key, choose(h.packIndex(m.id) >= 0, "К материалу "+m.name, "Добавить "+m.name))
 	}
+	h.put("traskHair", choose(h.packIndex(mods.TraskHairID) >= 0, "К маске Траска", "Добавить маску Траска"))
 	h.put("carthHair", choose(h.packIndex(mods.CarthHairID) >= 0, "К маске Карта", "Добавить маску Карта"))
 	h.put("containerPack", choose(h.packIndex(mods.ContainerID) >= 0, "К пакету звуков", "Добавить звуки K1"))
 	h.put("valleyHaze", choose(h.packIndex(mods.ValleyID) >= 0, "К пакету Коррибана", "Добавить Коррибан"))

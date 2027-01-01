@@ -8,12 +8,13 @@ import (
 
 func TestStockModelAndTextureSources(t *testing.T) {
 	root := t.TempDir()
-	all := StockOptions{Head: true, Uniform: true, Armor: true, WarDroid: true, Hawk: true, Suit: true, Rifle: true}
+	all := StockOptions{Head: true, Trask: true, Uniform: true, Armor: true, WarDroid: true, Hawk: true, Suit: true, Rifle: true}
 	effects := []struct {
 		id, model, texture, suffix string
 		only                       StockOptions
 	}{
 		{CarthHairID, "P_CarthH", "P_CarthH01", "_slp", StockOptions{Head: true}},
+		{TraskHairID, "N_TraskH", "N_TraskH", "_slp", StockOptions{Trask: true}},
 		{RepublicTrimID, "N_RepSold", "N_RepSold01", "_rm", StockOptions{Uniform: true}},
 		{SithPlateID, "N_SithSoldier", "N_SithSoldier03", "_rm", StockOptions{Armor: true}},
 		{WarDroidID, "C_DrdWar", "C_DrdWar04", "_rm", StockOptions{WarDroid: true}},
@@ -30,6 +31,7 @@ func TestStockModelAndTextureSources(t *testing.T) {
 	unrelated := map[string]string{
 		"mod.toml":             manifest("neighbors"),
 		"models/P_CarthBB.glb": "other", "models/N_RepSold_F.kjkmdl.toml": "other",
+		"models/N_TraskH01.glb": "other", "textures/PO_Trask.png": "portrait",
 		"models/M12aa_01q.glb": "sky", "textures/LEH_scre04.png": "other",
 		"textures/P_CarthH02.png": "other", "textures/N_RepSold02.png": "other",
 		"textures/N_SithSoldier02.png": "other", "textures/C_DrdWar02.png": "other",

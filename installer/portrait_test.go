@@ -324,6 +324,56 @@ func TestStockCarthAndMaskedFill(t *testing.T) {
 	}
 }
 
+func TestTraskHairSessionLayersAndReport(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	_, err := mods.AddTraskHair(s.root)
+	testOK(t, err)
+	_, err = mods.AddSithPlate(s.root)
+	testOK(t, err)
+	const on = "Маска Траска включена для исходной головы K1."
+	const paused = "Маска Траска на паузе. Она рассчитана на исходную голову"
+	const lighting = "Маска Траска на паузе. Включите «Кожа, глаза и волосы», Enhanced и PBR."
+	check := stockLayerCheck(t, &s, mods.TraskHairID, "Маска Траска", on)
+	check(lighting, true)
+	s.p.Portraits = true
+	check(on, true)
+	s.settings["display.pbr"] = "false"
+	check(lighting, false)
+	s.settings["display.pbr"], s.settings["display.lighting"] = "true", "classic"
+	check(lighting, false)
+	s.settings["display.lighting"] = "baked"
+	check(on, true)
+	s.p.K1R = true
+	check(paused, false)
+	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
+	check(paused, false)
+	s.p.UseOverride = false
+	check(on, true)
+
+	s.p.Characters, s.p.LocalModels = true, true
+	s.p.ModelFiles = map[string]string{"Override/N_RepSold01.tga": "uniform"}
+	putTest(t, filepath.Join(s.root, localPack, "Override/N_RepSold01.tga"), "fixture")
+	check(on, true)
+	s.p.ModelFiles["Override/N_TraskH_SLP.TGA"] = "mask"
+	putTest(t, filepath.Join(s.root, localPack, "Override/N_TraskH_SLP.TGA"), "fixture")
+	check(paused, true)
+	s.p.LocalModels, s.base.Models = false, true
+	s.base.Files = map[string]string{strings.TrimPrefix(modelDir, "App/") + "/override/N_TraskH.mdl": "head"}
+	putTest(t, filepath.Join(s.root, modelDir, "override/N_TraskH.mdl"), "fixture")
+	check(paused, true)
+	s.p.Characters = false
+	check(on, true)
+
+	replacement := importTextureReplacement(t, s.root, "N_TraskH.tga")
+	check(paused, true)
+	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
+	check(on, true)
+	testOK(t, mods.SetEnabled(s.root, mods.TraskHairID, false))
+	check("", true)
+}
+
 func TestPFHC01SessionLayersAndReport(t *testing.T) {
 	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
 		"display.lighting": "enhanced", "display.pbr": "true",

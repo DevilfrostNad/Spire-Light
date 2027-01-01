@@ -65,11 +65,15 @@ func (s session) portraitSource() (dir, prefix string, files map[string]string) 
 	return "", "", nil
 }
 
-// The mask fits the K1 stock UV layout only. Skip it for an external
-// game Override and whenever the selected character pack replaces Carth.
+// Each mask fits only the original K1 head's UV layout. Skip it for an
+// external Override or when the character pack replaces that head.
 // Separate addons are checked from their verified directories by mods.
 func (s session) allowStockCarth() bool {
 	return s.effective().portraits && s.stockModelAvailable(mods.ReplacesCarthHead)
+}
+
+func (s session) allowStockTrask() bool {
+	return s.effective().portraits && s.stockModelAvailable(mods.ReplacesTraskHead)
 }
 
 // Keep all alignment variants together, including the return to neutral.

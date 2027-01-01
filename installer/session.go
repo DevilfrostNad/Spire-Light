@@ -274,10 +274,13 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 		var available bool
 		ready, needs := s.canUsePortraits(), "Нужны улучшенное освещение и PBR."
 		switch item.ID {
-		case mods.CarthHairID:
+		case mods.CarthHairID, mods.TraskHairID:
 			ready, needs = s.effective().portraits, "Включите «Кожа, глаза и волосы», Enhanced и PBR."
 			title, original, active = "Маска Карта", "Она рассчитана на исходную голову", "включена для исходной головы K1."
 			available = stock.Head
+			if item.ID == mods.TraskHairID {
+				title, available = "Маска Траска", stock.Trask
+			}
 		case mods.PFHC01ID, mods.PMHB05ID, mods.PFHA01ID:
 			ready, needs = s.effective().portraits, "Включите «Кожа, глаза и волосы», Enhanced и PBR."
 			title, original, active = "Материал PFHC01", "Нужны исходная голова и все варианты её текстуры", "включён для исходной головы K1."
@@ -333,6 +336,7 @@ func (s session) stockOptions(enabled map[string]bool) mods.StockOptions {
 	use := func(id string) bool { return enabled == nil || enabled[id] }
 	return mods.StockOptions{
 		Head:     use(mods.CarthHairID) && s.allowStockCarth(),
+		Trask:    use(mods.TraskHairID) && s.allowStockTrask(),
 		PFHC01:   use(mods.PFHC01ID) && s.allowStockPFHC01(),
 		PMHB05:   use(mods.PMHB05ID) && s.allowStockPMHB05(),
 		PFHA01:   use(mods.PFHA01ID) && s.allowStockPFHA01(),
