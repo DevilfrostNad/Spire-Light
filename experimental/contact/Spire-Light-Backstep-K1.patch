@@ -1,0 +1,255 @@
+--- a/crates/game/src/cast.rs
++++ b/crates/game/src/cast.rs
+@@ -5231,7 +5231,10 @@
+         }
+         .then(|| {
+             let names = |at: usize| placed.ir.nodes.get(at).map(|n| n.name.as_str());
+-            crate::foot_plant::Legs::of(names, &rest_of(&placed.ir))
++            crate::foot_plant::Legs::of(names, &rest_of(&placed.ir)).map(|mut legs| {
++                legs.spire_fit(&placed.ir);
++                legs
++            })
+         })
+         .flatten();
+         let doll = match &look {
+@@ -10258,6 +10261,15 @@
+                     || acting.is_some_and(|a| a.origin == sim::combat::idle::ActingOrigin::Combat));
+             let fall = (fall.and_then(|fall| fall.layers(acted))).unwrap_or(Vec::new());
+             let on_feet = on_feet && fall.is_empty();
++            // The unarmed player on the Dantooine test route only.
++            figure.feet.spire_step(
++                own && on_feet && !odyssey_native && rules == SaberRules::Ja
++                    && !world_held && !armed && !readying && talk.is_none()
++                    && held.is_none() && acting.is_none() && paired.is_none()
++                    && grounding.is_some_and(|g| g.level.name().eq_ignore_ascii_case("danm14aa")),
++                at.state.legs.anim.name(),
++                ms,
++            );
+             body.drawn.extend(
+                 (paired.iter().chain(&fall))
+                     .map(|(clip, _, weight)| (clip.name().to_string(), *weight)),
+--- a/crates/game/src/foot_plant.rs
++++ b/crates/game/src/foot_plant.rs
+@@ -102,6 +102,7 @@
+ 
+ #[derive(Debug, Clone)]
+ struct Leg {
++    spire_points: Vec<Vec3>,
+     /// The thigh's ancestors, from the model's root down.
+     above: Vec<usize>,
+     thigh: usize,
+@@ -122,7 +123,74 @@
+     ["rthigh_g", "rshin_g", "rfoot_g"],
+ ];
+ 
++fn spire_limit() -> f32 {
++    static LIMIT: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
++    *LIMIT.get_or_init(|| {
++        match std::env::var("KJK_SPIRE_BACKSTEP_MM").ok().and_then(|v| v.parse::<u8>().ok()) {
++            Some(mm @ 1..=32) => f32::from(mm) * 0.001,
++            _ => 0.0,
++        }
++    })
++}
++
++// Build a small ankle-local envelope once. Only almost rigid vertices
++// predict the lowest point without reevaluating the skin during the pose.
++// The independent post-skin probe still measures all majority vertices.
++fn spire_envelope(ir: &asset_odyssey::model::ModelIr, foot: usize) -> Option<Vec<Vec3>> {
++    let mut points = Vec::new();
++    for mesh in &ir.meshes {
++        let Some(skin) = mesh.skin.as_ref().filter(|s| s.joints.contains(&foot)) else {
++            continue;
++        };
++        if !mesh.skinned || mesh.positions.len() > 100_000 {
++            return None;
++        }
++        let joint = skin.joints.iter().position(|&i| i == foot)?;
++        let bind = crate::scene::to_mat4(skin.inverse_binds.get(joint)?);
++        let mut seen = vec![false; mesh.positions.len()];
++        for &index in &mesh.indices {
++            let v = index as usize;
++            if std::mem::replace(seen.get_mut(v)?, true) {
++                continue;
++            }
++            let weights = skin.vertex_weights.get(v)?;
++            let slots = skin.vertex_joints.get(v)?;
++            let mut total = 0.0_f32;
++            let mut rigid = 0.0_f32;
++            for (&slot, &w) in slots.iter().zip(weights) {
++                if !w.is_finite() || w < 0.0 {
++                    return None;
++                }
++                total += w;
++                if usize::from(slot) == joint {
++                    rigid += w;
++                }
++            }
++            if total <= 0.0 || rigid < total * 0.98 {
++                continue;
++            }
++            let point = bind.transform_point3(Vec3::from_array(*mesh.positions.get(v)?));
++            if !point.is_finite() || point.length() > 0.5 || points.len() >= 256 {
++                return None;
++            }
++            points.push(point);
++        }
++    }
++    (points.len() >= 3).then_some(points)
++}
++
+ impl Legs {
++    pub(crate) fn spire_fit(&mut self, ir: &asset_odyssey::model::ModelIr) {
++        if spire_limit() > 0.0 && on_drawn_floors()
++            && (ir.name.eq_ignore_ascii_case("pmbbl") || ir.name.eq_ignore_ascii_case("pfbbl"))
++            && let Some(left) = spire_envelope(ir, self.sides[0].foot)
++            && let Some(right) = spire_envelope(ir, self.sides[1].foot)
++        {
++            self.sides[0].spire_points = left;
++            self.sides[1].spire_points = right;
++        }
++    }
++
+     /// The legs of a model whose node `i` is named `names[i]` and stands at
+     /// rest as `rest[i]` has it; none for a model without both, each node
+     /// hanging from the one before it (a droid's or a beast's legs).
+@@ -156,6 +224,7 @@
+             let ankle = model(foot);
+             let hip = model(thigh);
+             Some(Leg {
++                spire_points: Vec::new(),
+                 above,
+                 thigh,
+                 shin,
+@@ -371,6 +440,8 @@
+ /// was last eased (sim ms).
+ #[derive(Debug, Clone, Default)]
+ pub struct Feet {
++    spire_last_step: Option<f64>,
++    spire_share: f32,
+     drop: f32,
+     wanted: f32,
+     feet: [Foot; 2],
+@@ -406,6 +477,9 @@
+ /// No point from the model's skin is needed. Use KJK's nominal foot size.
+ #[derive(Debug, Clone, Copy, Default, serde::Serialize)]
+ struct ContactProbe {
++    spire_step: f32,
++    spire_rise: [f32; 2],
++    spire_points: [usize; 2],
+     ground: f32,
+     root_z: f32,
+     drawn: bool,
+@@ -415,10 +489,41 @@
+ 
+ #[derive(Debug, Clone, Copy, serde::Serialize)]
+ struct Sample {
++    hip: [f32; 3],
++    knee: [f32; 3],
+     ankle: [f32; 3],
+     // Heel, centre, toe. A missing trace is never a contact at zero.
+     sole: [[f32; 3]; 3],
+     floor: [Option<f32>; 3],
++}
++
++fn spire_gap(
++    points: &[Vec3],
++    ankle: Transform,
++    ground: f32,
++    floor: &mut dyn FnMut(Vec3, f32) -> Option<Floor>,
++) -> Option<f32> {
++    let mut trace = |at: Vec3| {
++        let start = Vec3::new(at.x, at.y, ground + TRACE_FROM_M);
++        floor(start, ground - SHEER_M).filter(|f| {
++            (f.z - ground).abs() <= 0.12 && f.normal.is_finite() && f.normal.z >= 0.94
++        })
++    };
++    let base = trace(ankle.translation)?;
++    let normal = base.normal;
++    let local_up = (ankle.rotation.inverse() * normal) * ankle.scale;
++    let low = points.iter().copied().min_by(|a, b| {
++        local_up.dot(*a).total_cmp(&local_up.dot(*b))
++    })?;
++    let at = ankle.transform_point(low);
++    let under = trace(at)?;
++    let delta = at - ankle.translation;
++    let estimate = base.z - (delta.x * normal.x + delta.y * normal.y) / normal.z;
++    if (estimate - under.z).abs() > 0.008 || normal.dot(under.normal) < 0.99 {
++        return None;
++    }
++    let gap = at.z - under.z;
++    (gap.is_finite() && gap >= -0.05).then_some(gap)
+ }
+ 
+ fn contact_probe() -> bool {
+@@ -445,6 +550,8 @@
+             .map(|f| f.z)
+     });
+     Sample {
++        hip: root.transform_point(chain.thigh.translation).to_array(),
++        knee: root.transform_point(chain.shin.translation).to_array(),
+         ankle: root.transform_point(at).to_array(),
+         sole: sole.map(|p| p.to_array()),
+         floor: heights,
+@@ -452,6 +559,27 @@
+ }
+ 
+ impl Feet {
++    pub(crate) fn spire_step(&mut self, eligible: bool, clip: &str, ms: f64) {
++        self.spire_share = 0.0;
++        if eligible && spire_limit() > 0.0 && on_drawn_floors() {
++            if clip == "BOTH_WALKBACK1" {
++                self.spire_last_step = Some(ms);
++                self.spire_share = 1.0;
++                return;
++            }
++            // Let the backstep blend out into the standing clip only.
++            if clip == "BOTH_STAND1" && let Some(last) = self.spire_last_step {
++                let elapsed = ms - last;
++                if (0.0..250.0).contains(&elapsed) {
++                    let t = ((elapsed as f32 - 60.0) / 190.0).clamp(0.0, 1.0);
++                    self.spire_share = 1.0 - t * t * (3.0 - 2.0 * t);
++                    return;
++                }
++            }
++        }
++        self.spire_last_step = None;
++    }
++
+     /// How far (metres) the body is lowered at `ms`: the drop eased toward
+     /// what the last planting wanted. Read before the body is posed, so
+     /// what is found from where it stands (a reach, an aim) makes up for it.
+@@ -558,6 +686,8 @@
+                 ground,
+                 root_z: root.translation.z,
+                 drawn: on_drawn_floors(),
++                spire_step: self.spire_share,
++                spire_points: legs.sides.each_ref().map(|leg| leg.spire_points.len()),
+                 ..ContactProbe::default()
+             }),
+             ..Planted::default()
+@@ -674,6 +804,24 @@
+                 + FOOT_HALF_M * short.sin() * stance_share(lift);
+             let rise = offset + self.drop + tilt_lift - lifted;
+             let tilt = Quat::from_rotation_arc(model_up, (to_model * up).normalize_or(model_up));
++            // Predict the deepest point after the existing tilt and rise.
++            // Re-trace that point so an edge cannot act like a long slope.
++            // Never feed this local adjustment back into root lowering.
++            let extra = if self.spire_share > 0.0 && share > 0.0 && !leg.spire_points.is_empty() {
++                let mut ankle = chain.ankle;
++                ankle.translation += model_up * rise;
++                ankle.rotation = (tilt * ankle.rotation).normalize();
++                let predicted = root.mul_transform(ankle);
++                let gap = spire_gap(&leg.spire_points, predicted, ground, floor);
++                let depth = gap.map_or(0.0, |d| (-d - 0.0015).clamp(0.0, spire_limit()));
++                depth * self.spire_share * share * stance_share(lift)
++            } else {
++                0.0
++            };
++            let rise = rise + extra;
++            if let Some(probe) = &mut planted.contact {
++                probe.spire_rise[side] = extra;
++            }
+             planted.offsets[side] = offset;
+             planted.tilts[side] = up.angle_between(Vec3::Z).to_degrees();
+             if rise.abs() < SETTLED && tilt.angle_between(Quat::IDENTITY) < SETTLED {

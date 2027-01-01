@@ -2,7 +2,7 @@
 import hashlib
 import unittest
 
-from build_contact import BOOTS, BOOTS_SHA, DROID, DROID_SHA, FAR, FAR_SHA, PATCH, PATCH_SHA, SUPPORT, SUPPORT_SHA, rules
+from build_contact import BOOTS, BOOTS_SHA, DROID, DROID_SHA, FAR, FAR_SHA, PATCH, PATCH_SHA, STEP, STEP_SHA, SUPPORT, SUPPORT_SHA, rules
 
 
 class ContactPatch(unittest.TestCase):
@@ -103,6 +103,27 @@ class ContactPatch(unittest.TestCase):
             rules(boots=True)
         self.assertEqual(rules(support=True, far=True, boots=True).SPIRE,
                          rules(support=True, far=True).SPIRE + ".boots." + BOOTS_SHA[:12])
+
+    def test_backstep_is_separate_from_root_and_base_build(self):
+        blob = STEP.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), STEP_SHA)
+        lines = blob.decode().splitlines()
+        self.assertEqual([s[6:] for s in lines if s.startswith("+++ b/")],
+                         ["crates/game/src/cast.rs", "crates/game/src/foot_plant.rs"])
+        added = "\n".join(s[1:] for s in lines if s.startswith("+") and not s.startswith("+++"))
+        for token in ('var("KJK_SPIRE_BACKSTEP_MM")', '1..=32', '_ => 0.0', 'on_drawn_floors()',
+                      'own && on_feet && !odyssey_native', '!armed', 'rules == SaberRules::Ja',
+                      '"danm14aa"', '"pmbbl"', '"pfbbl"', '"BOTH_WALKBACK1"', '"BOTH_STAND1"',
+                      '0.0..250.0', 'rigid < total * 0.98', 'let under = trace(at)?',
+                      'let rise = rise + extra', 'probe.spire_rise[side] = extra'):
+            self.assertIn(token, added)
+        for token in ('self.wanted =', 'self.drop =', 'transforms.write(', 'root.translation ='):
+            self.assertNotIn(token, added)
+        with self.assertRaises(ValueError):
+            rules(support=True, far=True, step=True)
+        base = rules(support=True, far=True, boots=True)
+        self.assertEqual(rules(support=True, far=True, boots=True, step=True).SPIRE,
+                         base.SPIRE + ".step." + STEP_SHA[:12])
 
     def test_private_version(self):
         build = rules()
