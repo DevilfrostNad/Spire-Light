@@ -46,7 +46,7 @@
 
 ## Новое в исходниках
 
-**[1.5 Preview 2 для Windows x64](docs/preview-1.5-2.md#проверка-сборки)** · [EXE и SHA256SUMS в GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53141867083) · Тестовая сборка для ручной установки.
+**[1.5 Preview 2 для Windows x64](docs/preview-1.5-2.md#проверка-сборки)** · [EXE и SHA256SUMS в GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53144374966) · Тестовая сборка для ручной установки.
 
 В **Графика** появилась [отдельная подсветка волос](docs/preview-1.5-2.md#пряди-бастилы). На Дантуине её можно увидеть на верхних прядях Бастилы и у виска. По умолчанию она выключена.
 
