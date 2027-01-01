@@ -7,13 +7,15 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 PATCH = Path(__file__).with_name("Spire-Light-Speech-K1.patch")
 PATCH_SHA = "a86e2888e13ee739dcb3fd858e554242ba7b2068340b1ec1225149bb881f12e4"
+HERO = PATCH.parent / "player" / "Hero-Lids-K1.patch"
+HERO_SHA = "8f202c53f847578700b22aebb3efb2f8b1ae3f7b1cec5f0da1e3bee0bd1ebe4c"
 
 
 def rules():
     spec = importlib.util.spec_from_file_location("speech_engine", ROOT / "installer/engine/build.py")
     build = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(build)
-    build.SPIRE += "-speech." + PATCH_SHA[:12]
+    build.SPIRE += "-speech." + PATCH_SHA[:12] + ".lids." + HERO_SHA[:12]
     return build
 
 
@@ -29,6 +31,7 @@ def main():
         stage.mkdir()
         build.checkout(source)
         build.apply_checked(source, PATCH, PATCH_SHA, "speech")
+        build.apply_checked(source, HERO, HERO_SHA, "PFHC01 eyelids")
         build.compile_player(source, stage)
         build.smoke(stage, work)
         build.pack(stage, out)

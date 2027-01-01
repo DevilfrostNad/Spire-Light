@@ -1,0 +1,49 @@
+diff --git a/crates/game/src/model_file.rs b/crates/game/src/model_file.rs
+--- a/crates/game/src/model_file.rs
++++ b/crates/game/src/model_file.rs
+@@ -42,7 +42,7 @@
+ pub fn load(resolver: &Resolver, model: &str) -> Option<Settings> {
+     let name = model.to_ascii_lowercase();
+     if resolver.game == vfs::Game::Kotor1
+-        && matches!(name.as_str(), "n_traskh" | "p_carthh" | "p_bastilah")
++        && matches!(name.as_str(), "n_traskh" | "p_carthh" | "p_bastilah" | "pfhc01")
+         && [ResType::MDL, ResType::MDX].into_iter().all(|kind| {
+             resolver.find(&name, kind).is_some_and(|asset| {
+                 asset.layer.rank == vfs::resolver::Rank::Key
+@@ -52,7 +52,10 @@
+     {
+         // An imported head still uses the original owner check below.
+         // Never attach user-supplied settings to an installed model.
+-        let speech = std::env::var("KJK_SPIRE_SPEECH").as_deref() == Ok("on");
++        // The player listens in K1 dialogue. Do not opt the hero into
++        // coarticulation when enabling the three speaking companions.
++        let speech = name != "pfhc01"
++            && std::env::var("KJK_SPIRE_SPEECH").as_deref() == Ok("on");
+         let eyelids = if std::env::var("KJK_SPIRE_LIDS").as_deref() == Ok("on") {
+             LidGain::new(1.08, 30.0)
+         } else {
+@@ -111,8 +114,23 @@
+                 .iter()
+                 .find(|n| n.name.eq_ignore_ascii_case(&track.node))
+             {
++                let mut changed = 0usize;
+                 for (_, key) in &mut Arc::make_mut(&mut result).tracks[i].orientations {
+-                    *key = gain.turn(node.rotation, *key);
++                    let before = *key;
++                    *key = gain.turn(node.rotation, before);
++                    if *key != before {
++                        changed += 1;
++                    }
++                }
++                // The test player distinguishes binding a preset from
++                // changing actual orientation keys on each eyelid.
++                if model.name.eq_ignore_ascii_case("pfhc01")
++                    && matches!(clip.name.to_ascii_lowercase().as_str(), "pause1" | "listen" | "tlknorm")
++                {
++                    bevy::log::info!(
++                        "Spire Light eyelids pfhc01 clip={} node={} changed={changed}/{}",
++                        clip.name, track.node, track.orientations.len()
++                    );
+                 }
+             }
+         }
