@@ -196,8 +196,14 @@ func scan(source string, zipFile *zip.ReadCloser, verify bool, nx *nexusImport) 
 	if nx != nil {
 		return nx.convert(parts)
 	}
-	if !manifest {
-		if verify || zipFile != nil || len(dirs) != 0 {
+	if !manifest && !verify && zipFile != nil {
+		var err error
+		parts, err = cockpitZIP(parts, dirs, total)
+		if err != nil {
+			return nil, err
+		}
+	} else if !manifest {
+		if verify || len(dirs) != 0 {
 			return nil, errors.New("Не найден mod.toml. Выберите папку или ZIP одного мода KJK для KOTOR I.")
 		}
 		var err error
@@ -343,5 +349,8 @@ func packWith(source, dest string, nx *nexusImport) (installed, error) {
 	}
 	item.Entry, err = metadata(meta.Bytes())
 	item.Digest = hex.EncodeToString(digest.Sum(nil))
+	if err == nil {
+		err = item.checkCockpit()
+	}
 	return item, err
 }

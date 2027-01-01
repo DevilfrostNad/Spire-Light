@@ -33,7 +33,7 @@ func (h *hub) modPages() {
 		}
 	})
 	h.btn(addons, "", "Из ZIP…", 854, 272, 96, 40, "", func() {
-		if file := desktop.Zip(h.hwnd, "Архив мода KJK"); file != "" {
+		if file := desktop.Zip(h.hwnd, "Мод KJK или High Quality Cockpit Skyboxes 1.0"); file != "" {
 			h.importMod(file)
 		}
 	})
