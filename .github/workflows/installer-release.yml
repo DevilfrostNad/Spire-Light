@@ -82,6 +82,31 @@ jobs:
           python -B supplements/package.py --out out
           if ($LASTEXITCODE) { exit 1 }
           Copy-Item -LiteralPath '../experimental/detail/Spire-Light-Detail.html' -Destination 'out/Spire-Light-Detail.html'
+      - name: Verify the single installer checksum
+        working-directory: installer/out
+        run: |
+          $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
+          $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          $lines = @(Get-Content -LiteralPath SHA256SUMS)
+          if ($lines.Count -ne 1 -or $lines[0] -cne "$sha  $file") {
+            throw 'Unexpected installer checksum or file list'
+          }
+          "Build $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "    $sha  $file" >> $env:GITHUB_STEP_SUMMARY
+      - name: Save the test installer without creating a release
+        if: github.event_name != 'workflow_dispatch' || !inputs.publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: spire-light-preview2-windows-x64
+          path: |
+            installer/out/Spire-Light-Setup-1.5.0-preview.2-x64.exe
+            installer/out/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+      - name: Include the optional downloads in the release checksums
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        working-directory: installer
+        run: |
           foreach ($name in 'Spire-Light-Detail.html','sl-hills-1.0.0.zip','sl-panels-1.0.0.zip') {
             $hash = (Get-FileHash -LiteralPath "out/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
             [IO.File]::AppendAllText((Join-Path $PWD 'out/SHA256SUMS'), "$hash  $name" + [char]10, [Text.Encoding]::ASCII)
