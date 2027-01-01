@@ -66,6 +66,29 @@ function compare(mode, body, samples) {
   return {mode, body, runs:runs.length, hp:runs[0].at(-1).hp, differingHashes};
 }
 
+// The last sample is the live reference with motion. The first two
+// replay that input with the visual corrections off, then on.
+function compareReplay(mode, body, samples) {
+  ok(samples.length === 3, 'Нужны два повтора и исходный бой');
+  const result = compare(mode, body, samples);
+  ok(!result.differingHashes.length, 'Состояния игры в повторах расходятся');
+  for (const [i, run] of samples.entries()) {
+    for (const label of Object.keys(ticks)) {
+      const {sim, pipelines} = run[label].facts;
+      const replay = i < 2;
+      ok(sim.source === (replay ? 'replay' : 'live') &&
+         (replay && label === 'final' ? sim.replay_matched === true :
+          sim.replay_matched == null || (replay && sim.replay_matched === true)),
+         label + ' — проверьте источник команд и совпадение повтора');
+      ok(Array.isArray(sim.script_faults) && !sim.script_faults.length &&
+         sim.dropped_ms === 0 && sim.cap_hits === 0 && count(pipelines.total) &&
+         pipelines.total > 0 && pipelines.waiting === 0,
+         label + ' — проверьте скрипты, время и готовность отрисовки');
+    }
+  }
+  return {...result, replayMatched:true};
+}
+
 function read(directory) {
   return Object.fromEntries(Object.keys(ticks).map(key => {
     const file = path.join(directory, key + '.json');
@@ -75,11 +98,12 @@ function read(directory) {
   }));
 }
 
-module.exports = {compare, ticks};
+module.exports = {compare, compareReplay, ticks};
 if (require.main === module) {
   try {
-    const [mode, body, ...dirs] = process.argv.slice(2);
-    console.log(JSON.stringify(compare(mode, body, dirs.map(read))));
+    const replay = process.argv[2] === '--replay';
+    const [mode, body, ...dirs] = process.argv.slice(replay ? 3 : 2);
+    console.log(JSON.stringify((replay ? compareReplay : compare)(mode, body, dirs.map(read))));
   } catch (e) {
     console.error(e instanceof SyntaxError || e.code ? 'Проверьте файлы замеров' : e.message);
     process.exitCode = 1;

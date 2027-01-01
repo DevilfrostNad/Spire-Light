@@ -1,7 +1,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {compare, ticks} = require('./check-duel.cjs');
+const {compare, compareReplay, ticks} = require('./check-duel.cjs');
 
 function run(motion, classic = false) {
   return Object.fromEntries(Object.entries(ticks).map(([label,tick]) => {
@@ -19,6 +19,39 @@ function run(motion, classic = false) {
     }}];
   }));
 }
+
+function replays() {
+  const cases = [run(false, true), run(true, true), run(true, true)];
+  for (const [i, sample] of cases.entries()) {
+    for (const [label, {facts}] of Object.entries(sample)) {
+      Object.assign(facts.sim, {source:i === 2 ? 'live' : 'replay', cap_hits:0,
+        dropped_ms:0, script_faults:[], replay_matched:i < 2 && label === 'final' ? true : null});
+      Object.assign(facts.pipelines, {total:2, waiting:0});
+    }
+  }
+  return cases;
+}
+
+test('two matching K1 replays and their live reference', () => {
+  const samples = replays();
+  assert.equal(compareReplay('classic','pfbbl',samples).replayMatched, true);
+  assert.throws(() => compareReplay('classic','pfbbl',samples.slice(0,2)));
+});
+
+for (const [name, change] of Object.entries({
+  'missing acknowledgement': s => delete s[0].final.facts.sim.replay_matched,
+  'early divergence': s => s[1].start.facts.sim.replay_matched = false,
+  'wrong order': s => s.reverse(),
+  'third replay': s => s[2] = s[1],
+  'state mismatch': s => s[1].next.facts.sim.hash = 'b'.repeat(64),
+  'time loss': s => s[0].start.facts.sim.dropped_ms = 8,
+  'still rendering': s => s[1].action.facts.pipelines.waiting = 1,
+  'script faults': s => s[2].late.facts.sim.script_faults.push('fault')
+})) test('reject replay with ' + name, () => {
+  const samples = replays();
+  change(samples);
+  assert.throws(() => compareReplay('classic','pfbbl',samples));
+});
 
 test('JA with and without motion', () => {
   assert.deepEqual(compare('ja','pfbbl',[run(false),run(true)]),
