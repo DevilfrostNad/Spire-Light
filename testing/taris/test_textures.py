@@ -65,6 +65,26 @@ class TextureChecks(unittest.TestCase):
         fx["held"].clear()
         t.state(facts, "finish", "ja")
 
+    def test_classic_beam(self):
+        for label in t.CLASSIC_SHOTS:
+            facts = sample(label)
+            self.assertRaises(ValueError, t.state, facts, label, "ja")
+            facts["duel"]["rules"] = "advanced"
+            facts["rtwp"]["mode"] = "kjk.kotor.classic_rtwp"
+            active = label in ("s1", "s2", "s3")
+            if active:
+                self.assertRaises(ValueError, t.state, facts, label, "classic")
+            else:
+                t.state(facts, label, "classic")
+            spray = ["emitter", ["fx_drain"], None, None, 3]
+            fx = facts["script_fx"]
+            fx["held"].append("vfx/v_bem_drainlife")
+            fx["live"].append(dict(model="v_drain_dur", sprays=[spray]))
+            if active:
+                t.state(facts, label, "classic")
+                spray[-1] = 0
+            self.assertRaises(ValueError, t.state, facts, label, "classic")
+
     def test_red(self):
         class Image:
             def crop(self, box):
@@ -77,6 +97,8 @@ class TextureChecks(unittest.TestCase):
         im = Image()
         self.assertEqual(t.red_count(im), 2)
         self.assertEqual(im.box, (300, 180, 630, 260))
+        self.assertEqual(t.red_count(im, "classic"), 2)
+        self.assertEqual(im.box, (300, 253, 630, 310))
 
     def test_incomplete_or_different(self):
         dirs = [Path(str(i)) for i in range(5)]
