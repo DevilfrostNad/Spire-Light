@@ -37,6 +37,53 @@ CYCLE_SCRIPT = SCRIPT.removesuffix("quit") + (
 )
 
 
+HOLD_SCRIPT = (
+    "wait world; wait 2500ms; await /pipelines/waiting == 0 15s; dump ready; "
+    "ui keys hold F7; wait 500ms; dump first; wait 1500ms; dump held; ui keys up F7; wait 500ms; dump released; "
+    "ui open options_combat; wait 30f; dump opened; ui keys hold F7; wait 1s; dump blocked; "
+    "ui close; wait 1s; dump crossed; ui keys up F7; wait 500ms; dump closed; "
+    "ui keys hold F7; wait 500ms; dump second; wait 1500ms; dump returned; ui keys up F7; wait 500ms; dump end; quit"
+)
+
+
+def check_hold(run, mode):
+    meta = json.loads((run / "manifest.json").read_bytes())
+    require(meta["headless"] is True and meta["script"] == HOLD_SCRIPT and meta["render_adapter"],
+            "different input script or missing renderer")
+    other = "ja" if mode == "classic" else "classic"
+    movement = {"classic": ("GroundNav", "OdysseyNative"), "ja": ("JaDefault", "JaHybrid")}
+    frame = tick = -1
+    for name in ("ready", "first", "held", "released", "opened", "blocked", "crossed", "closed",
+                 "second", "returned", "end"):
+        shot = json.loads((run / (name + ".json")).read_bytes())
+        facts = shot["facts"]
+        sim, rt, pipes = (facts[k] for k in ("sim", "rtwp", "pipelines"))
+        require(shot["frame"] > frame and sim["tick"] > tick and sim["source"] == "live"
+                and sim["module"] == "tar_m02ac" and sim["script_faults"] == [] and sim["cap_hits"] == 0,
+                f"{name}: inconsistent world state")
+        frame, tick = shot["frame"], sim["tick"]
+        require(pipes["total"] > 0 and pipes["failed"] == pipes["waiting"] == 0,
+                f"{name}: renderer not ready")
+        expected = ["options_combat"] if name in ("opened", "blocked") else []
+        require(facts["ui"]["screens"] == expected, f"{name}: unexpected menu state")
+        active = mode if name in ("ready", "second", "returned", "end") else other
+        me = rt["me"]
+        require(facts["duel"]["rules"] == RULES[mode][0] and rt["mode"] == RULES[active][1]
+                and (me["locomotion"], me["rig"]) == movement[active] and me["hp"] > 0,
+                f"{name}: incorrect combat mode or character state")
+    # Two snapshots can miss an even number of extra toggles. Check the
+    # whole log, including initial activation when starting in Classic.
+    key = "the combat modes in use changed "
+    log = (run / "kjk.log").read_text(encoding="utf-8-sig")
+    events = [line.partition(key)[2] for line in log.splitlines() if key in line]
+    start = 'modes=["kjk.kotor.classic_rtwp"]'
+    expected = [start, "modes=[]"]
+    if mode == "classic":
+        expected.append(start)
+    require(events == expected, "missing or extra combat mode change")
+    return {"start": mode, "during": other, "finish": mode, "switches": 2}
+
+
 def check(run, mode, cycle=False):
     require(not cycle or mode == "ja", "start the F7 test in JA")
     meta = json.loads((run / "manifest.json").read_bytes())
@@ -80,17 +127,19 @@ def check(run, mode, cycle=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--script", action="store_true")
-    parser.add_argument("--cycle", action="store_true", help="switch JA to Classic and back with F7")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--hold", action="store_true", help="hold F7 in play and across menu close")
+    action.add_argument("--cycle", action="store_true", help="switch JA to Classic and back with F7")
     parser.add_argument("--mode", choices=RULES)
     parser.add_argument("run", nargs="?", type=Path)
     args = parser.parse_args()
     if args.script:
-        print(CYCLE_SCRIPT if args.cycle else SCRIPT)
+        print(HOLD_SCRIPT if args.hold else CYCLE_SCRIPT if args.cycle else SCRIPT)
         return
     if not args.run or not args.mode:
         parser.error("provide a run directory and --mode, or use --script")
     try:
-        print(check(args.run, args.mode, args.cycle))
+        print(check_hold(args.run, args.mode) if args.hold else check(args.run, args.mode, args.cycle))
     except (ValueError, KeyError, TypeError, IndexError, OSError) as exc:
         parser.error(str(exc))
 

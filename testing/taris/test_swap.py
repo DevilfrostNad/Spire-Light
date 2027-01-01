@@ -40,6 +40,39 @@ class WeaponSwapTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.run_dir = Path(tmp.name)
 
+    def test_hold_across_menu(self):
+        run = self.run_dir
+        (run / "manifest.json").write_text(json.dumps({
+            "script": swap.HOLD_SCRIPT, "render_adapter": "test", "headless": True}))
+        self.assertEqual(swap.HOLD_SCRIPT.count("ui keys hold F7"), 3)
+        self.assertEqual(swap.HOLD_SCRIPT.count("ui keys up F7"), 3)
+        classic = {"mode": "kjk.kotor.classic_rtwp",
+                   "me": {"locomotion": "GroundNav", "rig": "OdysseyNative", "hp": 1}}
+        ja = {"mode": None, "me": {"locomotion": "JaDefault", "rig": "JaHybrid", "hp": 1}}
+        on = 'the combat modes in use changed modes=["kjk.kotor.classic_rtwp"]\n'
+        off = 'the combat modes in use changed modes=[]\n'
+        for mode, start, other, log in (("ja", ja, classic, on + off),
+                                        ("classic", classic, ja, on + off + on)):
+            for i, name in enumerate(("ready", "first", "held", "released", "opened", "blocked",
+                                      "crossed", "closed", "second", "returned", "end")):
+                facts = {"sim": {"tick": i, "module": "tar_m02ac", "source": "live",
+                                 "script_faults": [], "cap_hits": 0},
+                         "pipelines": {"total": 1, "failed": 0, "waiting": 0},
+                         "duel": {"rules": swap.RULES[mode][0]}, "rtwp": other if 1 <= i <= 7 else start,
+                         "ui": {"screens": ["options_combat"] if i in (4, 5) else []}}
+                (run / (name + ".json")).write_text(json.dumps({"frame": i, "facts": facts}))
+            (run / "kjk.log").write_text(log)
+            self.assertEqual(swap.check_hold(run, mode)["switches"], 2)
+            (run / "kjk.log").write_text(log + off + on)
+            with self.assertRaisesRegex(ValueError, "extra combat"):
+                swap.check_hold(run, mode)
+            (run / "kjk.log").write_text(log)
+            crossed = json.loads((run / "crossed.json").read_bytes())
+            crossed["facts"]["rtwp"] = start
+            (run / "crossed.json").write_text(json.dumps(crossed))
+            with self.assertRaisesRegex(ValueError, "crossed: incorrect"):
+                swap.check_hold(run, mode)
+
     def test_normal_routes(self):
         self.assertEqual(swap.SCRIPT.count("ui click 897 547"), 2)
         self.assertNotIn("ui press", swap.SCRIPT)
