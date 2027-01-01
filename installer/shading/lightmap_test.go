@@ -56,8 +56,8 @@ func TestAllGuardsUseOneCheckedFolder(t *testing.T) {
 	base := t.TempDir()
 	plain := func(os.FileInfo) bool { return false }
 	seen := map[string]bool{}
-	for i := 0; i < 64; i++ {
-		g := Guards{Lightmap: i&1 != 0, Room: i&2 != 0, Water: i&4 != 0, Layers: i&8 != 0, Metal: i&16 != 0, Face: i&32 != 0}
+	for i := 0; i < 128; i++ {
+		g := Guards{Lightmap: i&1 != 0, Room: i&2 != 0, Water: i&4 != 0, Layers: i&8 != 0, Metal: i&16 != 0, Face: i&32 != 0, Hair: i&64 != 0}
 		var cmd exec.Cmd
 		if g.Layers {
 			cmd.Env = []string{"KJK_LEGACY_BLEND_MERGE=0", "KJK_SPIRE_LAYER_GUARD=on"}
@@ -80,13 +80,13 @@ func TestAllGuardsUseOneCheckedFolder(t *testing.T) {
 			t.Fatal("shared folder")
 		}
 		seen[folder] = true
-		for file, required := range map[string]bool{fileName: g.Lightmap, ambientName: g.Room || g.Metal || g.Face, waterName: g.Water, layersName: g.Layers} {
+		for file, required := range map[string]bool{fileName: g.Lightmap, ambientName: g.Room || g.Metal || g.Face || g.Hair, waterName: g.Water, layersName: g.Layers} {
 			_, err := os.Stat(filepath.Join(folder, file))
 			if required != (err == nil) {
 				t.Fatal(g, file, err)
 			}
 		}
-		if g.Room || g.Metal || g.Face || g.Water || g.Layers {
+		if g.Room || g.Metal || g.Face || g.Hair || g.Water || g.Layers {
 			file := ambientName
 			if g.Water {
 				file = waterName
@@ -151,6 +151,25 @@ func TestLoadOnlyEmbeddedShader(t *testing.T) {
 	reject(linked)
 	if body, err := os.ReadFile(path); err != nil || !bytes.Equal(body, changed) {
 		t.Fatal("local edits overwritten")
+	}
+}
+
+func TestHairFill(t *testing.T) {
+	// Exact shader tested on Dantooine. The original face, mask and
+	// metal settings must be independently switchable.
+	g := Guards{Hair: true, Face: true, Masked: true, Metal: true}
+	if got := fmt.Sprintf("%x", sha256.Sum256(g.ambientSource())); got != "e2622b075197be38318bc8e4775f7d412c69177e3251521d557a27429a11e63d" {
+		t.Fatal(got)
+	}
+	for i := 0; i < 32; i++ {
+		g := Guards{Face: i&1 != 0, Masked: i&2 != 0, Metal: i&4 != 0, Room: i&8 != 0, Hair: i&16 != 0}
+		b := g.ambientSource()
+		if bytes.Contains(b, []byte("let eyes = ")) != g.Face || bytes.Contains(b, []byte("let weights = spire_weights")) != (g.Masked && g.Face) || bytes.Contains(b, []byte("let strands = (2.8 + 3.2")) != g.Hair {
+			t.Fatal("unexpected portrait shader", g)
+		}
+		if g.Hair && (bytes.Count(b, hair) != 1 || bytes.Count(b, []byte("PROBED, HAS_PBR_RM, PBR_BIT, UNLIT,")) != 1) {
+			t.Fatal("missing hair shader or imports", g)
+		}
 	}
 }
 

@@ -198,7 +198,12 @@ func TestSetupEXE(t *testing.T) {
 	if state.edgeSupport {
 		click("Свет на лицах  ·  Выкл.")
 		button("Свет на лицах  ·  На паузе")
+		click("Свет на волосах  ·  Выкл.")
+		button("Свет на лицах  ·  На паузе")
+		click("Свет на волосах  ·  На паузе")
+		button("Свет на волосах  ·  Выкл.")
 	} else {
+		findControl("BUTTON", "Свет на волосах  ·  Недоступно", false)
 		findControl("BUTTON", "Свет на лицах  ·  Недоступно", false)
 	}
 	click("Фоторежим")

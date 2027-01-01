@@ -25,7 +25,7 @@ type Result struct {
 	ReflectionSample                     bool
 	ReflectionsRequested                 bool
 	measuredSize                         string
-	MetalFill, FaceFill                  bool
+	MetalFill, FaceFill, HairFill        bool
 	RaysRequested, RaysActive            bool
 	RayOptions                           string
 	MergeTransparency, GuardTransparency bool
@@ -69,6 +69,9 @@ func (r Result) String() string {
 	}
 	if r.FaceFill {
 		line += "\nВыбрана подсветка лиц в тени."
+	}
+	if r.HairFill {
+		line += "\nВыбрана подсветка волос в тени."
 	}
 	if r.MetalFill {
 		line += "\nВыбрана подсветка металла в тени."

@@ -32,7 +32,7 @@ type preferences struct {
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
 	LightmapGuard, RoomGuard, WaterGuard         bool                 `json:",omitempty"`
-	MetalFill, FaceFill, MaskFill                bool                 `json:",omitempty"`
+	MetalFill, FaceFill, MaskFill, HairFill      bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
 	GuardTransparency                            bool                 `json:",omitempty"`
@@ -464,8 +464,16 @@ func (s session) metalFill() bool {
 	return s.p.MetalFill && s.fillSupported()
 }
 
+func (s session) portraitFillAvailable() bool {
+	return s.p.Portraits && s.canUsePortraits() && s.fillSupported()
+}
+
 func (s session) faceFill() bool {
-	return s.p.FaceFill && s.p.Portraits && s.canUsePortraits() && s.fillSupported()
+	return s.p.FaceFill && s.portraitFillAvailable()
+}
+
+func (s session) hairFill() bool {
+	return s.p.HairFill && s.portraitFillAvailable()
 }
 
 // Share the exact same opt-in selection between play, comparison and FPS runs.
@@ -477,7 +485,7 @@ func (s session) shaders() shading.Guards {
 	active := s.p.WaterGuard && s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
 		(mode == "" || mode == "enhanced") && (msaa || selectedScale(aa) != "")
 	return shading.Guards{
-		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Metal: s.metalFill(), Face: s.faceFill(), Masked: s.p.MaskFill && s.faceFill(),
+		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Metal: s.metalFill(), Face: s.faceFill(), Hair: s.hairFill(), Masked: s.p.MaskFill && s.faceFill(),
 		Water: active, FullDepth: active && msaa, Layers: s.layerGuard(),
 	}
 }

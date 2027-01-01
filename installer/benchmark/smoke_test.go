@@ -222,6 +222,7 @@ func TestSmokeComparison(t *testing.T) {
 		func(r *Result) { r.smokeTrace[31]++ },
 		func(r *Result) { r.Motion = "other" },
 		func(r *Result) { r.FaceFill = true },
+		func(r *Result) { r.HairFill = true },
 		func(r *Result) { r.WaterGuard = true },
 	} {
 		trial := split
@@ -229,6 +230,14 @@ func TestSmokeComparison(t *testing.T) {
 		if msg, offer := first.CompareSplit(trial); offer || !strings.Contains(msg, "Сравнение недоступно") {
 			t.Fatal(msg, offer)
 		}
+	}
+	first.HairFill = true
+	if msg, offer := first.CompareSplit(split); offer || !strings.Contains(msg, "Сравнение недоступно") {
+		t.Fatal("paired new hair lighting with an older run", msg, offer)
+	}
+	split.HairFill = true
+	if msg, offer := first.CompareSplit(split); !offer {
+		t.Fatal("matching hair lighting blocked comparison", msg)
 	}
 	for _, trial := range []smokeSummary{{paired: 1}, {patches: 1}} {
 		split.smoke = trial

@@ -31,6 +31,9 @@ var ambient []byte
 //go:embed face.inc.wesl
 var face []byte
 
+//go:embed hair.inc.wesl
+var hair []byte
+
 //go:embed mask.inc.wesl
 var mask []byte
 
@@ -44,7 +47,7 @@ const layersName = "legacy_blend.wesl"
 //go:embed legacy_blend.wesl
 var layers []byte
 
-type Guards struct{ Lightmap, Room, Metal, Face, Masked, Water, FullDepth, Layers bool }
+type Guards struct{ Lightmap, Room, Metal, Face, Hair, Masked, Water, FullDepth, Layers bool }
 
 // Compile one ambient shader for the requested combination. Only built-in
 // constants and the checked portrait fragment vary. No text from the player profile enters the source.
@@ -56,13 +59,20 @@ func (g Guards) ambientSource() []byte {
 	if g.Metal {
 		body = bytes.Replace(body, []byte("const SPIRE_METAL_FILL: bool = false;"), []byte("const SPIRE_METAL_FILL: bool = true;"), 1)
 	}
-	if g.Face {
+	if g.Face || g.Hair {
 		body = bytes.Replace(body, []byte("PROBED, UNLIT,"), []byte("PROBED, HAS_PBR_RM, PBR_BIT, UNLIT,"), 1)
 		at := []byte("    let regular = dark_w * weight;\n")
-		fragment := face
-		if g.Masked {
+		var fragment []byte
+		if g.Face && g.Masked {
 			body = bytes.Replace(body, []byte("import kjk::odyssey_helpers"), []byte("import kjk::odyssey_brdf::{spire_weights};\nimport kjk::odyssey_helpers"), 1)
-			fragment = bytes.Replace(fragment, []byte("    let eyes = "), append(bytes.Clone(mask), "    let eyes = "...), 1)
+			fragment = append(fragment, mask...)
+		}
+		if g.Hair {
+			fragment = append(fragment, hair...)
+		}
+		if g.Face {
+			anchor := []byte("    let eyes = ")
+			fragment = bytes.Replace(face, anchor, append(fragment, anchor...), 1)
 		}
 		body = bytes.Replace(body, at, append(at, fragment...), 1)
 	}
@@ -83,7 +93,7 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 	if g.Lightmap {
 		wanted = append(wanted, shader{fileName, source})
 	}
-	if g.Room || g.Metal || g.Face {
+	if g.Room || g.Metal || g.Face || g.Hair {
 		wanted = append(wanted, shader{ambientName, g.ambientSource()})
 	}
 	if g.Water {

@@ -205,6 +205,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.RoomGuard = cfg.Shaders.Room
 	res.MetalFill = cfg.Shaders.Metal
 	res.FaceFill = cfg.Shaders.Face && cfg.Portraits
+	res.HairFill = cfg.Shaders.Hair && cfg.Portraits
 	res.WaterGuard = cfg.Shaders.Water
 	res.RaysRequested = settings["display.shadows"] == "ultra"
 	res.RayOptions = rayOptions(settings)

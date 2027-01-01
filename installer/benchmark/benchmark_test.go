@@ -65,12 +65,14 @@ func fakePlayer(mode string) int {
 	if os.Getenv("KJK_LEGACY_BLEND_MERGE") != blend {
 		return 32
 	}
-	detail, geometry := "off", "on"
+	detail, geometry, portraits := "off", "on", "on"
 	switch mode {
 	case "allDetail":
 		detail, geometry = "people,armor,weapons,droids", "off"
 	case "equipment":
 		detail = "armor,weapons"
+	case "without-portraits":
+		portraits = "off"
 	}
 	if os.Getenv("KJK_SPIRE_DETAIL") != detail || os.Getenv("KJK_SPIRE_MODELS") != geometry {
 		return 21
@@ -79,7 +81,7 @@ func fakePlayer(mode string) int {
 		"HOME": filepath.Join(work, "home"), "STORE": filepath.Join(work, "store"),
 		"SAVES": filepath.Join(work, "saves"), "SETTINGS": filepath.Join(work, "settings.json"),
 		"KOTOR1": filepath.Join(root, "KOTOR I"), "KOTOR2": filepath.Join(root, "KOTOR II"),
-		"SPIRE_PORTRAITS": "on", "SPIRE_GRASS": "lite", "UNCAPPED": "1", "MUTE": "1",
+		"SPIRE_PORTRAITS": portraits, "SPIRE_GRASS": "lite", "UNCAPPED": "1", "MUTE": "1",
 		"MOVIES": "0", "NO_SPLASH": "1", "ANIM_HOLD": "", "PERF": "",
 	} {
 		if !strings.EqualFold(os.Getenv("KJK_"+key), value) {
@@ -269,6 +271,34 @@ func TestRun(t *testing.T) {
 				if !strings.Contains(r.String(), s) {
 					t.Errorf("Missing %q in %s", s, r.String())
 				}
+			}
+		})
+	}
+}
+
+func TestPortraitFills(t *testing.T) {
+	for _, sample := range []struct {
+		mode                  string
+		portraits, face, hair bool
+		wantFace, wantHair    bool
+	}{
+		{"hair-only", true, false, true, false, true},
+		{"face-only", true, true, false, true, false},
+		{"both-fills", true, true, true, true, true},
+		{"without-portraits", false, true, true, false, false},
+	} {
+		t.Run(sample.mode, func(t *testing.T) {
+			c := fixture(t, sample.mode)
+			c.Portraits, c.Shaders.Face, c.Shaders.Hair = sample.portraits, sample.face, sample.hair
+			r, err := Run(context.Background(), c, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report := r.String()
+			if r.FaceFill != sample.wantFace || r.HairFill != sample.wantHair ||
+				strings.Contains(report, "подсветка лиц") != sample.wantFace ||
+				strings.Contains(report, "подсветка волос") != sample.wantHair {
+				t.Fatalf("face=%v hair=%v, report %s", r.FaceFill, r.HairFill, report)
 			}
 		})
 	}

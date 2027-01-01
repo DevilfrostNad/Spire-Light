@@ -377,6 +377,31 @@ func TestMetalLabelIsSharedByBothFrames(t *testing.T) {
 	}
 }
 
+func TestHairLightAfterOnly(t *testing.T) {
+	var hair, mask shot
+	hair.materials.observe([]byte("Spire Light portrait N_TraskH/strands material=hair"))
+	mask.materials.observe([]byte("Spire Light portrait n_traskh/face material=mask\nSpire Light portrait n_repsold/other material=hair"))
+	label := []byte("Для кадра «После» выбрана подсветка прядей.")
+	for _, tc := range []struct {
+		portraits, hair, face, masked, want bool
+	}{
+		{true, true, false, false, true},
+		{true, true, true, true, true},
+		{true, false, true, true, false},
+		{false, true, true, true, false},
+	} {
+		cfg := Config{Portraits: tc.portraits}
+		cfg.Shaders.Hair, cfg.Shaders.Face, cfg.Shaders.Masked = tc.hair, tc.face, tc.masked
+		if cfg.sceneShaders(false).Hair || cfg.sceneShaders(true).Hair != tc.want {
+			t.Fatalf("wrong hair lighting for %+v", tc)
+		}
+		if bytes.Contains(cfg.page(shot{}, hair, false), label) != tc.want ||
+			bytes.Contains(cfg.page(hair, mask, false), label) {
+			t.Fatalf("wrong hair lighting report for %+v", tc)
+		}
+	}
+}
+
 func TestTransparencyMatchesInBothFrames(t *testing.T) {
 	t.Setenv("KJK_LEGACY_BLEND_MERGE", "stale")
 	for merge, flag := range map[bool]string{true: "1", false: "0"} {

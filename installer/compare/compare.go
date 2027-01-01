@@ -264,6 +264,15 @@ func (l *startupLog) Write(p []byte) (int, error) {
 
 var vertices = regexp.MustCompile(`(?i)Spire Light n_repsold/n_traskh added vertices: face=(\d+) hair=(\d+) cloth=(\d+)\b`)
 
+func (cfg Config) sceneShaders(after bool) shading.Guards {
+	guards := cfg.Shaders
+	if !after || !cfg.Portraits {
+		guards.Face = false
+		guards.Hair = false
+	}
+	return guards
+}
+
 // runScene always launches a fresh world and keeps all writable locations under work.
 func (cfg Config) runScene(ctx context.Context, work string, settings []byte, pack, after bool, args ...string) (string, [][]byte, error) {
 	if err := ctx.Err(); err != nil {
@@ -289,8 +298,7 @@ func (cfg Config) runScene(ctx context.Context, work string, settings []byte, pa
 	cmd := exec.CommandContext(ctx, cfg.Exe, append(base, args...)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work, after)
-	guards := cfg.Shaders
-	guards.Face = guards.Face && after && cfg.Portraits
+	guards := cfg.sceneShaders(after)
 	if err := guards.Attach(cmd, work, linked); err != nil {
 		return "", nil, err
 	}

@@ -87,14 +87,20 @@ func (h *hub) videoPage() {
 		h.change(func(s *session) { s.p.Geometry = !s.p.Geometry })
 	})
 	h.pair(video, "skin", "Кожа, глаза и волосы", 622, 381, 328, h.togglePortraits)
-	h.btn(video, "faceFill", "", 706, 436, 244, 44, "", func() {
+	h.btn(video, "faceFill", "", 699, 430, 251, 30, "", func() {
 		if h.s.base.Enhanced && h.s.edgeSupport {
 			h.change(func(s *session) { s.p.FaceFill = !s.p.FaceFill })
 			h.clearMeasurement()
 		}
 	})
-	h.txt(video, "portraitHint", "", 264, 435, 432, 25, 15, ice, false)
-	h.txt(video, "detailHint", "", 264, 460, 432, 25, 15, soft, false)
+	h.btn(video, "hairFill", "", 699, 463, 251, 30, "", func() {
+		if h.s.base.Enhanced && h.s.edgeSupport {
+			h.change(func(s *session) { s.p.HairFill = !s.p.HairFill })
+			h.clearMeasurement()
+		}
+	})
+	h.txt(video, "portraitHint", "", 264, 435, 426, 25, 15, ice, false)
+	h.txt(video, "detailHint", "", 264, 460, 426, 25, 15, soft, false)
 	h.btn(video, "", "Детализация моделей", 264, 497, 191, 43, "accent", func() { h.show(detail) })
 	h.btn(video, "", "Эффекты", 464, 497, 98, 43, "accent", func() { h.show(effects) })
 	h.btn(video, "", "Движение", 571, 497, 103, 43, "accent", func() { h.show(movement) })
@@ -146,6 +152,16 @@ func (h *hub) refreshMaterials() {
 	if faceHint != "" {
 		hint = faceHint
 	}
+	hairStatus := choose(h.s.p.HairFill, choose(h.s.hairFill(), "Вкл.", "На паузе"), "Выкл.")
+	if !h.s.base.Enhanced || !h.s.edgeSupport {
+		hairStatus = "Недоступно"
+	} else if h.s.p.HairFill && !h.s.hairFill() {
+		hint = "Для волос нужны материалы и свет в тени 35 % или 70 %."
+	} else if h.s.hairFill() {
+		hint = "Свет на волосах действует на отдельные пряди."
+	}
+	h.put("hairFill", "Свет на волосах  ·  "+hairStatus)
+	h.active[h.fields["hairFill"]] = h.s.hairFill()
 	h.put("portraitHint", hint)
 	h.put("faceFill", "Свет на лицах  ·  "+status)
 	face := h.fields["faceFill"]
@@ -155,6 +171,7 @@ func (h *hub) refreshMaterials() {
 		enabled = 1
 	}
 	enableWin.Call(face, enabled)
+	enableWin.Call(h.fields["hairFill"], enabled)
 }
 func (h *hub) combatPage() {
 	h.head(combat, "Боевая система", "Для классического боя достаточно обеих игр KOTOR.")

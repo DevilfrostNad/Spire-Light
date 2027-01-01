@@ -111,6 +111,44 @@ func TestFaceFillDependencies(t *testing.T) {
 	}
 }
 
+func TestHairFillIndependent(t *testing.T) {
+	s := session{settings: discover.Settings("high")}
+	s.base.Enhanced, s.edgeSupport = true, true
+	s.settings[roomFill.key] = "0.35"
+	s.setPortraits(true)
+	if s.shaders().Hair {
+		t.Fatal("default changed")
+	}
+	s.p.HairFill = true
+	s.p.MaskFill = true
+	if g := s.shaders(); !g.Hair || g.Masked || g.Face {
+		t.Fatal(g)
+	}
+	s.p.FaceFill = true
+	if g := s.shaders(); !g.Hair || !g.Masked || !g.Face {
+		t.Fatal(g)
+	}
+	s.p.FaceFill = false
+	s.settings[roomFill.key] = "0.00"
+	if s.hairFill() || !s.p.HairFill {
+		t.Fatal("zero light")
+	}
+	s.settings[roomFill.key] = "0.70"
+	s.setPBR(false)
+	if s.hairFill() || !s.p.HairFill {
+		t.Fatal("PBR disabled")
+	}
+	s.setPBR(true)
+	s.setPortraits(true)
+	if !s.hairFill() {
+		t.Fatal("profile did not resume")
+	}
+	s.edgeSupport = false
+	if s.hairFill() {
+		t.Fatal("unsupported player")
+	}
+}
+
 func TestParticleWorkaroundIsReversible(t *testing.T) {
 	s := session{settings: discover.Settings("high")}
 	s.p.Preset = "high"
