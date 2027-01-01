@@ -132,16 +132,60 @@ function compareReplay(mode, body, samples) {
 // The duel ends before the free-aim sweep. Test both separately so a
 // successful hit does not count as correct placement of the rifle.
 const sweep = {level:[1475,0], up:[1600,-18], down:[1725,18], again:[1850,0]};
+const walk = {level:[1475,0], advance:[1530,0], stride:[1560,0], reverse:[1610,0],
+  back:[1640,0], brake:[1695,0], again:[1760,0]};
+const runFire = {level:[1475,0], advance:[1518,0], stride:[1535,0], reverse:[1562,0],
+  back:[1576,0], brake:[1625,0], again:[1680,0]};
 const vector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 const mm = n => Math.round(n * 1e5) / 100;
 
+// The forward and backward samples each bracket a step. Use both the
+// animation and the measured travel so a foot sliding in place won't pass.
+function checkMovement(run, poses, sequence) {
+  const origin = run.level.facts.play.soles_m;
+  const heading = -158 * Math.PI / 180;
+  const along = ([x,y]) => x * Math.cos(heading) + y * Math.sin(heading);
+  const delta = label => run[label].facts.play.soles_m.map((v, j) => v - origin[j]);
+  const travel = {};
+  const gait = sequence === walk ? 'WALK' : 'RUN';
+  for (const label of Object.keys(sequence)) {
+    const {play, rtwp, armory} = run[label].facts;
+    const sign = ['advance','stride'].includes(label) ? 1 : ['reverse','back'].includes(label) ? -1 : 0;
+    const clip = sign ? 'BOTH_' + gait + (sign < 0 ? 'BACK1' : '1') : 'BOTH_STAND1';
+    ok(play.ground === true && play.legs === clip && vector(play.velocity) &&
+       (sign ? sign * along(play.velocity) > 0 : Math.hypot(...play.velocity) < 0.1) &&
+       armory?.holds?.['Seat(0)']?.[0]?.[1] === 'g_w_blstrrfl001' &&
+       rtwp.me.weapon.shown?.length === 1 && rtwp.me.weapon.shown[0] === 'w_blstrrfl_001',
+       label + ' — проверьте шаг, скорость и винтовку');
+    travel[label] = along(delta(label));
+    poses[label].forwardMm = mm(travel[label]);
+  }
+  // Backpedalling is slower than running forward. Require a stop after
+  // both gaits, but only expect a return to the start in the walking case.
+  const atRest = delta('brake');
+  ok(travel.advance > 0.1 && travel.stride - travel.advance > 0.2 &&
+     travel.reverse - travel.back > 0.2 && travel.back > 0.1 &&
+     (sequence === walk ? Math.hypot(...atRest) < 0.05 : travel.back - travel.brake > 0.15) &&
+     Math.hypot(...delta('again').map((v,j) => v - atRest[j])) < 0.005,
+     'Не подтверждены шаг вперёд, возврат или остановка');
+}
+
 function compareSight(body, samples, step = false, fixed = false) {
+  return inspectSight(body, samples, sweep, step, fixed);
+}
+
+function compareMotion(body, samples, sequence) {
+  ok(sequence === walk || sequence === runFire, 'Неизвестный сценарий движения');
+  return inspectSight(body, samples, sequence, false, false);
+}
+
+function inspectSight(body, samples, sequence, step, fixed) {
   const result = compare('ja', body, samples);
   ok(!result.differingHashes.length, 'Изменилось состояние боя');
   const reports = samples.map((run, i) => {
     const poses = {};
     let previous;
-    for (const label of [...Object.keys(ticks), ...Object.keys(sweep)]) {
+    for (const label of [...Object.keys(ticks), ...Object.keys(sequence)]) {
       const row = run[label], f = row.facts, {sim, play, rtwp} = f;
       ready(label, sim, f.pipelines);
       ok(sim.source === 'live' && sim.step_async === false && sim.replay_matched == null &&
@@ -159,8 +203,8 @@ function compareSight(body, samples, step = false, fixed = false) {
         ok(c?.spire_step === 0 && Array.isArray(c.spire_rise) && c.spire_rise.length === 2 &&
            c.spire_rise.every(z => z === 0), label + ' — на Тарисе сработала поправка для Дантуина');
       }
-      if (Object.hasOwn(sweep, label)) {
-        const [tick, pitch] = fixed ? [sweep[label][0], 0] : sweep[label];
+      if (Object.hasOwn(sequence, label)) {
+        const [tick, pitch] = fixed ? [sequence[label][0], 0] : sequence[label];
         const {sight, view, soles_m:soles} = play;
         ok(hero.hp === result.hp && sim.tick === tick && count(row.frame) && row.frame > previous.frame &&
            count(row.elapsed_ms) && row.elapsed_ms > previous.elapsed_ms &&
@@ -171,8 +215,9 @@ function compareSight(body, samples, step = false, fixed = false) {
            label + ' — ожидалась стрельба из винтовки после боя');
         ok(vector(view) && Math.abs(view[0] - pitch) < 0.02 && Math.abs(view[1] + 158) < 0.02 &&
            vector(soles) && vector(run.final.facts.play.soles_m) &&
-           Math.hypot(...soles.map((v, j) => v - run.final.facts.play.soles_m[j])) < 0.005 &&
-           sight?.raise === 1 && vector(sight.muzzle_m) && vector(sight.target_m) &&
+           (sequence !== sweep && label !== 'level' ||
+            Math.hypot(...soles.map((v, j) => v - run.final.facts.play.soles_m[j])) < 0.005) &&
+           sight?.raise === (sequence === runFire ? 0 : 1) && vector(sight.muzzle_m) && vector(sight.target_m) &&
            Number.isFinite(sight.support_gap_m) && sight.support_gap_m >= 0 &&
            Number.isFinite(sight.barrel_off_deg) && sight.barrel_off_deg >= 0 && sight.barrel_off_deg <= 180,
            label + ' — неполные данные о позе, хвате или направлении взгляда');
@@ -185,7 +230,9 @@ function compareSight(body, samples, step = false, fixed = false) {
       previous = row;
     }
     const {up, down, level, again} = poses;
-    if (fixed) {
+    if (sequence !== sweep) {
+      checkMovement(run, poses, sequence);
+    } else if (fixed) {
       ok(Object.values(poses).every(p => Math.abs(p.targetMm - level.targetMm) < 5),
          'Меняется высота точки прицеливания при постоянном наклоне');
     } else {
@@ -199,8 +246,8 @@ function compareSight(body, samples, step = false, fixed = false) {
   return {...result, reports};
 }
 
-function read(directory, live, sight) {
-  const expected = live ? {...paused, ...ticks} : sight ? {...ticks, ...sweep} : ticks;
+function read(directory, live, sequence) {
+  const expected = live ? {...paused, ...ticks} : sequence ? {...ticks, ...sequence} : ticks;
   return Object.fromEntries(Object.keys(expected).map(key => {
     const file = path.join(directory, key + '.json');
     const info = fs.lstatSync(file);
@@ -209,19 +256,20 @@ function read(directory, live, sight) {
   }));
 }
 
-module.exports = {compare, compareReplay, compareLive, compareSight, ticks, sweep};
+module.exports = {compare, compareReplay, compareLive, compareSight, compareMotion, ticks, sweep, walk, runFire};
 if (require.main === module) {
   try {
     const replay = process.argv[2] === '--replay';
     const live = process.argv[2] === '--live';
     const step = process.argv[2] === '--sight-step';
     const fixed = process.argv[2] === '--sight-fixed';
-    const sight = step || fixed || process.argv[2] === '--sight';
+    const moving = process.argv[2] === '--walk' ? walk : process.argv[2] === '--run' ? runFire : null;
+    const sight = moving || step || fixed || process.argv[2] === '--sight';
     const [mode, body, ...dirs] = process.argv.slice(replay || live || sight ? 3 : 2);
     ok(!sight || mode === 'ja', 'Проверка прицеливания доступна в Jedi Academy');
     ok(!live || mode === 'classic', 'Проверка паузы доступна в Classic');
-    const samples = dirs.map(folder => read(folder, live, sight));
-    const result = sight ? compareSight(body, samples, step, fixed) :
+    const samples = dirs.map(folder => read(folder, live, moving || (sight && sweep)));
+    const result = moving ? compareMotion(body, samples, moving) : sight ? compareSight(body, samples, step, fixed) :
       live ? compareLive(body, samples) : (replay ? compareReplay : compare)(mode, body, samples);
     console.log(JSON.stringify(result));
   } catch (e) {

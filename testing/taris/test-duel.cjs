@@ -1,7 +1,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {compare, compareReplay, compareLive, compareSight, sweep, ticks} = require('./check-duel.cjs');
+const {compare, compareReplay, compareLive, compareSight, compareMotion, sweep, walk, runFire, ticks} = require('./check-duel.cjs');
 
 function run(motion, classic = false) {
   return Object.fromEntries(Object.entries(ticks).map(([label,tick]) => {
@@ -44,6 +44,73 @@ function sightRun(motion) {
   }
   return x;
 }
+
+function walking(motion) {
+  const x = sightRun(motion), frame = x.level;
+  const positions = {level:0, advance:.28, stride:.72, reverse:.85, back:.42, brake:.02, again:.02};
+  for (const [label,[tick]] of Object.entries(walk)) {
+    const row = x[label] = structuredClone(frame);
+    row.frame = row.facts.sim.tick = row.facts.blaster_view.bolts_shown = tick;
+    row.elapsed_ms = tick*8;
+    const sign = label === 'advance' || label === 'stride' ? 1 :
+      label === 'reverse' || label === 'back' ? -1 : 0;
+    Object.assign(row.facts.play, {ground:true, velocity:[-60*sign,-24*sign,0],
+      soles_m:[3-positions[label],2,0],
+      legs:sign > 0 ? 'BOTH_WALK1' : sign < 0 ? 'BOTH_WALKBACK1' : 'BOTH_STAND1'});
+  }
+  return x;
+}
+
+test('JA rifle grip through an advance, retreat and stop', () => {
+  const result = compareMotion('pfbbl', [walking(false), walking(true)], walk);
+  for (const {poses} of result.reports) {
+    assert.equal(poses.stride.gapMm, 4);
+    assert.ok(poses.advance.forwardMm < poses.stride.forwardMm);
+    assert.ok(poses.back.forwardMm < poses.reverse.forwardMm);
+    assert.equal(poses.brake.forwardMm, poses.again.forwardMm);
+  }
+  for (const alter of [
+    x => x.advance.facts.play.legs = 'BOTH_STAND1',
+    x => x.stride.facts.play.velocity = [0,0,0],
+    x => x.reverse.facts.play.velocity = [-60,-24,0],
+    x => x.reverse.facts.play.soles_m = x.back.facts.play.soles_m,
+    x => x.back.facts.play.ground = false,
+    x => x.brake.facts.play.soles_m[0] -= .1,
+    x => x.again.facts.play.soles_m[0] -= .02,
+    x => x.level.facts.armory.holds = {},
+    x => x.advance.facts.rtwp.me.weapon.shown = ['other'],
+    x => x.stride.facts.play.sight.support_gap_m = -1,
+    x => x.again.facts.sim.hash = 'f'.repeat(64)
+  ]) {
+    const other = walking(true);
+    alter(other);
+    assert.throws(() => compareMotion('pfbbl', [walking(false), other], walk));
+  }
+});
+
+test('JA unaimed fire uses the running clips and finishes short of the starting point', () => {
+  const cases = [walking(false), walking(true)];
+  const offsets = [0, .38, 1.1, 1.47, 1.08, .5, .5];
+  for (const x of cases) {
+    for (const [i,[label,[tick]]] of Object.entries(runFire).entries()) {
+      const row = x[label], {play} = row.facts;
+      row.frame = row.facts.sim.tick = tick;
+      row.elapsed_ms = tick*8;
+      play.legs = play.legs.replace('WALK','RUN');
+      play.sight.raise = 0;
+      play.soles_m[0] = 3 - offsets[i];
+    }
+  }
+  const check = () => compareMotion('pfbbl', cases, runFire);
+  assert.ok(check().reports[0].poses.brake.forwardMm > 400);
+  assert.throws(() => compareMotion('pfbbl', cases, walk));
+  const stride = cases[1].stride.facts.play;
+  stride.sight.raise = 1;
+  assert.throws(check);
+  stride.sight.raise = 0;
+  stride.legs = 'BOTH_WALK1';
+  assert.throws(check);
+});
 
 test('match the duel and free-aim heights after the last hit', () => {
   const a = sightRun(false), b = sightRun(true);
