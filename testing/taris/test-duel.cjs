@@ -1,7 +1,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {compare, compareReplay, ticks} = require('./check-duel.cjs');
+const {compare, compareReplay, compareLive, ticks} = require('./check-duel.cjs');
 
 function run(motion, classic = false) {
   return Object.fromEntries(Object.entries(ticks).map(([label,tick]) => {
@@ -51,6 +51,53 @@ for (const [name, change] of Object.entries({
   const samples = replays();
   change(samples);
   assert.throws(() => compareReplay('classic','pfbbl',samples));
+});
+
+function liveFight() {
+  const x = replays()[2];
+  for (const v of Object.values(x)) {
+    v.facts.rtwp.paused = false;
+    v.facts.sim.hash = v.facts.sim.tick.toString(16).padStart(64,'0');
+  }
+  for (const [label,tick] of Object.entries({aim:3, queued:4, fired:5})) {
+    const row = structuredClone(x.start);
+    row.frame = tick;
+    row.elapsed_ms = tick * 8;
+    row.facts.rtwp.paused = true;
+    row.facts.rtwp.cursor_pick = {kind:'actor', tag:'tar02_shopdroid', entity:14, ui_captured:false,
+      icon:'gui_mp_attacku', flags:['hostile']};
+    row.facts.characters.roster[1].id = 14;
+    Object.assign(row.facts.sim, {tick, hash:tick.toString(16).padStart(64,'0')});
+    x[label] = row;
+  }
+  return x;
+}
+
+test('live combat covers targeting, queue and all five combat ticks', () => {
+  const a = liveFight(), b = liveFight();
+  for (const row of Object.values(a)) {
+    row.facts.loose.on = false;
+    row.facts.dangly.stepped_sum = 0;
+    row.facts.characters.roster[0].feet = null;
+  }
+  assert.deepEqual(compareLive('pfbbl',[a,b]).matchedTicks,[3,4,5,125,182,300,625,1250]);
+  for (const alter of [
+    x => x.queued.facts.sim.hash = 'f'.repeat(64),
+    x => x.fired.facts.rtwp.paused = false,
+    x => x.start.facts.rtwp.paused = true,
+    x => x.start.facts.sim.source = 'replay',
+    x => x.aim.frame = x.fired.frame,
+    x => x.aim.facts.rtwp.cursor_pick.icon = 'gui_mp_selectu',
+    x => x.queued.facts.rtwp.cursor_pick.entity = 8,
+    x => x.fired.facts.rtwp.cursor_pick.ui_captured = true,
+    x => x.aim.facts.rtwp.cursor_pick.flags = [],
+    x => x.aim.facts.pipelines.waiting = 1,
+    x => x.next.facts.sim.hash = 'b'.repeat(64)
+  ]) {
+    const copy = structuredClone(b);
+    alter(copy);
+    assert.throws(() => compareLive('pfbbl',[a,copy]));
+  }
 });
 
 test('JA with and without motion', () => {

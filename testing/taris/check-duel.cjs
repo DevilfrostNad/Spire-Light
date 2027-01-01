@@ -66,6 +66,49 @@ function compare(mode, body, samples) {
   return {mode, body, runs:runs.length, hp:runs[0].at(-1).hp, differingHashes};
 }
 
+const paused = {aim:3, queued:4, fired:5};
+
+// Check the paused targeting and queue before the five combat samples.
+// The caller supplies live UI runs, never a playback as a substitute.
+function compareLive(body, samples) {
+  const times = {...paused, ...ticks};
+  for (const run of samples) {
+    let last = null;
+    for (const [label, tick] of Object.entries(times)) {
+      const row = run[label];
+      const {sim, rtwp, pipelines} = row.facts;
+      ok(count(row.frame) && count(row.elapsed_ms) && (!last ||
+         (last.frame < row.frame && last.elapsed_ms < row.elapsed_ms)) &&
+         sim.tick === tick && sim.hz === 125 && sim.module === 'tar_m02ac' &&
+         sim.source === 'live' && sim.replay_matched == null &&
+         rtwp.paused === Object.hasOwn(paused, label) && rtwp.mode === 'kjk.kotor.classic_rtwp' &&
+         typeof sim.hash === 'string' && /^[a-f0-9]{64}$/.test(sim.hash) &&
+         sim.hash === samples[0][label].facts.sim.hash,
+         label + ' — проверьте паузу, источник ввода и состояние игры');
+      if (Object.hasOwn(paused, label)) {
+        const pick = rtwp.cursor_pick;
+        const targets = row.facts.characters?.roster?.filter(c => c.who === 'tar02_shopdroid');
+        ok(pick?.kind === 'actor' && pick.tag === 'tar02_shopdroid' &&
+           pick.ui_captured === false && pick.icon === 'gui_mp_attacku' &&
+           Array.isArray(pick.flags) && pick.flags.includes('hostile') &&
+           count(pick.entity) && targets?.length === 1 &&
+           targets[0].id === pick.entity && targets[0].alive === true,
+           label + ' — курсор не подтверждает атаку дроида');
+      }
+      ready(label, sim, pipelines);
+      last = row;
+    }
+  }
+  return {...compare('classic', body, samples), matchedTicks:Object.values(times)};
+}
+
+function ready(label, sim, pipelines) {
+  ok(Array.isArray(sim.script_faults) && !sim.script_faults.length &&
+     sim.dropped_ms === 0 && sim.cap_hits === 0 && count(pipelines.total) &&
+     pipelines.total > 0 && pipelines.waiting === 0 && pipelines.failed === 0,
+     label + ' — проверьте скрипты, время и готовность отрисовки');
+}
+
 // The last sample is the live reference with motion. The first two
 // replay that input with the visual corrections off, then on.
 function compareReplay(mode, body, samples) {
@@ -80,17 +123,14 @@ function compareReplay(mode, body, samples) {
          (replay && label === 'final' ? sim.replay_matched === true :
           sim.replay_matched == null || (replay && sim.replay_matched === true)),
          label + ' — проверьте источник команд и совпадение повтора');
-      ok(Array.isArray(sim.script_faults) && !sim.script_faults.length &&
-         sim.dropped_ms === 0 && sim.cap_hits === 0 && count(pipelines.total) &&
-         pipelines.total > 0 && pipelines.waiting === 0,
-         label + ' — проверьте скрипты, время и готовность отрисовки');
+      ready(label, sim, pipelines);
     }
   }
   return {...result, replayMatched:true};
 }
 
-function read(directory) {
-  return Object.fromEntries(Object.keys(ticks).map(key => {
+function read(directory, live) {
+  return Object.fromEntries(Object.keys(live ? {...paused, ...ticks} : ticks).map(key => {
     const file = path.join(directory, key + '.json');
     const info = fs.lstatSync(file);
     ok(info.isFile() && info.size <= 32 * 1024 * 1024, 'Неверный файл замера');
@@ -98,12 +138,16 @@ function read(directory) {
   }));
 }
 
-module.exports = {compare, compareReplay, ticks};
+module.exports = {compare, compareReplay, compareLive, ticks};
 if (require.main === module) {
   try {
     const replay = process.argv[2] === '--replay';
-    const [mode, body, ...dirs] = process.argv.slice(replay ? 3 : 2);
-    console.log(JSON.stringify((replay ? compareReplay : compare)(mode, body, dirs.map(read))));
+    const live = process.argv[2] === '--live';
+    const [mode, body, ...dirs] = process.argv.slice(replay || live ? 3 : 2);
+    ok(!live || mode === 'classic', 'Проверка паузы доступна в Classic');
+    const samples = dirs.map(folder => read(folder, live));
+    const result = live ? compareLive(body, samples) : (replay ? compareReplay : compare)(mode, body, samples);
+    console.log(JSON.stringify(result));
   } catch (e) {
     console.error(e instanceof SyntaxError || e.code ? 'Проверьте файлы замеров' : e.message);
     process.exitCode = 1;
