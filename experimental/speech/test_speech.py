@@ -19,8 +19,16 @@ class SpeechPatch(unittest.TestCase):
         self.assertEqual([line[6:] for line in lines if line.startswith("+++ b/")],
                          ["crates/game/src/model_file.rs"])
         self.assertIn('+        let speech = name != "pfhc01"', lines)
+        added = "\n".join(line[1:] for line in lines if line.startswith("+"))
+        self.assertIn("asset.layer.rank == rank && asset.layer.name == source", added)
+        self.assertIn('[ResType::MDL, ResType::MDX]', added)
+        self.assertIn('.all(|kind| from(kind, vfs::resolver::Rank::Key, "chitin.key"))', added)
+        self.assertIn('''|| (name == "pfhc01"
+                && from(ResType::MDL, vfs::resolver::Rank::Rim, "rims/chargen.rim")
+                && from(ResType::MDX, vfs::resolver::Rank::Rim, "rims/chargendx.rim"))''', added)
+        self.assertEqual(added.count("Rank::Rim"), 2)
         self.assertFalse(any(line.startswith("-") and
-                             ("resolver." in line or "asset.layer" in line or "owner" in line)
+                             ("owner" in line or "resolver.mod_file" in line or "resolver.game" in line)
                              for line in lines))
 
     def test_private_version(self):

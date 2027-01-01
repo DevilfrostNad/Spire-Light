@@ -1,16 +1,32 @@
 diff --git a/crates/game/src/model_file.rs b/crates/game/src/model_file.rs
 --- a/crates/game/src/model_file.rs
 +++ b/crates/game/src/model_file.rs
-@@ -42,7 +42,7 @@
+@@ -42,16 +42,27 @@
  pub fn load(resolver: &Resolver, model: &str) -> Option<Settings> {
      let name = model.to_ascii_lowercase();
++    let from = |kind, rank, source: &str| {
++        resolver.find(&name, kind).is_some_and(|asset| {
++            asset.layer.rank == rank && asset.layer.name == source
++        })
++    };
++    // K1's two character creation archives can take precedence over the
++    // BIFs. Require a complete pair. A loose or mixed replacement never
++    // inherits the stock head's settings.
      if resolver.game == vfs::Game::Kotor1
 -        && matches!(name.as_str(), "n_traskh" | "p_carthh" | "p_bastilah")
+-        && [ResType::MDL, ResType::MDX].into_iter().all(|kind| {
+-            resolver.find(&name, kind).is_some_and(|asset| {
+-                asset.layer.rank == vfs::resolver::Rank::Key
+-                    && asset.layer.name == "chitin.key"
+-            })
+-        })
 +        && matches!(name.as_str(), "n_traskh" | "p_carthh" | "p_bastilah" | "pfhc01")
-         && [ResType::MDL, ResType::MDX].into_iter().all(|kind| {
-             resolver.find(&name, kind).is_some_and(|asset| {
-                 asset.layer.rank == vfs::resolver::Rank::Key
-@@ -52,7 +52,10 @@
++        && ([ResType::MDL, ResType::MDX]
++            .into_iter()
++            .all(|kind| from(kind, vfs::resolver::Rank::Key, "chitin.key"))
++            || (name == "pfhc01"
++                && from(ResType::MDL, vfs::resolver::Rank::Rim, "rims/chargen.rim")
++                && from(ResType::MDX, vfs::resolver::Rank::Rim, "rims/chargendx.rim")))
      {
          // An imported head still uses the original owner check below.
          // Never attach user-supplied settings to an installed model.
@@ -21,9 +37,7 @@ diff --git a/crates/game/src/model_file.rs b/crates/game/src/model_file.rs
 +            && std::env::var("KJK_SPIRE_SPEECH").as_deref() == Ok("on");
          let eyelids = if std::env::var("KJK_SPIRE_LIDS").as_deref() == Ok("on") {
              LidGain::new(1.08, 30.0)
-         } else {
-@@ -111,8 +114,23 @@
-                 .iter()
+@@ -112,6 +123,21 @@
                  .find(|n| n.name.eq_ignore_ascii_case(&track.node))
              {
 +                let mut changed = 0usize;
@@ -46,4 +60,3 @@ diff --git a/crates/game/src/model_file.rs b/crates/game/src/model_file.rs
 +                    );
                  }
              }
-         }

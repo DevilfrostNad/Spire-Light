@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PATCH = Path(__file__).with_name("Spire-Light-Speech-K1.patch")
 PATCH_SHA = "a86e2888e13ee739dcb3fd858e554242ba7b2068340b1ec1225149bb881f12e4"
 HERO = PATCH.parent / "player" / "Hero-Lids-K1.patch"
-HERO_SHA = "8f202c53f847578700b22aebb3efb2f8b1ae3f7b1cec5f0da1e3bee0bd1ebe4c"
+HERO_SHA = "cec0d8d612bd64185aee52734ec243b88005c69326d68fd6e259d5e141806c26"
 
 
 def rules():
