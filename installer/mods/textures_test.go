@@ -210,6 +210,9 @@ func TestOriginalQuanonEbonHawk(t *testing.T) {
 func TestBrunettePFHC01(t *testing.T) {
 	var input []part
 	for _, stage := range []string{"", "d1", "d2", "d3", "d"} {
+		if !ReplacesPFHC01("PFHC01"+stage+".tga") || ReplacesPFHC01("PO_PFHC1"+stage+".tga") {
+			t.Fatalf("wrong Effix head/portrait conflict for %q", stage)
+		}
 		input = append(input, part{name: "PFHC01" + stage + ".tga", size: 1048620},
 			part{name: "PO_PFHC1" + stage + ".tga", size: 49196})
 	}
@@ -283,6 +286,7 @@ func TestOriginalBrunettePFHC01(t *testing.T) {
 		t.Skip("requires local Effix(ian) base textures")
 	}
 	root := t.TempDir()
+	addHeadFixture(t, root, PFHC01ID, "pfhc01_slp.tga")
 	row, err := Import(root, src)
 	check(t, err)
 	if row != (Entry{"ds-k1-2697", "Brunette PFHC01", "1.0.1", true}) {
@@ -294,12 +298,19 @@ func TestOriginalBrunettePFHC01(t *testing.T) {
 	if !strings.Contains(report, "Override — 1.") || !strings.Contains(report, row.ID) {
 		t.Fatal(report)
 	}
-	check(t, SetEnabled(root, row.ID, false))
-	layers, err := Layers(root)
-	check(t, err)
-	if layers != "" {
-		t.Fatal(layers)
+	assertLayers := func(effix bool) {
+		t.Helper()
+		layers, err := Layers(root)
+		check(t, err)
+		if strings.Contains(layers, row.ID) != effix || strings.Contains(layers, PFHC01ID) == effix {
+			t.Fatalf("Effix enabled=%v, layers %s", effix, layers)
+		}
 	}
+	assertLayers(true)
+	check(t, SetEnabled(root, row.ID, false))
+	assertLayers(false)
 	check(t, SetEnabled(root, row.ID, true))
+	assertLayers(true)
 	check(t, Remove(root, row.ID))
+	assertLayers(false)
 }

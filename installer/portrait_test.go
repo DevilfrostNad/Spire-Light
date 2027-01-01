@@ -324,6 +324,78 @@ func TestStockCarthAndMaskedFill(t *testing.T) {
 	}
 }
 
+func TestPFHC01SessionLayersAndReport(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	_, err := mods.AddPFHC01(s.root)
+	testOK(t, err)
+	_, err = mods.AddCarthHair(s.root)
+	testOK(t, err)
+	const on = "Материал PFHC01 включён для исходной головы K1."
+	const paused = "Материал PFHC01 на паузе. Нужны исходная голова и все варианты её текстуры"
+	const lighting = "Материал PFHC01 на паузе. Включите «Кожа, глаза и волосы», Enhanced и PBR."
+	check := func(status string, carth bool) {
+		t.Helper()
+		extra, err := s.addonLayers()
+		testOK(t, err)
+		report, err := s.overlapReport(context.Background())
+		testOK(t, err)
+		if strings.Contains(extra, mods.PFHC01ID) != (status == on) ||
+			strings.Contains(extra, mods.CarthHairID) != carth || strings.Contains(report, "Маска Карта включена") != carth ||
+			!strings.Contains(report, status) || (status == "" && strings.Contains(report, "Материал PFHC01")) {
+			t.Fatalf("want %q, Carth=%v, got %s\n%s", status, carth, extra, report)
+		}
+	}
+	check(lighting, false)
+	s.p.Portraits = true
+	check(on, true)
+	s.settings["display.pbr"] = "false"
+	check(lighting, false)
+	s.settings["display.pbr"], s.settings["display.lighting"] = "true", "classic"
+	check(lighting, false)
+	s.settings["display.lighting"], s.base.Enhanced = "baked", false
+	check(lighting, false)
+	s.base.Enhanced = true
+	s.p.K1R = true
+	check(paused, false)
+	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
+	check(paused, false)
+	s.p.UseOverride = false
+	check(on, true)
+
+	s.p.LocalModels, s.p.Characters = true, true
+	s.p.ModelFiles = map[string]string{
+		"oVeRrIdE/PFHC02.mdl": "other head", "oVeRrIdE/PMHC01d.tga": "other texture",
+		"Other/PFHC01.mdl": "outside Override",
+	}
+	putTest(t, filepath.Join(s.root, localPack, "oVeRrIdE/PFHC02.mdl"), "fixture")
+	check(on, true)
+	for _, name := range []string{"PFHC01.MDL", "pfhc01.mdx", "PFHC01.tpc", "pfhc01d1.tga",
+		"PFHC01D2.tga", "pfhc01d3.tga", "pfhc01d.tga", "pfhc01d3_slp.tga", "PFHC01_N.TGA"} {
+		s.p.ModelFiles["oVeRrIdE/"+name] = "replacement"
+		if s.allowStockPFHC01() || !s.allowStockCarth() {
+			t.Fatalf("incorrect local replacement check for %s", name)
+		}
+		delete(s.p.ModelFiles, "oVeRrIdE/"+name)
+	}
+	s.p.ModelFiles["oVeRrIdE/P_CarthH.mdl"] = "Carth"
+	putTest(t, filepath.Join(s.root, localPack, "oVeRrIdE/P_CarthH.mdl"), "fixture")
+	check(on, false)
+	s.p.LocalModels, s.base.Models = false, true
+	s.base.Files = map[string]string{strings.TrimPrefix(modelDir, "App/") + "/override/PFHC01.mdl": "model"}
+	putTest(t, filepath.Join(s.root, modelDir, "override/PFHC01.mdl"), "fixture")
+	check(paused, true)
+	s.p.Characters = false
+	check(on, true)
+	replacement := importTextureReplacement(t, s.root, "PFHC01D2.tga")
+	check(paused, true)
+	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
+	check(on, true)
+	testOK(t, mods.SetEnabled(s.root, mods.PFHC01ID, false))
+	check("", true)
+}
+
 func TestRepublicTrimWithStockAndCustomModels(t *testing.T) {
 	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
 		"display.lighting": "enhanced", "display.pbr": "true",

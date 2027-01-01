@@ -12,21 +12,28 @@ import (
 
 func (h *hub) portraitPage() {
 	h.head(portraits, "Портреты   /   До и после", "Эндар Спайр    ·    Одна камера и те же настройки освещения")
-	h.sub(portraits, "До   ·   Исходные модели KOTOR I в KJK", 157)
-	h.txt(portraits, "", "Основная установка игры без Override, K1R и других дополнений.", 264, 190, 686, 26, 16, soft, false)
-	h.txt(portraits, "portraitPlan", "", 264, 243, 686, 30, 17, ice, true)
-	h.txt(portraits, "portraitMaps", "", 264, 276, 686, 25, 15, soft, false)
-	h.txt(portraits, "carthPlan", "", 264, 319, 485, 29, 16, snow, false)
-	h.btn(portraits, "runCarth", "Сравнить Карта", 762, 310, 188, 43, "", func() {
+	h.sub(portraits, "До   ·   Исходные модели KOTOR I в KJK", 143)
+	h.txt(portraits, "", "Основная установка игры без Override, K1R и других дополнений.", 264, 169, 686, 26, 16, soft, false)
+	h.txt(portraits, "portraitPlan", "", 264, 203, 686, 30, 17, ice, true)
+	h.txt(portraits, "portraitMaps", "", 264, 231, 686, 25, 15, soft, false)
+	h.txt(portraits, "carthPlan", "", 264, 272, 485, 29, 16, snow, false)
+	h.btn(portraits, "runCarth", "Сравнить Карта", 762, 263, 188, 43, "", func() {
 		h.captureModel(compare.Carth, compare.NoUniform)
 	})
-	h.btn(portraits, "carthHair", "", 264, 361, 220, 40, "", func() {
+	h.btn(portraits, "carthHair", "", 264, 314, 220, 40, "", func() {
 		h.localPack(mods.CarthHairID, mods.AddCarthHair, "Добавляем маску волос…", "Маска только для исходной головы. Включите материалы портретов.")
 	})
-	h.btn(portraits, "maskFill", "", 494, 361, 240, 40, "", func() {
+	h.btn(portraits, "maskFill", "", 494, 314, 240, 40, "", func() {
 		h.change(func(s *session) { s.p.MaskFill = !s.p.MaskFill })
 	})
-	h.txt(portraits, "maskStatus", "", 746, 366, 204, 27, 15, soft, false)
+	h.txt(portraits, "maskStatus", "", 746, 319, 204, 27, 15, soft, false)
+	h.btn(portraits, "pfhc01", "", 264, 363, 220, 40, "", func() {
+		h.localPack(mods.PFHC01ID, mods.AddPFHC01, "Готовим материал PFHC01…", "Материал для исходной головы PFHC01. Статус в отчёте о конфликтах.")
+	})
+	h.txt(portraits, "", "Пряди и фактура кожи", 494, 369, 251, 26, 16, snow, false)
+	h.btn(portraits, "runPFHC01", "Сравнить PFHC01", 762, 363, 188, 40, "", func() {
+		h.captureModel(compare.PFHC01, compare.NoUniform)
+	})
 	h.txt(portraits, "", "KJK запустится трижды. Отчёт откроется в браузере на этом компьютере.", 264, 417, 686, 24, 15, soft, false)
 	h.txt(portraits, "", "Снимки останутся в User\\Comparisons. Сохранения игры не используются.", 264, 443, 686, 24, 15, soft, false)
 	h.btn(portraits, "", "К выбору моделей", 264, 490, 172, 43, "", func() { h.show(models) })
@@ -81,6 +88,11 @@ func (h *hub) refreshPortrait() {
 		active = 1
 	}
 	enableWin.Call(h.fields["runPortrait"], active)
+	var heroine uintptr
+	if h.s.base.Enhanced {
+		heroine = 1
+	}
+	enableWin.Call(h.fields["runPFHC01"], heroine)
 	var carth uintptr
 	if h.s.carthPlan().available() {
 		carth = 1

@@ -106,11 +106,14 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if cfg.Uniform > FemaleUniform {
 		return "", errors.New("Неизвестный вариант формы.")
 	}
-	if cfg.Subject > Carth {
+	if cfg.Subject > PFHC01 {
 		return "", errors.New("Неизвестный персонаж для сравнения.")
 	}
 	if cfg.Subject == Carth && (cfg.Pack == "" || cfg.Uniform != NoUniform || cfg.Geometry || cfg.People || cfg.Portraits) {
 		return "", errors.New("Для сравнения Карта выберите комплект с его головой без других изменений внешности.")
+	}
+	if cfg.Subject == PFHC01 && (cfg.Pack != "" || cfg.Uniform != NoUniform || cfg.Geometry || cfg.People || !cfg.Portraits) {
+		return "", errors.New("Для сравнения PFHC01 нужны исходная модель и материалы портретов без других изменений.")
 	}
 	progress(0, "Проверка моделей")
 	out, err := cfg.validate()
@@ -187,6 +190,8 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	prefix := "Trask-"
 	if cfg.Subject == Carth {
 		prefix = "Carth-"
+	} else if cfg.Subject == PFHC01 {
+		prefix = "PFHC01-"
 	} else if cfg.Uniform != NoUniform {
 		prefix = cfg.Uniform.body() + "-"
 	}
@@ -244,7 +249,7 @@ func (cfg Config) environment(work string, after bool) []string {
 	if after && cfg.People {
 		people = "people"
 	}
-	if after && cfg.Portraits {
+	if cfg.portraitPass(after) {
 		portraits = "on"
 	}
 	return append(cfg.Edges.Environment(cfg.Motion.Environment(env)), discover.BlendEnv(cfg.MergeTransparency), discover.GuardEnv(cfg.MergeTransparency, cfg.GuardTransparency),
@@ -264,9 +269,15 @@ func (l *startupLog) Write(p []byte) (int, error) {
 
 var vertices = regexp.MustCompile(`(?i)Spire Light n_repsold/n_traskh added vertices: face=(\d+) hair=(\d+) cloth=(\d+)\b`)
 
+// PFHC01 measures only the two maps. Both shots need the same base
+// material presets and lighting, including a player's opt-in mask fill.
+func (cfg Config) portraitPass(after bool) bool {
+	return cfg.Portraits && (after || cfg.Subject == PFHC01)
+}
+
 func (cfg Config) sceneShaders(after bool) shading.Guards {
 	guards := cfg.Shaders
-	if !after || !cfg.Portraits {
+	if !cfg.portraitPass(after) {
 		guards.Face = false
 		guards.Hair = false
 	}
@@ -339,7 +350,7 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 			return result, errors.New("KJK пропустил профиль или слой моделей. Сравнение остановлено.")
 		}
 		result.materials.observe(data)
-		if (!after || !cfg.Portraits) && result.materials != (materials{}) {
+		if !cfg.portraitPass(after) && result.materials != (materials{}) {
 			return result, errors.New("KJK сообщил о новых материалах при выключенном режиме. Сравнение остановлено.")
 		}
 		result.detail.observe(data)
@@ -356,6 +367,9 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 				}
 			}
 		}
+	}
+	if cfg.Subject == PFHC01 && !pfhc01Observed(logs, after) {
+		return shot{}, errors.New("KJK не подтвердил материалы головы и глаз PFHC01. Проверьте версию движка и исходные файлы K1.")
 	}
 	if script == probe {
 		frame, err := readState(filepath.Join(folder, "start.json"), body)

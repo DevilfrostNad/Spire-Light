@@ -334,7 +334,7 @@ func LayersWithStockMaterials(root string, full, allowHead, allowUniform bool) (
 func LayersWithStockArmor(root string, full, allowHead, allowUniform, allowArmor bool) (string, error) {
 	return LayersWithStock(root, full, StockOptions{
 		Head: allowHead, Uniform: allowUniform, Armor: allowArmor,
-		WarDroid: true, Hawk: true, Suit: true, Rifle: true,
+		WarDroid: true, Hawk: true, Suit: true, Rifle: true, PFHC01: true,
 	})
 }
 
@@ -363,6 +363,7 @@ func LayersWithStock(root string, full bool, allowed StockOptions) (string, erro
 		Hawk:     allowed.Hawk && active(HawkID),
 		Suit:     allowed.Suit && active(BastilaSuitID),
 		Rifle:    allowed.Rifle && active(BlasterRifleID),
+		PFHC01:   allowed.PFHC01 && active(PFHC01ID),
 	})
 	if err != nil {
 		return "", err

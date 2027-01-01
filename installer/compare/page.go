@@ -90,7 +90,13 @@ func (m materials) report() string {
 // Only static labels, numbers and base64-encoded PNGs and mask reach the page.
 func (cfg Config) page(before, after shot, pack bool) []byte {
 	var changes, info []string
-	if cfg.Subject == Carth && pack {
+	if cfg.Subject == PFHC01 {
+		changes = append(changes, "Маска волос и рельеф PFHC01")
+		info = append(info, "Оба кадра используют исходную голову героини, один материал глаз и одинаковые настройки освещения. В кадре «После» добавлены маска волос и карта нормалей. Профиль модов и сохранения не менялись.")
+		if cfg.Shaders.Face && cfg.Shaders.Masked {
+			info = append(info, "Включён свет по маскам.")
+		}
+	} else if cfg.Subject == Carth && pack {
 		changes = append(changes, "Голова Карта из комплекта персонажей")
 		info = append(info, "Для кадра «После» выбраны модель P_CarthH и текстура P_CarthH01. На обоих кадрах используется исходная одежда Карта. Сглаживание модели, детализация и материалы портретов отключены.")
 	} else if cfg.Uniform != NoUniform && pack {
@@ -109,7 +115,7 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	} else if cfg.Geometry {
 		changes = append(changes, "Сглаживание не подтверждено")
 	}
-	if cfg.Portraits {
+	if cfg.Portraits && cfg.Subject != PFHC01 {
 		changes = append(changes, "Кожа, глаза и волосы")
 		info = append(info, after.materials.report())
 		if cfg.Shaders.Face {
@@ -147,6 +153,8 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	title, top, bottom := "Траск Ульго", "Лицо ×2", "Воротник ×2"
 	if cfg.Subject == Carth {
 		title = "Карт Онаси · Carth Onasi"
+	} else if cfg.Subject == PFHC01 {
+		title = "Героиня PFHC01"
 	}
 	switch cfg.Uniform {
 	case MaleUniform:

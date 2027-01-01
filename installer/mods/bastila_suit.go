@@ -55,7 +55,7 @@ func suitFinish(x, y float64) (byte, byte) {
 }
 
 // Stable spatial jitter keeps the weave from producing regular stripes.
-func suitNoise(x, y uint32) float64 {
+func materialNoise(x, y uint32) float64 {
 	h := x*73856093 ^ y*19349663
 	h = (h ^ h>>15) * 2246822519
 	return float64((h^h>>13)&255)/127.5 - 1
@@ -72,7 +72,7 @@ func suitNormals() []byte {
 			p := suitUV{x, y}
 			weave := max(p.box(87, 8, 232, 149, 10), p.box(304, 8, 460, 230, 11), p.box(135, 326, 247, 496, 11))
 			grain := max(p.box(5, 16, 63, 131, 12), p.box(6, 270, 60, 471, 12), p.box(273, 382, 389, 432, 9), p.oval(195, 270, 58, 27))
-			u, v := suitNoise(uint32(col), uint32(row)), suitNoise(uint32(row), uint32(col))
+			u, v := materialNoise(uint32(col), uint32(row)), materialNoise(uint32(row), uint32(col))
 			warp := .060 * weave * math.Sin((x+y)*math.Pi/2+.63*math.Sin(y*.18)+.78*u)
 			weft := .045 * weave * math.Sin((x-y)*2*math.Pi/5+.9*v)
 			nx, ny := warp+weft+.118*grain*u, warp-weft+.118*grain*v

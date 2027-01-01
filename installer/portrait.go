@@ -72,6 +72,11 @@ func (s session) allowStockCarth() bool {
 	return s.effective().portraits && s.stockModelAvailable(mods.ReplacesCarthHead)
 }
 
+// Keep all alignment variants together, including the return to neutral.
+func (s session) allowStockPFHC01() bool {
+	return s.effective().portraits && s.stockModelAvailable(mods.ReplacesPFHC01)
+}
+
 // The uniform has a real roughness map, independent of the face presets.
 func (s session) allowStockUniform() bool {
 	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesRepublicUniform)
@@ -110,12 +115,18 @@ func (s session) stockModelAvailable(replaces func(string) bool) bool {
 	// Check only active built-in packs, including the selected ship
 	// variant. Local packs record paths relative to their own folder.
 	for _, pack := range s.profilePacks() {
-		prefix, files := strings.TrimPrefix(pack.Path, "App/")+"/Override/", s.base.Files
+		prefix, files := strings.TrimPrefix(pack.Path, "App/")+"/", s.base.Files
 		if pack.Path == localPack {
-			prefix, files = "Override/", s.p.ModelFiles
+			prefix, files = "", s.p.ModelFiles
 		}
 		for rel := range files {
-			if name, ok := strings.CutPrefix(rel, prefix); ok && replaces(name) {
+			path, ok := strings.CutPrefix(rel, prefix)
+			if !ok {
+				continue
+			}
+			// Match mods.overrideNames without folding the pack path.
+			dir, name, ok := strings.Cut(path, "/")
+			if ok && strings.EqualFold(dir, "Override") && replaces(name) {
 				return false
 			}
 		}
@@ -216,7 +227,12 @@ func (s session) runPortrait(ctx context.Context, subject compare.Subject, unifo
 		return "", err
 	}
 	var p portraitPlan
-	if subject == compare.Carth {
+	if subject == compare.PFHC01 {
+		if !s.base.Enhanced {
+			return "", fmt.Errorf("Для сравнения PFHC01 нужен движок Spire Light с поддержкой материалов.")
+		}
+		p = portraitPlan{materials: true}
+	} else if subject == compare.Carth {
 		p = s.carthPlan()
 		if !p.available() {
 			return "", fmt.Errorf("Подключите набор с моделью головы Карта и текстурой P_CarthH01 в разделе «Выбрать модели».")

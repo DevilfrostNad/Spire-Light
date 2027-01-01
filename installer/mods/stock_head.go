@@ -1,6 +1,8 @@
 package mods
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -13,6 +15,64 @@ func ReplacesCarthHead(name string) bool {
 		return true
 	}
 	return strings.HasPrefix(name, "p_carthh01") && stockTexture(name)
+}
+
+// ReplacesPFHC01 covers the same head across all five alignment textures.
+// Inventory portraits (po_pfhc1*) are separate images, not model materials.
+func ReplacesPFHC01(name string) bool {
+	name = strings.ToLower(name)
+	if !strings.HasPrefix(name, "pfhc01") {
+		return false
+	}
+	switch name {
+	case "pfhc01.mdl", "pfhc01.mdx", "pfhc01.glb", "pfhc01.kjkmdl.toml":
+		return true
+	}
+	// KJK converts textures/<name>.png to Override/<name>.tpc.
+	if stem, ok := strings.CutSuffix(name, ".png"); ok {
+		name = stem + ".tpc"
+	}
+	for _, stage := range []string{"", "d1", "d2", "d3", "d"} {
+		if replacesTexture(name, "pfhc01"+stage) {
+			return true
+		}
+	}
+	return false
+}
+
+// Called only after overrideNames has checked the add-on root. KJK can
+// replace meshes with a GLB, or build a model from a shapes sidecar alone.
+// A TXI in textures/ needs a PNG there. A loose Override TXI is separate.
+func pfhc01Sources(folder string) (bool, error) {
+	children, err := os.ReadDir(folder)
+	if err != nil {
+		return false, err
+	}
+	for _, child := range children {
+		dir := strings.ToLower(child.Name())
+		if dir != "models" && dir != "textures" {
+			continue
+		}
+		info, err := child.Info()
+		if err != nil {
+			return false, err
+		}
+		if linked(info) || !info.IsDir() {
+			return false, fmt.Errorf("Проверьте папку %s в %s.", dir, folder)
+		}
+		files, err := os.ReadDir(filepath.Join(folder, child.Name()))
+		if err != nil {
+			return false, err
+		}
+		for _, file := range files {
+			name := strings.ToLower(file.Name())
+			if dir == "textures" && strings.HasSuffix(name, ".png") && ReplacesPFHC01(name) ||
+				dir == "models" && (name == "pfhc01.glb" || name == "pfhc01.kjkmdl.toml") {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // ReplacesRepublicUniform matches the male K1 uniform, including companion
@@ -83,7 +143,7 @@ func stockTexture(name string) bool {
 // StockOptions allows individual stock materials in the runtime profile.
 // The zero value suppresses all stock materials without affecting other add-ons.
 type StockOptions struct {
-	Head, Uniform, Armor, WarDroid, Hawk, Suit, Rifle bool
+	Head, Uniform, Armor, WarDroid, Hawk, Suit, Rifle, PFHC01 bool
 }
 
 func (s StockOptions) allows(id string) bool {
@@ -102,6 +162,8 @@ func (s StockOptions) allows(id string) bool {
 		return s.Suit
 	case BlasterRifleID:
 		return s.Rifle
+	case PFHC01ID:
+		return s.PFHC01
 	}
 	return true
 }
@@ -165,7 +227,8 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 		if !item.active(full) || !noStock.allows(item.ID) {
 			continue
 		}
-		names, err := overrideNames(filepath.Join(dir, item.ID))
+		folder := filepath.Join(dir, item.ID)
+		names, err := overrideNames(folder)
 		if err != nil {
 			return StockOptions{}, err
 		}
@@ -191,6 +254,19 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			if wanted.Rifle && ReplacesBlasterRifle(name) {
 				wanted.Rifle = false
 			}
+			if wanted.PFHC01 && ReplacesPFHC01(name) {
+				wanted.PFHC01 = false
+			}
+			if wanted == noStock {
+				return wanted, nil
+			}
+		}
+		if wanted.PFHC01 {
+			replaced, err := pfhc01Sources(folder)
+			if err != nil {
+				return StockOptions{}, err
+			}
+			wanted.PFHC01 = !replaced
 			if wanted == noStock {
 				return wanted, nil
 			}

@@ -7,11 +7,54 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"spirelight/benchmark"
+	"spirelight/compare"
 )
+
+// Run the actual launcher comparison, including the calibration pass. Hold
+// the installed profile to the same byte-for-byte contract as the benchmark.
+func TestLivePFHC01Portrait(t *testing.T) {
+	if os.Getenv("SPIRE_LIVE_PFHC01") != "1" {
+		t.Skip("set SPIRE_LIVE_PFHC01=1 and SPIRE_LIVE_ROOT to a test installation")
+	}
+	root := os.Getenv("SPIRE_LIVE_ROOT")
+	if !filepath.IsAbs(root) {
+		t.Fatal("expected absolute installation path")
+	}
+	i, err := readRecord(root)
+	testOK(t, err)
+	testOK(t, trusted(root, i))
+	testOK(t, checkProfile(root, i))
+	s, err := loadSession(root, i)
+	testOK(t, err)
+	for _, key := range []string{configPath, prefsPath, runPath, profilePath} {
+		before, err := existing(root, key)
+		testOK(t, err)
+		t.Cleanup(func() {
+			after, err := existing(root, key)
+			if err != nil || !bytes.Equal(before, after) {
+				t.Errorf("comparison changed %s: %v", key, err)
+			}
+		})
+	}
+	path, err := s.runPortrait(context.Background(), compare.PFHC01, compare.NoUniform, func(p int, msg string) {
+		t.Logf("%d%% · %s", p, msg)
+	})
+	testOK(t, err)
+	if filepath.Dir(filepath.Dir(path)) != filepath.Join(root, "User", "Comparisons") || !strings.HasPrefix(filepath.Base(filepath.Dir(path)), "PFHC01-") {
+		t.Fatal("unexpected comparison location")
+	}
+	html, err := os.ReadFile(path)
+	testOK(t, err)
+	if bytes.Count(html, []byte("data:image/png;base64,")) != 2 || !bytes.Contains(html, []byte("Героиня PFHC01")) || bytes.Contains(html, []byte("://")) {
+		t.Fatal("expected two embedded portraits on an offline page")
+	}
+	t.Log(path)
+}
 
 // Opt-in only. Read the installed profile and use the real renderer, but
 // never persist the temporary profile, change user settings or open a save.

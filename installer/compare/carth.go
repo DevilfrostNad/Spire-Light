@@ -12,11 +12,15 @@ type Subject uint8
 const (
 	Trask Subject = iota
 	Carth
+	PFHC01
 )
 
 func (cfg Config) portraitModels() (body, head string) {
 	if cfg.Subject == Carth {
 		return "p_carthbb", "p_carthh"
+	}
+	if cfg.Subject == PFHC01 {
+		return "pfbal", "pfhc01"
 	}
 	return cfg.Uniform.body(), cfg.Uniform.head()
 }
