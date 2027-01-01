@@ -1,12 +1,111 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
+
+func TestSelectiveHeadDetail(t *testing.T) {
+	s := session{
+		stockHeadsSupport: true, base: installation{Enhanced: true},
+		p: preferences{Characters: true, LocalModels: true, Geometry: true,
+			Detail: modelDetail{People: true, Armor: true, Weapons: true, Droids: true}},
+	}
+	check := func(want string, geometry bool) {
+		t.Helper()
+		before := s.p.Detail
+		i := s.effective()
+		if i.detail.flag() != want || i.Geometry != geometry || !slices.Contains(i.environment(s.root), "KJK_SPIRE_DETAIL="+want) {
+			t.Fatalf("files %v got %+v smoothing=%v want %s smoothing=%v", s.p.ModelFiles, i.detail, i.Geometry, want, geometry)
+		}
+		if s.p.Detail != before || s.p.Detail.stockHeads || !s.p.Geometry {
+			t.Fatal("filter changed user choices")
+		}
+	}
+	const all = "people,armor,weapons,droids"
+	const protected = "people-stock-heads,armor,weapons,droids"
+	for _, head := range []string{"p_carthh", "N_TRASKH", "p_bastilah", "n_dorakh", "n_repsoldh", "n_repsold_fh", "pfhc01", "pmha05"} {
+		s.p.ModelFiles = map[string]string{"Override/" + head + ".MDL": "mesh", "Override/" + head + ".mdx": "data"}
+		check(protected, false)
+	}
+	for _, body := range []string{"p_bastilabb", "n_repsold_f", "p_carthbb", "pmhxx1", "p_unknownh"} {
+		s.p.ModelFiles = map[string]string{"Override/p_carthh.mdl": "head", "Override/" + body + ".mdl": "body"}
+		check("armor,weapons,droids", false)
+	}
+	s.p.ModelFiles = map[string]string{"Override/p_carthh01.tga": "skin", "Override/p_carthh.mdx": "sidecar"}
+	check(all, false)
+	s.p.ModelFiles["Override/P_CarthH.mdl"] = "head"
+	s.p.ModelFiles["Override/w_blstrrfl_001.mdl"] = "rifle"
+	check("people-stock-heads,armor,droids", false)
+	s.stockHeadsSupport = false
+	check("armor,droids", false)
+	s.stockHeadsSupport = true
+	s.p.Characters = false
+	check(all, false)
+	s.p.Detail.People = false
+	check("armor,weapons,droids", true)
+	s.p.Characters = true
+	check("armor,droids", false)
+}
+
+func TestStockHeadPreferenceRoundTrip(t *testing.T) {
+	for _, local := range []bool{false, true} {
+		setup, o := testInstaller(t)
+		files := testPlayer(t)
+		var manifest map[string]string
+		testOK(t, json.Unmarshal([]byte(files["SPIRE-ENGINE.json"]), &manifest))
+		manifest["edges_sha256"], manifest["photo_sha256"], manifest["speech_sha256"] = edgePatch, photoPatch, speechPatch
+		for _, build := range combinedTests {
+			if build.field != "" {
+				manifest[build.field] = build.digest
+			}
+			if build.version == stockHeadsVersion {
+				break
+			}
+		}
+		manifest["spire"] = stockHeadsVersion
+		raw, err := json.Marshal(manifest)
+		testOK(t, err)
+		files["SPIRE-ENGINE.json"] = string(raw)
+		putZip(t, setup.data, "engine.zip", files)
+		record := installTest(t, setup, o)
+		s, err := loadSession(setup.root, record)
+		testOK(t, err)
+		if !s.stockHeadsSupport {
+			t.Fatal("missing dev.14 support")
+		}
+		want := modelDetail{People: true, Armor: true}
+		s.p.Detail = want
+		testOK(t, s.store(""))
+		src := portraitInputs(t)
+		if local {
+			testOK(t, s.changeModels(src, nil))
+		} else {
+			o.Inputs = src
+			record = installTest(t, setup, o)
+		}
+		s, err = loadSession(setup.root, record)
+		testOK(t, err)
+		if s.p.LocalModels != local || s.p.Detail != want || !s.p.Geometry || s.effective().detail.flag() != "people-stock-heads,armor" {
+			t.Fatalf("lost settings on import (local=%v): %+v", local, s.p)
+		}
+		s.p.Characters = false
+		testOK(t, s.store(""))
+		s, err = loadSession(setup.root, record)
+		testOK(t, err)
+		if s.effective().detail != want {
+			t.Fatal("head pause survived pack disable")
+		}
+		s.p.Characters = true
+		if s.effective().detail.flag() != "people-stock-heads,armor" {
+			t.Fatal("head protection not restored")
+		}
+	}
+}
 
 func TestGearImportKeepsUnrelatedDetail(t *testing.T) {
 	setup, o := testInstaller(t)
@@ -54,7 +153,7 @@ func TestGearImportKeepsUnrelatedDetail(t *testing.T) {
 
 func TestReplacementGroups(t *testing.T) {
 	d := modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
-	d.pauseReplacements(map[string]string{"Override/pfbcm.mdl": "", "Override/n_sithsoldier.mdl": "", "Override/p_t3m3.mdl": "", "Override/n_traskh.tga": "", "Override/w_blstrpstl_001.tpc": ""}, "")
+	d.pauseReplacements(map[string]string{"Override/pfbcm.mdl": "", "Override/n_sithsoldier.mdl": "", "Override/p_t3m3.mdl": "", "Override/n_traskh.tga": "", "Override/w_blstrpstl_001.tpc": ""}, "", false)
 	if d.flag() != "people,weapons" {
 		t.Fatal(d)
 	}

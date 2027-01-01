@@ -65,7 +65,7 @@ func (h *hub) changeDetail(change func(*modelDetail)) {
 func (h *hub) refreshDetail() {
 	available := h.s.base.Enhanced
 	detail, geometry := h.s.effectiveDetail()
-	paused := available && detail != h.s.p.Detail
+	paused := false
 	var enabled uintptr
 	if available && !h.busy {
 		enabled = 1
@@ -75,6 +75,7 @@ func (h *hub) refreshDetail() {
 		status := choose(on, "Вкл.", "Выкл.")
 		if !on && available && *row.field(&h.s.p.Detail) {
 			status = "Пауза"
+			paused = true
 		}
 		b := h.fields[row.key]
 		h.active[b] = on
@@ -94,6 +95,10 @@ func (h *hub) refreshDetail() {
 		h.put("mesh", "Замещено")
 		note = "Режим «Персонажи и одежда» заменил сглаживание. Настройка сохранена."
 		hint = "Для сглаживания отключите «Персонажи и одежда»."
+		if detail.stockHeads {
+			note = "Детализируются исходные головы и одежда. У заменённых голов своя сетка."
+			hint = "Сетки импортированных голов сохранены."
+		}
 	} else if h.s.p.Geometry && !geometry {
 		h.active[h.fields["mesh"]] = false
 		h.put("mesh", "Пауза")

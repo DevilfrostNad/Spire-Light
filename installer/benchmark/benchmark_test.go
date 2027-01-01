@@ -72,6 +72,8 @@ func fakePlayer(mode string) int {
 	}
 	detail, geometry, portraits := "off", "on", "on"
 	switch mode {
+	case "stockHeads":
+		detail, geometry = "people-stock-heads,armor", "off"
 	case "allDetail":
 		detail, geometry = "people,armor,weapons,droids", "off"
 	case "equipment":
@@ -259,6 +261,7 @@ func fixture(t *testing.T, mode string) Config {
 func TestRun(t *testing.T) {
 	for _, sample := range []struct{ mode, detail string }{
 		{"player", ""}, {"checks", "off"},
+		{"stockHeads", "people-stock-heads,armor"},
 		{"allDetail", "people,armor,weapons,droids"}, {"equipment", "armor,weapons"},
 	} {
 		t.Run(sample.mode, func(t *testing.T) {
@@ -490,7 +493,7 @@ func TestSettings(t *testing.T) {
 		}
 	}
 	c.Settings = nil
-	for _, value := range []string{"on", "people,", "armor,armor", "off,droids", "weapons,invalid"} {
+	for _, value := range []string{"on", "people,", "armor,armor", "people,people-stock-heads", "people-stock-heads,people", "people-stock-heads,people-stock-heads", "off,droids", "weapons,invalid"} {
 		other := c
 		other.Detail = value
 		if _, err := other.settings(); err == nil {

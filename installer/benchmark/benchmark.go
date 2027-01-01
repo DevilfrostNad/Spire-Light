@@ -262,6 +262,9 @@ func (c Config) settings() (map[string]string, error) {
 	if c.Detail != "" && c.Detail != "off" {
 		seen := map[string]bool{}
 		for _, group := range strings.Split(c.Detail, ",") {
+			if group == "people-stock-heads" {
+				group = "people"
+			}
 			switch group {
 			case "people", "armor", "weapons", "droids":
 				if seen[group] {
@@ -321,7 +324,8 @@ func (c Config) environment(work string) []string {
 		detail = "off"
 	}
 	// Match normal play: people replaces the basic smoothing pass.
-	if c.Geometry && !slices.Contains(strings.Split(detail, ","), "people") {
+	groups := strings.Split(detail, ",")
+	if c.Geometry && !slices.Contains(groups, "people") && !slices.Contains(groups, "people-stock-heads") {
 		geometry = "on"
 	}
 	materials := "off"

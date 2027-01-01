@@ -46,7 +46,7 @@ type preferences struct {
 }
 type session struct {
 	edgeSupport, lensSupport, speechSupport, guardSupport bool
-	tapSupport                                            bool
+	tapSupport, stockHeadsSupport                         bool
 	root                                                  string
 	base                                                  installation
 	p                                                     preferences
@@ -79,6 +79,7 @@ func loadSession(root string, i installation) (session, error) {
 	s.edgeSupport = variant != ""
 	s.guardSupport = guardedPlayer(variant)
 	s.tapSupport = tapPlayer(variant)
+	s.stockHeadsSupport = variant == stockHeadsVersion
 	s.lensSupport = variant == testLens || combinedPlayer(variant)
 	s.speechSupport = variant == testSpeech || combinedPlayer(variant)
 	if !i.Enhanced {

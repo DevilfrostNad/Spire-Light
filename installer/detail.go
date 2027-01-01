@@ -1,9 +1,14 @@
 package main
 
-import "strings"
+import (
+	"strings"
+
+	"spirelight/characters"
+)
 
 type modelDetail struct {
 	People, Armor, Weapons, Droids bool
+	stockHeads                     bool // Resolved per launch. Never serialised with the four switches.
 }
 
 // Filter a copy on every launch. The player can re-enable a group or a
@@ -21,7 +26,7 @@ func (s session) effectiveDetail() (modelDetail, bool) {
 	// Both passes target the same heads and clothing. Filter a request for
 	// basic smoothing as People, then restore which pass was requested.
 	detail.People = detail.People || geometry
-	detail.pauseReplacements(files, strings.TrimSuffix(prefix, "Override/"))
+	detail.stockHeads = detail.pauseReplacements(files, strings.TrimSuffix(prefix, "Override/"), s.stockHeadsSupport && !geometry)
 	if geometry {
 		geometry, detail.People = detail.People, false
 	}
@@ -30,7 +35,10 @@ func (s session) effectiveDetail() (modelDetail, bool) {
 
 // Only reset groups that now contain replacement meshes. A texture,
 // sidecar or unrelated model must not disable a player's other choices.
-func (d *modelDetail) pauseReplacements(files map[string]string, prefix string) {
+// Report the need to check each head at load time. A body replacement
+// still pauses People, regardless of inventory iteration order.
+func (d *modelDetail) pauseReplacements(files map[string]string, prefix string, keepHeads bool) bool {
+	hasHead := false
 	prefix += "Override/"
 	for path := range files {
 		name, ok := strings.CutPrefix(path, prefix)
@@ -48,16 +56,23 @@ func (d *modelDetail) pauseReplacements(files map[string]string, prefix string) 
 			d.Weapons = false
 		case strings.HasPrefix(id, "c_drd"), id == "p_hk47", id == "p_t3m3":
 			d.Droids = false
+		case keepHeads && characters.HeadModel(name):
+			hasHead = true
 		default:
 			d.People = false
 		}
 	}
+	return hasHead && d.People
 }
 
 func (d modelDetail) flag() string {
 	var enabled []string
 	if d.People {
-		enabled = append(enabled, "people")
+		if d.stockHeads {
+			enabled = append(enabled, "people-stock-heads")
+		} else {
+			enabled = append(enabled, "people")
+		}
 	}
 	if d.Armor {
 		enabled = append(enabled, "armor")

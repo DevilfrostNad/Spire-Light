@@ -83,6 +83,25 @@ var rules = []rule{
 	gearFamily("droids", droidModels, droidTextures),
 }
 
+// HeadModel recognises only standalone head meshes in the import catalog.
+// The engine still checks the winning MDL and MDX of each placed actor.
+func HeadModel(name string) bool {
+	name = strings.ToLower(name)
+	if !strings.HasSuffix(name, ".mdl") {
+		return false
+	}
+	for _, r := range rules {
+		if r.match.MatchString(name) {
+			switch r.name {
+			case "trask", "carth_head", "bastila_head", "dorak", "player_head", "soldier_head":
+				return true
+			}
+			return false
+		}
+	}
+	return false
+}
+
 // K2 textures can have the same resource names as K1 textures. Match
 // directory labels, including names such as "KOTOR II" and "Backup 2025".
 var excludedSourceFolder = regexp.MustCompile(`(?:^|[^a-z0-9])(?:(?:sw)?k(?:otor)?[ ._-]*(?:2|ii)|tsl(?:rcm)?|sith[ ._-]*lords|old[ ._-]*republic[ ._-]*(?:2|ii)|backups?|uninstall)(?:$|[^a-z0-9])`)
