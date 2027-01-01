@@ -6,20 +6,22 @@
 
 ## Проверка сборки
 
-[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53150171011/artifacts/18405448645) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53150171011) · [Исходники 25f46ce](https://github.com/DevilfrostNad/Spire-Light/tree/25f46ce9bd443d1ed7bc787ba5b10d7dcfca431e)
+[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53153837434/artifacts/18406304692) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53153837434) · [Исходники 14ff52b](https://github.com/DevilfrostNad/Spire-Light/tree/14ff52bbd6201399b213e13397de5a6f4381360e)
 
 Для скачивания войди в GitHub. Архив Actions хранится ограниченное время. Внутри только EXE и `SHA256SUMS`. После распаковки открой PowerShell в папке с файлами.
 
 ```powershell
 $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
 $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($sha -cne '42fb5b4ace9de9069bf5e6f9a89e514b5afd5889cba026e7209940f3b00d7289' -or
+if ($sha -cne '7aac8b7070ffbd1d9d6f30d0e0d25e7311d65b2cc42286c7c65ca2cfc9c315a4' -or
     (Get-Content -Raw -LiteralPath SHA256SUMS).TrimEnd() -cne "$sha  $file") {
     throw 'Контрольные суммы не совпали'
 }
 ```
 
-Этот EXE совпал с локальной сборкой по SHA-256. В Windows прошли установка, перезапуск, удаление и тест сеанса Steam с заменой движка. В лаунчере проверили раздельный выбор света на волосах и лицах, настройку речи и век, добавление и отключение брони, покрытия дроидов, подсветки приборов, рельефа костюма Бастилы, отделки винтовки и обоих пакетов Кашиика. В лаунчер добавлена [проверка файлов интерьера Quanon](community-checks.md#интерьер-quanon).
+Этот EXE совпал с локальной сборкой по SHA-256. В Windows прошли установка, перезапуск, удаление и тест сеанса Steam с заменой движка. В лаунчере проверили раздельный выбор света на волосах и лицах, настройку речи и век, добавление и отключение брони, покрытия дроидов, подсветки приборов, рельефа костюма Бастилы, отделки винтовки, материала PFHC01 и обоих пакетов Кашиика. В лаунчер добавлена [проверка файлов интерьера Quanon](community-checks.md#интерьер-quanon).
+
+В отдельной тестовой установке из исходников `14ff52b` с 15 активными пакетами прошли импорт, загрузку командного отсека в Classic и разговор до выбора Траска в отряд. Движок подтвердил маску PFHC01 и отдельный материал глаз. Файлы сохранения совпали с исходными.
 
 В изолированной копии `99f977c` одновременно включили 11 пакетов. В окне Classic проверили первый импорт, загрузку слота, диалог, вступление Траска в отряд и передачу ему управления. В K1 проверили 16 кадров на «Эндар Спайр» в Classic и Jedi Academy, на Великом помосте в Classic и в Верхних Землях Теней в Jedi Academy. На контрольных тактах не было ошибок скриптов и незавершённых шейдеров.
 

@@ -44,7 +44,7 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 
 ## Source builds
 
-**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53150171011) · Manual installation only.
+**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53153837434) · Manual installation only.
 
 The launcher offers separate speech and eyelid options for imported heads. Two optional lighting packs cover the Great Walkway and Upper Shadowlands on Kashyyyk. The [Sith armour material](../installer/README.md#броня-ситхов) in `main` targets the original third texture variant. The optional [war droid finish](preview-1.5-2.md#боевые-дроиды-дантуина) changes reflections on Dantooine’s guards while preserving their original paint and wear.
 
@@ -77,6 +77,8 @@ Under **Трассировка лучей**, select **Сравнить отра�
 Source builds from `main` now include [FPS tests on Dantooine, the Endar Spire, Manaan and Taris](../installer/README.md#тест-fps), [optional lightmap seam protection](field-tests.md#стыки-на-песке), tone mapping, exposure and [ray tracing controls](field-tests.md#трассировка-лучей). On [Taris](field-tests.md#патруль-в-верхнем-городе), the report shows the time spent updating character poses per frame. The FPS report also checks for active tracing on both measurement boundaries. The experimental SSR and contact filters require a new engine build. The downloads above are the existing releases.
 
 ## In-game testing
+
+Preview 2 lets you [compare the original PFHC01 head](preview-1.5-2.md#материал-pfhc01) with a new hair mask and subtle skin detail on the Endar Spire. Choose **Моды → До и после → Сравнить PFHC01**. The optional material covers all five alignment textures and pauses when another pack replaces the head or any of those textures.
 
 In a separate Jedi Academy [backstep test on Dantooine](../testing/dantooine/gait.md#поправка-при-шаге-назад), the number of cases where a boot sank more than 10 mm into the ground fell from 145 to zero across 352 measurements on two models. The correction is experimental and stays out of the installer. We also [checked the support hand and rifle angle](../testing/taris/weapons.md#высота-прицеливания-в-jedi-academy) while aiming up and down on Taris.
 
