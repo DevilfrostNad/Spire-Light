@@ -24,14 +24,15 @@ func (h *hub) modPages() {
 	})
 	h.btn(addons, "", "Выбрать модели…", 622, 207, 185, 40, "accent", func() { h.show(models) })
 	h.btn(addons, "", "До и после", 819, 207, 131, 40, "", func() { h.show(portraits) })
-	h.btn(addons, "", "Каталог модов", 264, 272, 172, 40, "accent", func() { h.show(catalog) })
-	h.btn(addons, "", "Nexus Mods", 448, 272, 144, 40, "accent", func() { h.show(nexus) })
-	h.btn(addons, "", "Из папки…", 622, 272, 153, 40, "", func() {
+	h.btn(addons, "stockSet", "Материалы K1…", 264, 272, 166, 40, "accent", h.offerStockSet)
+	h.btn(addons, "", "Каталог модов", 439, 272, 157, 40, "accent", func() { h.show(catalog) })
+	h.btn(addons, "", "Nexus Mods", 605, 272, 120, 40, "accent", func() { h.show(nexus) })
+	h.btn(addons, "", "Из папки…", 734, 272, 111, 40, "", func() {
 		if dir := desktop.Folder(h.hwnd, "Мод KJK, Protocol Droid HD, Hi-Res Beam, Brunette PFHC01 или интерьер Quanon"); dir != "" {
 			h.importMod(dir)
 		}
 	})
-	h.btn(addons, "", "Из ZIP…", 785, 272, 165, 40, "", func() {
+	h.btn(addons, "", "Из ZIP…", 854, 272, 96, 40, "", func() {
 		if file := desktop.Zip(h.hwnd, "Архив мода KJK"); file != "" {
 			h.importMod(file)
 		}
@@ -203,6 +204,34 @@ func (h *hub) containerPack() {
 func (h *hub) passagePack() {
 	h.localPack(mods.PassageID, mods.AddPassageLight, "Добавляем свет у лифта…",
 		"Свет у лифта включён. Проверьте конфликты модов.")
+}
+
+func (h *hub) offerStockSet() {
+	h.work("Подбираем материалы K1…", true, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
+		plan, err := s.planStock(ctx)
+		return func() {
+			h.message("Проверка материалов завершена")
+			if len(plan.ids) == 0 {
+				alert(h.hwnd, plan.message(), 0x40)
+				return
+			}
+			if !alert(h.hwnd, plan.message(), 0x124) {
+				return
+			}
+			h.work("Создаём материалы K1…", true, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
+				added, err := s.addStock(ctx, plan)
+				return func() {
+					if len(added) == 0 {
+						h.message("Новых совместимых материалов нет")
+						return
+					}
+					h.cursor = h.packIndex(added[0].ID)
+					h.show(addons)
+					h.message(fmt.Sprintf("Добавлено материалов K1 — %d из %d", len(added), len(plan.ids)))
+				}, err
+			})
+		}, err
+	})
 }
 
 func (h *hub) localPack(id string, install func(string) (mods.Entry, error), title, done string) {

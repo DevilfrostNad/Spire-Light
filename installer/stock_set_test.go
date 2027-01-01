@@ -1,0 +1,124 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"spirelight/mods"
+)
+
+func TestStockPlanForActiveGraphics(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "classic", "display.pbr": "false",
+	}}
+	ctx := context.Background()
+	check := func(count int, hint string) stockPlan {
+		t.Helper()
+		plan, err := s.planStock(ctx)
+		testOK(t, err)
+		if len(plan.ids) != count || !strings.Contains(plan.message(), hint) {
+			t.Fatal(plan, plan.message())
+		}
+		for _, id := range plan.ids {
+			if materialTitles[id] == "" || strings.Count(plan.message(), materialTitles[id]) != 1 {
+				t.Fatal(id, plan.message())
+			}
+		}
+		return plan
+	}
+	check(0, "освещение")
+	s.settings["display.lighting"] = "enhanced"
+	panels := check(2, "PBR")
+	if !slices.Equal(panels.ids, []string{mods.HawkID, mods.ForgeID}) {
+		t.Fatal(panels)
+	}
+	s.settings["display.pbr"] = "true"
+	check(7, "Кожа, глаза и волосы")
+	s.p.Portraits = true
+	check(10, "Герой PMHB05")
+	s.p.Characters, s.p.LocalModels = true, true
+	s.p.ModelFiles = map[string]string{"models/PMHB05.glb": "mod", "textures/PFHC01d1.png": "mod"}
+	plan := check(8, "заменены")
+	if slices.Contains(plan.ids, mods.PMHB05ID) || slices.Contains(plan.ids, mods.PFHC01ID) {
+		t.Fatal(plan)
+	}
+	s.p.K1R = true
+	check(0, "K1R")
+	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
+	check(0, "Override")
+	s.p.UseOverride = false
+	check(8, "заменены")
+	rows, err := mods.List(s.root)
+	testOK(t, err)
+	if len(rows) > 0 {
+		t.Fatal("preview wrote the catalog", rows)
+	}
+	cancelled, stop := context.WithCancel(ctx)
+	stop()
+	if _, err := s.planStock(cancelled); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestStockPlanOnlyInstallsPreviewedMaterials(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "baked", "display.pbr": "false",
+	}}
+	ctx := context.Background()
+	plan, err := s.planStock(ctx)
+	testOK(t, err)
+	s.settings["display.pbr"] = "true"
+	s.p.Portraits = true
+	_, err = mods.AddForgeConsole(s.root)
+	testOK(t, err)
+	testOK(t, mods.SetEnabled(s.root, mods.ForgeID, false))
+	before := maps.Clone(s.settings)
+	added, err := s.addStock(ctx, plan)
+	testOK(t, err)
+	if len(added) != 1 || added[0].ID != mods.HawkID || !maps.Equal(s.settings, before) {
+		t.Fatal(added, s.settings)
+	}
+	plan, err = s.planStock(ctx)
+	testOK(t, err)
+	if len(plan.ids) != 8 || slices.Contains(plan.ids, mods.ForgeID) {
+		t.Fatal(plan)
+	}
+	s.p.K1R = true
+	added, err = s.addStock(ctx, plan)
+	testOK(t, err)
+	if len(added) != 0 {
+		t.Fatal(added)
+	}
+	s.p.K1R = false
+	replacement := importTextureReplacement(t, s.root, "pmhb05d2.tga")
+	added, err = s.addStock(ctx, plan)
+	testOK(t, err)
+	if len(added) != 7 {
+		t.Fatal(added)
+	}
+	layers, err := s.addonLayers()
+	testOK(t, err)
+	if strings.Contains(layers, mods.PMHB05ID) || strings.Contains(layers, mods.ForgeID) || !strings.Contains(layers, mods.PFHC01ID) {
+		t.Fatal(layers)
+	}
+	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
+	plan, err = s.planStock(ctx)
+	testOK(t, err)
+	if !slices.Equal(plan.ids, []string{mods.PMHB05ID}) {
+		t.Fatal(plan)
+	}
+	added, err = s.addStock(ctx, plan)
+	testOK(t, err)
+	if len(added) != 1 || added[0].ID != mods.PMHB05ID {
+		t.Fatal(added)
+	}
+	plan, err = s.planStock(ctx)
+	testOK(t, err)
+	if len(plan.ids) != 0 || !strings.Contains(plan.message(), "уже есть") {
+		t.Fatal(plan)
+	}
+}
