@@ -6,7 +6,7 @@ import struct
 import tempfile
 import unittest
 
-from build_qa import OBSERVE, OBSERVE_SHA, PACE, PACE_SHA
+from build_qa import HORDE, HORDE_SHA, OBSERVE, OBSERVE_SHA, PACE, PACE_SHA
 from build_qa import APPROACH, APPROACH_SHA, NEXT, NEXT_SHA, ROOT, ROUND, ROUND_SHA, STEER, STEER_SHA, TRACE, TRACE_SHA, rules
 from run_chain import count_experiments, verify_binary
 
@@ -79,6 +79,18 @@ class CampaignBuild(unittest.TestCase):
             # At the observed 2.40 m separation, the approach ring is
             # 5 cm inside the requested 1.80 m. No sample exceeds 1 m.
             self.assertLess(math.hypot(2.40 - 1.75 * float(c), 1.75 * float(s)), 1.0)
+
+    def test_horde_trace_is_qa_only(self):
+        blob = HORDE.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), HORDE_SHA)
+        self.assertEqual(rules(horde=True).SPIRE, rules(pace=True).SPIRE + ".horde." + HORDE_SHA[:12])
+        self.assertEqual([s for s in blob.splitlines() if s.startswith(b"+++ ")],
+                         [b"+++ b/crates/sim/src/script/engine.rs"])
+        self.assertFalse(any(s.startswith(b"-") and not s.startswith(b"--- ") for s in blob.splitlines()))
+        for guard in (b"KJK_SPIRE_ROUTE_TRACE", b"KJK_SPIRE_HORDE_TRACE", b"K_STA_HORDE", b"sta_m45ac"):
+            self.assertIn(guard, blob)
+        self.assertEqual(blob.count(b"set_global("), 1)
+        self.assertLess(blob.index(b"set_global("), blob.index(b"spire-horde ms="))
 
     def test_pace_is_local_to_the_hybrid_driver(self):
         blob = PACE.read_bytes().replace(b"\r\n", b"\n")
@@ -183,6 +195,11 @@ class CampaignBuild(unittest.TestCase):
             verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(stage / "pace.zip", standard=False)
+            rules(horde=True).pack(stage, stage / "horde.zip")
+            verify_binary(player, qa.sha(player), trace=True, angled=True)
+            verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
+            with self.assertRaisesRegex(ValueError, "Engine metadata"):
+                prepare.verify_player(stage / "horde.zip", standard=False)
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 verify_binary(player, "0" * 64)
             (stage / "SPIRE-ENGINE.json").write_text("{}")

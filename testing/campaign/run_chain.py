@@ -40,6 +40,7 @@ def verify_binary(exe, expected, *, trace=False, next_candidate=False, angled=Fa
             allowed.add(build.SPIRE)
     if angled:
         allowed = {rules(approach=True).SPIRE, rules(observe=True).SPIRE, rules(pace=True).SPIRE}
+    allowed.add(rules(horde=True).SPIRE)
     spire = manifest.get("spire") if isinstance(manifest, dict) else None
     require(isinstance(spire, str) and spire in allowed, "Expected a matching campaign QA manifest.")
     require(manifest == dict(engine=build.ENGINE, spire=spire, commit=build.COMMIT,

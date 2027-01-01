@@ -4,7 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from check_pace import replay, simulation
+from check_pace import interval, replay, simulation
 from compare_routes import locate
 from run_chain import require
 
@@ -65,22 +65,28 @@ def inspect(root, data, folders):
     return dict(checkpoints=result, final=value(data))
 
 
-def prefix_check(origin, full, events, prefix, policy, start):
-    """Stop just after the first command-deck interaction, keeping earlier clocks."""
+def checked_cut(origin, full, events, prefix, policy, start, count):
+    """Match the original replay up to one of the two command-deck boundaries."""
     base, cut = origin.resolve(strict=True), prefix.resolve(strict=True)
     require(base != cut and digest(base, "start.kjkv") == digest(cut, "start.kjkv"),
             "Prefix did not use the original save.")
     short, attempts, _ = replay(cut, policy, start)
-    require(short["git"] == full["git"] and len(short["goals"]) == 11
-            and simulation(short)["goals"] == simulation(full)["goals"][:11],
-            "Unmatched first eleven goals.")
+    require(short["git"] == full["git"] and short["game"] == full["game"] == "k1"
+            and short["verb"] == full["verb"] == "playthrough" and short.get("module") == full.get("module")
+            and not short.get("blocked") and len(short["goals"]) == count
+            and simulation(short)["goals"] == simulation(full)["goals"][:count],
+            "Unmatched command-deck prefix.")
     for slot in ("landed", "deck2", "command"):
         ref = f"kjk-artifacts/checkpoints/k1-hybrid/dk_sf_{slot}.kjkv"
         require(digest(base, ref) == digest(cut, ref), "Prefix checkpoint differs.")
     last = short["goals"][-1]
     end = last["ended_ms"]
-    require(last["met"] is True and last["module"] == "sta_m45ac" and last["goal"].startswith("use ")
-            and short["ms"] == end + 8 and attempts == [e for e in events if e[0] < end],
+    at_save = count == 10
+    matched = last["goal"] == "save dk_sf_command" if at_save else last["goal"].startswith("use ")
+    require(last["met"] is True and last["module"] == "sta_m45ac" and matched
+            and type(end) is int and end >= 0 and end % 8 == 0
+            and short["ms"] == end + (0 if at_save else 8)
+            and attempts == [e for e in events if e[0] < end],
             "Unexpected stop time or request history.")
     # A fight still in progress at the stop may have fewer recorded hits.
     fights = short["fights"]
@@ -88,8 +94,43 @@ def prefix_check(origin, full, events, prefix, policy, start):
     require(len(fights) == len(reference) and fights[:-1] == reference[:-1]
             and (not fights or fights[-1]["at_s"] == reference[-1]["at_s"]),
             "Earlier fights differ.")
-    return dict(stop_ms=short["ms"], requests=len(attempts), horde=value(short),
-                different_last_fight=fights != reference)
+    return short, fights != reference, len(attempts)
+
+
+SPAWN_SCRIPTS = ("k_psta_spawnhb2", "k_sta_spawnstart", "k_sta_spawnreset", "k_sta_spawnstop")
+
+
+def script_delta(entry, stop, full):
+    """Bound all cumulative counters, but only report command-deck spawn events."""
+    totals = [data["runs"] for data in (entry, stop, full)]
+    for runs in totals:
+        require(isinstance(runs, dict) and all(isinstance(k, str) and k and type(v) is int and v >= 0
+                                               for k, v in runs.items()), "Invalid script counters.")
+    before, after, final = totals
+    require(all(v <= after.get(k, 0) for k, v in before.items())
+            and all(v <= final.get(k, 0) for k, v in after.items()), "Script totals decreased.")
+    require(before.get(SPAWN_SCRIPTS[0], 0) == 0 and after.get(SPAWN_SCRIPTS[0], 0) > 0,
+            "Expected the first command-deck heartbeat inside the interval.")
+    return {k: after.get(k, 0) - before.get(k, 0) for k in SPAWN_SCRIPTS}
+
+
+def prefix_check(origin, full, events, prefix, policy, start, entry=None):
+    """Optionally isolate activity between the command-deck save and first interaction."""
+    short, partial, attempts = checked_cut(origin, full, events, prefix, policy, start, 11)
+    result = dict(stop_ms=short["ms"], requests=attempts,
+                  horde=value(short), different_last_fight=partial)
+    if entry is None:
+        return result
+    begin, changed, _ = checked_cut(origin, full, events, entry, policy, start, 10)
+    first = begin["ms"]
+    goal = short["goals"][-1]
+    require(not changed and goal["goal"] == "use sta45c_medium1" and goal["started_ms"] == first
+            and first < goal["ended_ms"] and value(begin) is not None and value(short) is not None,
+            "Expected the first command-deck interaction immediately after the save.")
+    result["interval"] = dict(start_ms=first, duration_ms=goal["ended_ms"] - first,
+                              horde_at_entry=value(begin), calls=script_delta(begin, short, full),
+                              medpac=interval(events, first, goal["ended_ms"]))
+    return result
 
 
 if __name__ == "__main__":
@@ -99,9 +140,15 @@ if __name__ == "__main__":
     cli.add_argument("--policy", choices=("original", "3000", "6000", "skip"), required=True)
     cli.add_argument("--start", type=int, required=True)
     cli.add_argument("--prefix", type=Path, help="Optional replay ending after goal 11.")
+    cli.add_argument("--entry", type=Path, help="Matching prefix ending on the save at goal 10.")
     args = cli.parse_args()
+    if args.entry and not args.prefix:
+        cli.error("--entry requires --prefix")
     facts, events, _ = replay(args.origin, args.policy, args.start)
     report = inspect(args.origin, facts, args.reloads)
     if args.prefix:
-        report["prefix"] = prefix_check(args.origin, facts, events, args.prefix, args.policy, args.start)
+        report["prefix"] = prefix_check(args.origin, facts, events, args.prefix, args.policy, args.start, args.entry)
+        if args.entry:
+            require(report["prefix"]["interval"]["horde_at_entry"] == report["checkpoints"][1]["horde"],
+                    "Save reload and command-deck entry disagree.")
     print(json.dumps(report, indent=2))

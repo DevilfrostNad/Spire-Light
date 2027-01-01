@@ -19,13 +19,17 @@ STEER = Path(__file__).with_name("Spire-Light-Steer-K1.patch")
 STEER_SHA = "1471e4b8c43127407677e11a13c1283bdf921b06e1d212196d67bcf05f5e65f0"
 PACE = Path(__file__).with_name("Spire-Light-Pace-K1.patch")
 PACE_SHA = "f02f4188292240db7176867ff396b484993b03707e8e02685e066e5d3e39afec"
+HORDE = Path(__file__).with_name("Spire-Light-Horde-K1.patch")
+HORDE_SHA = "9bf9a9b0048186b6c2de5cec8d3ae84b47d795524bc6dc4326f2ab7cec3613d0"
 OBSERVE = Path(__file__).with_name("Spire-Light-Observe-K1.patch")
 OBSERVE_SHA = "016a53b7daa0d20a468e7b6a660bcc7bb3b15a2fa330a7398e8655950f10da91"
 APPROACH = Path(__file__).with_name("Spire-Light-Approach-K1.patch")
 APPROACH_SHA = "1229bf8c8b3c466986198b51be08d457b299383088486e11831e3aa77bcd9aa2"
 
 
-def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, approach=False, observe=False, pace=False):
+def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, approach=False, observe=False,
+          pace=False, horde=False):
+    pace = pace or horde
     observe = observe or pace
     approach = approach or observe
     steer = steer or approach
@@ -51,6 +55,8 @@ def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, appro
         module.SPIRE += ".observe." + OBSERVE_SHA[:12]
     if pace:
         module.SPIRE += ".pace." + PACE_SHA[:12]
+    if horde:
+        module.SPIRE += ".horde." + HORDE_SHA[:12]
     flags, features = module.FEATURES[:-1], module.FEATURES[-1]
     module.require(flags == ["--no-default-features", "--features"] and "checks" not in features.split(","),
                    "Review the player feature list before building the campaign tool")
@@ -59,7 +65,7 @@ def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, appro
 
 
 def main():
-    build = rules(pace=True)
+    build = rules(horde=True)
     build.require(sys.platform == "win32", "Build the QA tool on Windows x64")
     out = ROOT / "artifacts" / "Spire-Light-Campaign-QA.zip"
     out.parent.mkdir(exist_ok=True)
@@ -76,6 +82,7 @@ def main():
         build.apply_checked(source, APPROACH, APPROACH_SHA, "classic pursuit candidate")
         build.apply_checked(source, OBSERVE, OBSERVE_SHA, "trigger and consumable observations")
         build.apply_checked(source, PACE, PACE_SHA, "hybrid driver medpac cadence")
+        build.apply_checked(source, HORDE, HORDE_SHA, "command-deck global observations")
         build.compile_player(source, stage)
         build.smoke(stage, work)
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("KJK_")}

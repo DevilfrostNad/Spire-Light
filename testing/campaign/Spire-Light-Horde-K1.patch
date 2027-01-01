@@ -1,0 +1,38 @@
+--- a/crates/sim/src/script/engine.rs
++++ b/crates/sim/src/script/engine.rs
+@@ -2225,5 +2225,35 @@
+                         super::minigame::overlay(self, caller, |o| &mut o.numbers, name, value)
+                     {
++                        let report_horde = name.eq_ignore_ascii_case("K_STA_HORDE")
++                            && view.module.name.eq_ignore_ascii_case("sta_m45ac")
++                            && std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() == Ok("1")
++                            && std::env::var("KJK_SPIRE_HORDE_TRACE").as_deref() == Ok("1");
++                        let previous = if report_horde {
++                            global(&self.state.numbers, name).copied()
++                        } else {
++                            None
++                        };
+                         set_global(&mut self.state.numbers, name, value);
++                        if report_horde {
++                            let script = if self.script.eq_ignore_ascii_case("k_psta_spawnhb2") {
++                                "heartbeat"
++                            } else if self.script.eq_ignore_ascii_case("k_sta_spawnreset") {
++                                "reset"
++                            } else if self.script.eq_ignore_ascii_case("k_sta_spawnstart") {
++                                "start"
++                            } else {
++                                "other"
++                            };
++                            let actor = match self.event.entering {
++                                None => "none",
++                                Some(id) if view.seats.iter().any(|(_, body)| *body == id) => "seat",
++                                Some(id) if view.party.contains(&id) => "party",
++                                Some(_) => "outside",
++                            };
++                            let old = previous.map_or_else(|| "unset".to_string(), |v| v.to_string());
++                            eprintln!(
++                                "spire-horde ms={now} script={script} actor={actor} old={old} new={value}"
++                            );
++                        }
+                         if self.view.party_view.is_some() {
+                             self.out.campaign_intents.push(

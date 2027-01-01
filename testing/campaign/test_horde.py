@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from check_horde import POINTS, inspect, prefix_check, value
+from check_horde import POINTS, inspect, prefix_check, script_delta, value
 
 
 class HordeTest(unittest.TestCase):
@@ -79,6 +79,56 @@ class HordeTest(unittest.TestCase):
             self.assertRaises(ValueError, prefix_check, *args)
         with patch("check_horde.replay", return_value=(short, events, [])):
             self.assertRaisesRegex(ValueError, "request history", prefix_check, *args)
+
+    def test_selects_only_spawn_calls_and_checks_all_totals(self):
+        def counters(n, h):
+            return {"runs": {"other": n, "k_sta_spawnreset": n, "k_psta_spawnhb2": h}}
+        entry, stop, full = counters(26, 0), counters(45, 15), counters(91, 127)
+        calls = script_delta(entry, stop, full)
+        self.assertEqual(calls, dict(k_psta_spawnhb2=15, k_sta_spawnstart=0,
+                                     k_sta_spawnreset=19, k_sta_spawnstop=0))
+        for bad in (-1, 25, 92, 0.1, "45", True):
+            stop["runs"]["other"] = bad
+            self.assertRaises(ValueError, script_delta, entry, stop, full)
+        self.assertRaises(ValueError, script_delta, entry, counters(45, 0), full)
+        self.assertRaises(ValueError, script_delta, counters(26, 1), counters(45, 15), full)
+
+    def test_entry_checks_clock_fights_and_interaction(self):
+        origin, first, last = self.home, self.home / "first", self.home / "last"
+        for root in (origin, first, last):
+            folder = root / "kjk-artifacts/checkpoints/k1-hybrid"
+            folder.mkdir(parents=True, exist_ok=True)
+            (root / "start.kjkv").write_bytes(b"same")
+            for name in ("landed", "deck2", "command"):
+                (folder / f"dk_sf_{name}.kjkv").write_bytes(name.encode())
+        self.data.update(fights=[dict(at_s=0.072, hits=1)], runs={"k_psta_spawnhb2": 127})
+        self.data["goals"][10] = dict(met=True, goal="use sta45c_medium1", module="sta_m45ac",
+                                      started_ms=80, ended_ms=512)
+        stop = dict(self.data, goals=self.data["goals"][:11], ms=520, runs={"k_psta_spawnhb2": 15})
+        start = dict(self.data, goals=self.data["goals"][:10], ms=80, runs={}, globals={"K_STA_HORDE": 9})
+        events = [(8, True), (80, False), (120, True), (512, False)]
+        args = (origin, self.data, events, last, "6000", 8, first)
+
+        def fake(path, *_):
+            if path == first.resolve():
+                return start, events[:1], []
+            return stop, events[:3], []
+
+        with patch("check_horde.replay", side_effect=fake):
+            data = prefix_check(*args)["interval"]
+            self.assertEqual(data["duration_ms"], 432)
+            self.assertEqual(data["horde_at_entry"], 9)
+            self.assertEqual(data["medpac"], dict(attempts=2, sent=1))
+            for bad in (dict(ms=88), dict(fights=[dict(at_s=0.072, hits=2)]), dict(globals={}),
+                        dict(blocked=1), dict(game="k2")):
+                original = start
+                start = start | bad
+                self.assertRaises(ValueError, prefix_check, *args)
+                start = original
+            self.data["goals"][10]["goal"] = "use wrong"
+            self.assertRaises(ValueError, prefix_check, *args)
+            self.data["goals"][10].update(goal="use sta45c_medium1", started_ms=88)
+            self.assertRaises(ValueError, prefix_check, *args)
 
     def test_no_activity_or_time_drift(self):
         target = self.reports[2]
