@@ -129,8 +129,79 @@ function compareReplay(mode, body, samples) {
   return {...result, replayMatched:true};
 }
 
-function read(directory, live) {
-  return Object.fromEntries(Object.keys(live ? {...paused, ...ticks} : ticks).map(key => {
+// The duel ends before the free-aim sweep. Test both separately so a
+// successful hit does not count as correct placement of the rifle.
+const sweep = {level:[1475,0], up:[1600,-18], down:[1725,18], again:[1850,0]};
+const vector = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+const mm = n => Math.round(n * 1e5) / 100;
+
+function compareSight(body, samples, step = false, fixed = false) {
+  const result = compare('ja', body, samples);
+  ok(!result.differingHashes.length, 'Изменилось состояние боя');
+  const reports = samples.map((run, i) => {
+    const poses = {};
+    let previous;
+    for (const label of [...Object.keys(ticks), ...Object.keys(sweep)]) {
+      const row = run[label], f = row.facts, {sim, play, rtwp} = f;
+      ready(label, sim, f.pipelines);
+      ok(sim.source === 'live' && sim.step_async === false && sim.replay_matched == null &&
+         sim.hz === 125 && sim.module === 'tar_m02ac' && f.scene.name === 'play ' + body + ' in tar_m02ac' &&
+         /^[a-f0-9]{64}$/.test(sim.hash) && sim.hash === samples[0][label].facts.sim.hash,
+         label + ' — проверьте состояние игры и синхронный шаг');
+      const heroes = f.characters.roster.filter(c => c.who === 'player 0');
+      const hero = heroes[0];
+      ok(heroes.length === 1 && hero.id === 0 && hero.alive === true &&
+         rtwp.me.entity === 0 && rtwp.me.locomotion === 'JaDefault' &&
+         f.loose.on === (i > 0) && (i > 0 ? hero.feet != null : hero.feet == null),
+         label + ' — изменился герой или режим движения');
+      if (step && i > 0) {
+        const c = hero.feet.contact;
+        ok(c?.spire_step === 0 && Array.isArray(c.spire_rise) && c.spire_rise.length === 2 &&
+           c.spire_rise.every(z => z === 0), label + ' — на Тарисе сработала поправка для Дантуина');
+      }
+      if (Object.hasOwn(sweep, label)) {
+        const [tick, pitch] = fixed ? [sweep[label][0], 0] : sweep[label];
+        const {sight, view, soles_m:soles} = play;
+        ok(hero.hp === result.hp && sim.tick === tick && count(row.frame) && row.frame > previous.frame &&
+           count(row.elapsed_ms) && row.elapsed_ms > previous.elapsed_ms &&
+           rtwp.me.sim_in_combat === false && !f.characters.roster.some(c => c.who === 'tar02_shopdroid') &&
+           rtwp.me.weapon?.drawn === true && hero.weapons?.length === 1 &&
+           hero.weapons[0] === 'w_blstrrfl_001' && play.torso === 'BOTH_ATTACK3' &&
+           count(f.blaster_view.bolts_shown) && f.blaster_view.bolts_shown > previous.facts.blaster_view.bolts_shown,
+           label + ' — ожидалась стрельба из винтовки после боя');
+        ok(vector(view) && Math.abs(view[0] - pitch) < 0.02 && Math.abs(view[1] + 158) < 0.02 &&
+           vector(soles) && vector(run.final.facts.play.soles_m) &&
+           Math.hypot(...soles.map((v, j) => v - run.final.facts.play.soles_m[j])) < 0.005 &&
+           sight?.raise === 1 && vector(sight.muzzle_m) && vector(sight.target_m) &&
+           Number.isFinite(sight.support_gap_m) && sight.support_gap_m >= 0 &&
+           Number.isFinite(sight.barrel_off_deg) && sight.barrel_off_deg >= 0 && sight.barrel_off_deg <= 180,
+           label + ' — неполные данные о позе, хвате или направлении взгляда');
+        const distance = Math.hypot(...sight.muzzle_m.map((v, j) => v - sight.target_m[j]));
+        ok(Number.isFinite(sight.target_distance_m) && distance > 0.1 &&
+           Math.abs(sight.target_distance_m - distance) < 0.001, label + ' — расстояние до цели не совпало');
+        poses[label] = {muzzleMm:mm(sight.muzzle_m[2]-soles[2]), targetMm:mm(sight.target_m[2]-soles[2]),
+          gapMm:mm(sight.support_gap_m), barrelDeg:Math.round(sight.barrel_off_deg*1000)/1000};
+      }
+      previous = row;
+    }
+    const {up, down, level, again} = poses;
+    if (fixed) {
+      ok(Object.values(poses).every(p => Math.abs(p.targetMm - level.targetMm) < 5),
+         'Меняется высота точки прицеливания при постоянном наклоне');
+    } else {
+      for (const k of ['muzzleMm','targetMm']) {
+        ok(up[k] > Math.max(level[k],again[k]) && down[k] < Math.min(level[k],again[k]),
+           'Высота ствола или точки прицеливания не следует за наклоном');
+      }
+    }
+    return {poses, returnDeltaMm:Math.abs(Math.round((again.muzzleMm-level.muzzleMm)*100))/100};
+  });
+  return {...result, reports};
+}
+
+function read(directory, live, sight) {
+  const expected = live ? {...paused, ...ticks} : sight ? {...ticks, ...sweep} : ticks;
+  return Object.fromEntries(Object.keys(expected).map(key => {
     const file = path.join(directory, key + '.json');
     const info = fs.lstatSync(file);
     ok(info.isFile() && info.size <= 32 * 1024 * 1024, 'Неверный файл замера');
@@ -138,15 +209,20 @@ function read(directory, live) {
   }));
 }
 
-module.exports = {compare, compareReplay, compareLive, ticks};
+module.exports = {compare, compareReplay, compareLive, compareSight, ticks, sweep};
 if (require.main === module) {
   try {
     const replay = process.argv[2] === '--replay';
     const live = process.argv[2] === '--live';
-    const [mode, body, ...dirs] = process.argv.slice(replay || live ? 3 : 2);
+    const step = process.argv[2] === '--sight-step';
+    const fixed = process.argv[2] === '--sight-fixed';
+    const sight = step || fixed || process.argv[2] === '--sight';
+    const [mode, body, ...dirs] = process.argv.slice(replay || live || sight ? 3 : 2);
+    ok(!sight || mode === 'ja', 'Проверка прицеливания доступна в Jedi Academy');
     ok(!live || mode === 'classic', 'Проверка паузы доступна в Classic');
-    const samples = dirs.map(folder => read(folder, live));
-    const result = live ? compareLive(body, samples) : (replay ? compareReplay : compare)(mode, body, samples);
+    const samples = dirs.map(folder => read(folder, live, sight));
+    const result = sight ? compareSight(body, samples, step, fixed) :
+      live ? compareLive(body, samples) : (replay ? compareReplay : compare)(mode, body, samples);
     console.log(JSON.stringify(result));
   } catch (e) {
     console.error(e instanceof SyntaxError || e.code ? 'Проверьте файлы замеров' : e.message);
