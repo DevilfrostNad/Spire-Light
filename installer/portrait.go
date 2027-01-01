@@ -85,6 +85,10 @@ func (s session) allowStockWarDroid() bool {
 	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesWarDroid)
 }
 
+func (s session) allowStockBastilaSuit() bool {
+	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesBastilaSuit)
+}
+
 // Instrument emission works with both enhanced lighting modes, even
 // without PBR, character improvements or an extra shader directory.
 func (s session) canUseHawkPanels() bool {

@@ -290,6 +290,9 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 		case mods.WarDroidID:
 			title, original, active = "Покрытие боевого дроида", "Нужна исходная модель с текстурой 04", "включено для исходной модели K1 с текстурой 04."
 			available = stock.WarDroid
+		case mods.BastilaSuitID:
+			title, original, active = "Отделка костюма Бастилы", "Нужен исходный костюм с текстурой 01", "включена для исходного костюма K1."
+			available = stock.Suit
 		case mods.HawkID:
 			ready, needs = s.canUseHawkPanels(), "Нужно улучшенное освещение."
 			title, original, active = "Подсветка приборов", "Нужны исходные экраны и панели", "включена для исходных приборов «Эбенового ястреба»."
@@ -319,6 +322,7 @@ func (s session) stockOptions(enabled map[string]bool) mods.StockOptions {
 		Uniform:  use(mods.RepublicTrimID) && s.allowStockUniform(),
 		Armor:    use(mods.SithPlateID) && s.allowStockArmor(),
 		WarDroid: use(mods.WarDroidID) && s.allowStockWarDroid(),
+		Suit:     use(mods.BastilaSuitID) && s.allowStockBastilaSuit(),
 		Hawk:     use(mods.HawkID) && s.allowStockHawk(),
 	}
 }

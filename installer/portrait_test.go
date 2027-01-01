@@ -424,18 +424,8 @@ func stockLayerCheck(t *testing.T, s *session, id, title, on string) func(string
 	}
 }
 
-func TestWarDroidSessionLayersAndReport(t *testing.T) {
-	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
-		"display.lighting": "enhanced", "display.pbr": "true",
-	}}
-	_, err := mods.AddWarDroid(s.root)
-	testOK(t, err)
-	_, err = mods.AddSithPlate(s.root)
-	testOK(t, err)
-	const on = "Покрытие боевого дроида включено"
-	const paused = "Покрытие боевого дроида на паузе. Нужна исходная модель с текстурой 04"
-	const lighting = "Покрытие боевого дроида на паузе. Нужны улучшенное освещение и PBR"
-	check := stockLayerCheck(t, &s, mods.WarDroidID, "Покрытие боевого дроида", on)
+func checkStockPBRModes(t *testing.T, s *session, check func(string, bool), on, paused, lighting string) {
+	t.Helper()
 	check(on, true) // Portraits are optional for material maps.
 	s.p.K1R = true
 	check(paused, false)
@@ -453,6 +443,21 @@ func TestWarDroidSessionLayersAndReport(t *testing.T) {
 	check(lighting, false)
 	s.base.Enhanced = true
 	check(on, true)
+}
+
+func TestWarDroidSessionLayersAndReport(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	_, err := mods.AddWarDroid(s.root)
+	testOK(t, err)
+	_, err = mods.AddSithPlate(s.root)
+	testOK(t, err)
+	const on = "Покрытие боевого дроида включено"
+	const paused = "Покрытие боевого дроида на паузе. Нужна исходная модель с текстурой 04"
+	const lighting = "Покрытие боевого дроида на паузе. Нужны улучшенное освещение и PBR"
+	check := stockLayerCheck(t, &s, mods.WarDroidID, "Покрытие боевого дроида", on)
+	checkStockPBRModes(t, &s, check, on, paused, lighting)
 
 	s.p.LocalModels, s.p.Characters = true, true
 	s.p.ModelFiles = map[string]string{"Override/C_DrdWar04_RM.TGA": "replacement"}
@@ -471,6 +476,43 @@ func TestWarDroidSessionLayersAndReport(t *testing.T) {
 	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
 	check(on, true)
 	testOK(t, mods.SetEnabled(s.root, mods.WarDroidID, false))
+	check("", true)
+}
+
+func TestBastilaSuitSessionLayersAndReport(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	_, err := mods.AddBastilaSuit(s.root)
+	testOK(t, err)
+	_, err = mods.AddSithPlate(s.root)
+	testOK(t, err)
+	const on = "Отделка костюма Бастилы включена"
+	const paused = "Отделка костюма Бастилы на паузе. Нужен исходный костюм с текстурой 01"
+	const lighting = "Отделка костюма Бастилы на паузе. Нужны улучшенное освещение и PBR"
+	check := stockLayerCheck(t, &s, mods.BastilaSuitID, "Отделка костюма Бастилы", on)
+	checkStockPBRModes(t, &s, check, on, paused, lighting)
+
+	s.p.LocalModels, s.p.Characters = true, true
+	s.p.ModelFiles = map[string]string{"Override/P_BastilaH.mdl": "head"}
+	putTest(t, filepath.Join(s.root, localPack, "Override/P_BastilaH.mdl"), "fixture")
+	check(on, true)
+	for _, name := range []string{"Override/P_BastilaBB01_N.TGA", "Override/p_bastilabb01_rm.tga"} {
+		s.p.ModelFiles = map[string]string{name: "replacement"}
+		putTest(t, filepath.Join(s.root, localPack, name), "fixture")
+		check(paused, true)
+	}
+	s.p.LocalModels, s.base.Models = false, true
+	s.base.Files = map[string]string{strings.TrimPrefix(modelDir, "App/") + "/Override/P_BastilaBB.mdl": "model"}
+	putTest(t, filepath.Join(s.root, modelDir, "Override/P_BastilaBB.mdl"), "fixture")
+	check(paused, true)
+	s.p.Characters = false
+	check(on, true)
+	replacement := importTextureReplacement(t, s.root, "P_BastilaBB01.tga")
+	check(paused, true)
+	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
+	check(on, true)
+	testOK(t, mods.SetEnabled(s.root, mods.BastilaSuitID, false))
 	check("", true)
 }
 

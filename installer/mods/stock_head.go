@@ -32,6 +32,12 @@ func ReplacesWarDroid(name string) bool {
 	return replacesModel(name, "c_drdwar", "04")
 }
 
+// ReplacesBastilaSuit matches the original suit and its first texture.
+// Head replacements and other outfits can load alongside it.
+func ReplacesBastilaSuit(name string) bool {
+	return replacesModel(name, "p_bastilabb", "01")
+}
+
 // ReplacesHawkPanel checks only the models and textures carrying the
 // illuminated screens. Other Ebon Hawk resources can load independently.
 func ReplacesHawkPanel(name string) bool {
@@ -71,7 +77,7 @@ func stockTexture(name string) bool {
 // StockOptions allows individual stock materials in the runtime profile.
 // The zero value suppresses all stock materials without affecting other add-ons.
 type StockOptions struct {
-	Head, Uniform, Armor, WarDroid, Hawk bool
+	Head, Uniform, Armor, WarDroid, Hawk, Suit bool
 }
 
 func (s StockOptions) allows(id string) bool {
@@ -86,6 +92,8 @@ func (s StockOptions) allows(id string) bool {
 		return s.WarDroid
 	case HawkID:
 		return s.Hawk
+	case BastilaSuitID:
+		return s.Suit
 	}
 	return true
 }
@@ -168,6 +176,9 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			}
 			if wanted.Hawk && ReplacesHawkPanel(name) {
 				wanted.Hawk = false
+			}
+			if wanted.Suit && ReplacesBastilaSuit(name) {
+				wanted.Suit = false
 			}
 			if wanted == noStock {
 				return wanted, nil

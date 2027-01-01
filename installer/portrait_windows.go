@@ -94,23 +94,27 @@ func (h *hub) capturePortrait() {
 }
 
 func (h *hub) uniformPage() {
-	h.head(uniforms, "Форма, броня и дроиды", "Исходные модели K1    /    Улучшенное освещение и PBR")
-	h.txt(uniforms, "", "Форма Республики", 264, 145, 430, 26, 18, snow, true)
-	h.txt(uniforms, "", "Наплечники, пояс и наручи мужской формы.", 264, 171, 435, 26, 16, soft, false)
-	h.btn(uniforms, "republicTrim", "", 714, 148, 236, 43, "", func() {
+	h.head(uniforms, "Одежда, броня и дроиды", "Улучшенный свет и PBR   ·   При замене модели или её текстуры отделка отключается")
+	h.txt(uniforms, "", "Форма Республики", 264, 139, 430, 25, 18, snow, true)
+	h.txt(uniforms, "", "Наплечники, пояс и наручи мужской формы.", 264, 163, 435, 25, 16, soft, false)
+	h.btn(uniforms, "republicTrim", "", 714, 142, 236, 43, "", func() {
 		h.localPack(mods.RepublicTrimID, mods.AddRepublicTrim, "Готовим отделку формы…", "Отделка для исходной формы. Статус в отчёте о конфликтах.")
 	})
-	h.txt(uniforms, "", "Броня ситхов", 264, 205, 430, 26, 18, snow, true)
-	h.txt(uniforms, "", "Блики на пластинах и шлеме солдат, вариант 03.", 264, 231, 435, 26, 16, soft, false)
-	h.btn(uniforms, "sithPlate", "", 714, 208, 236, 43, "", func() {
+	h.txt(uniforms, "", "Броня ситхов", 264, 193, 430, 25, 18, snow, true)
+	h.txt(uniforms, "", "Блики на пластинах и шлеме солдат, вариант 03.", 264, 217, 435, 25, 16, soft, false)
+	h.btn(uniforms, "sithPlate", "", 714, 196, 236, 43, "", func() {
 		h.localPack(mods.SithPlateID, mods.AddSithPlate, "Готовим материал брони…", "Броня для варианта 03. Статус в отчёте о конфликтах.")
 	})
-	h.txt(uniforms, "", "Боевой дроид", 264, 265, 430, 26, 18, snow, true)
-	h.txt(uniforms, "", "Панели и шарниры стражей Дантуина, вариант 04.", 264, 291, 445, 26, 16, soft, false)
-	h.btn(uniforms, "warDroid", "", 714, 268, 236, 43, "", func() {
+	h.txt(uniforms, "", "Боевой дроид", 264, 247, 430, 25, 18, snow, true)
+	h.txt(uniforms, "", "Панели и шарниры стражей Дантуина, вариант 04.", 264, 271, 445, 25, 16, soft, false)
+	h.btn(uniforms, "warDroid", "", 714, 250, 236, 43, "", func() {
 		h.localPack(mods.WarDroidID, mods.AddWarDroid, "Готовим покрытие дроида…", "Покрытие для варианта 04. Статус в отчёте о конфликтах.")
 	})
-	h.line(uniforms, "", "При замене модели или её текстуры отделка для неё отключается.", 321)
+	h.txt(uniforms, "", "Костюм Бастилы", 264, 301, 430, 25, 18, snow, true)
+	h.txt(uniforms, "", "Рельеф ткани, кожаных вставок и отделка пояса.", 264, 325, 445, 25, 16, soft, false)
+	h.btn(uniforms, "bastilaSuit", "", 714, 304, 236, 43, "", func() {
+		h.localPack(mods.BastilaSuitID, mods.AddBastilaSuit, "Готовим отделку костюма…", "Отделка костюма Бастилы. Статус в отчёте о конфликтах.")
+	})
 	h.sub(uniforms, "Republic Soldier Fix    ·    JCarter426", 355)
 	h.txt(uniforms, "uniformStatus", "", 264, 382, 686, 30, 18, ice, true)
 	h.line(uniforms, "", "Мужская форма на Траске, женская на солдате. Мод можно оставить выключенным.", 415)

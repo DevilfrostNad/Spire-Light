@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"os/exec"
@@ -128,7 +129,11 @@ func testSteamHandoff(t *testing.T, root string, o options, profile string, stat
 				testOK(t, json.Unmarshal(data, &event))
 				break
 			}
-			if !os.IsNotExist(err) {
+			// The test player renames a complete event into place. On Windows,
+			// the new name can be visible before the rename handle closes.
+			// Retry only a sharing violation within the existing deadline.
+			const sharingViolation = syscall.Errno(32)
+			if !os.IsNotExist(err) && !errors.Is(err, sharingViolation) {
 				t.Fatal(err)
 			}
 			select {
