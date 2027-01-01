@@ -10,8 +10,44 @@ import (
 	"time"
 )
 
-// Go's default Windows sharing mode permits reads and writes but not
-// deletes. Hold a staged settings file open after the old App is moved.
+// A player can hold both the executable and a settings file while
+// exiting. A single attempt must defer the entire read in that case.
+// Keeping both handles open makes the ordering independent of timers.
+func TestSnapshotChecksPlayerBeforeMutableFiles(t *testing.T) {
+	setup, opts := testInstaller(t)
+	installTest(t, setup, opts)
+	before, err := setup.snapshot()
+	testOK(t, err)
+	lock := func(file string, share uint32) func() {
+		t.Helper()
+		p, err := syscall.UTF16PtrFromString(filepath.Join(setup.root, file))
+		testOK(t, err)
+		h, err := syscall.CreateFile(p, syscall.GENERIC_READ, share, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
+		testOK(t, err)
+		closeHandle := sync.OnceFunc(func() { testOK(t, syscall.CloseHandle(h)) })
+		t.Cleanup(closeHandle)
+		return closeHandle
+	}
+	releasePlayer := lock(playerPath, syscall.FILE_SHARE_READ)
+	releaseSettings := lock(configPath, 0)
+	if _, err := existing(setup.root, configPath); err == nil {
+		t.Fatal("expected settings lock")
+	}
+	state, err := setup.readSnapshot()
+	if err != errPlayerBusy || state.settings != nil || state.profile != nil || state.launcher != nil {
+		t.Fatalf("read user files before the player exited: %v", err)
+	}
+	releaseSettings()
+	const updated = `{"volume":"56"}`
+	settings := filepath.Join(setup.root, configPath)
+	testOK(t, os.WriteFile(settings, []byte(updated), 0600))
+	releasePlayer()
+	if err := setup.confirm(before); err == nil || err == errPlayerBusy || readTest(t, settings) != updated {
+		t.Fatalf("missed settings saved at exit: %v", err)
+	}
+}
+
+// A read-only sharing mode emulates the running game image.
 func TestSetupWaitsForTransientPlayerLock(t *testing.T) {
 	for _, name := range []string{"uninstall", "upgrade", "persistent", "changed"} {
 		t.Run(name, func(t *testing.T) {

@@ -62,7 +62,13 @@ func (s installer) readSnapshot() (snapshot, error) {
 		}
 		return state, fmt.Errorf("Есть незавершённое обновление. Закройте лаунчер и запустите установщик заново.")
 	}
+	// A shutting-down player can flush settings and release its image
+	// between two syscalls. Wait for the image and the inventory check
+	// before sampling any of the three mutable inputs.
 	var err error
+	if state.previous, err = s.previous(); err != nil {
+		return state, err
+	}
 	if state.settings, err = existing(s.root, configPath); err != nil {
 		return state, err
 	}
@@ -72,8 +78,11 @@ func (s installer) readSnapshot() (snapshot, error) {
 	if state.launcher, err = existing(s.root, prefsPath); err != nil {
 		return state, err
 	}
-	state.previous, err = s.previous()
-	return state, err
+	// A new player may have started while we were reading the files.
+	if state.previous.Product != "" && running(filepath.Join(s.root, playerPath)) {
+		return state, errPlayerBusy
+	}
+	return state, nil
 }
 
 func (s installer) confirm(state snapshot) error {
