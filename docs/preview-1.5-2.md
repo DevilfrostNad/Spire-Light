@@ -6,20 +6,20 @@
 
 ## Проверка сборки
 
-[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53179515591/artifacts/18417586848) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53179515591) · [Исходники 3033dca](https://github.com/DevilfrostNad/Spire-Light/tree/3033dca9c29c3fe4e4a407c59cecb45db792e7a1)
+[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53184059399/artifacts/18419876155) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53184059399) · [Исходники 3af0e52](https://github.com/DevilfrostNad/Spire-Light/tree/3af0e5289c7253f6b27b8a8bd4365fd974956dc6)
 
 Для скачивания войди в GitHub. Архив Actions хранится ограниченное время. Внутри только EXE и `SHA256SUMS`. После распаковки открой PowerShell в папке с файлами.
 
 ```powershell
 $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
 $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($sha -cne '62895dbef53e802c20d3fb4c399dd1ffa5d3c95c843ed5747abdc91dba1e9124' -or
+if ($sha -cne 'c08724d8a214793226a2cdc4be72f4d07803f34ebdb3b1e015fb97af88dc6487' -or
     (Get-Content -Raw -LiteralPath SHA256SUMS).TrimEnd() -cne "$sha  $file") {
     throw 'Контрольные суммы не совпали'
 }
 ```
 
-Этот EXE совпал с локальной сборкой по SHA-256. В Windows прошли установка, перезапуск, удаление и тест сеанса Steam с заменой движка. В лаунчере проверили раздельный выбор света на волосах и лицах, настройку речи и век, добавление и отключение брони, покрытия дроидов, подсветки приборов, рельефа костюма Бастилы, отделки винтовки, материала PFHC01, подсветки Кузницы и обоих пакетов Кашиика. Лаунчер проверяет состав [интерьера Quanon](community-checks.md#интерьер-quanon), его [дополнительных карт рельефа](community-checks.md#рельеф-интерьера-quanon) и [обоих вариантов Brunette PFHC01](community-checks.md#вариант-extradark) перед импортом. Сами моды в EXE не входят.
+Этот EXE совпал с локальной сборкой по SHA-256. В Windows прошли установка, перезапуск, удаление и тест сеанса Steam с заменой движка. В лаунчере проверили раздельный выбор света на волосах и лицах, настройку речи и век, добавление и отключение брони, покрытия дроидов, подсветки приборов, рельефа костюма Бастилы, отделки винтовки, материала PFHC01, подсветки Кузницы и обоих пакетов Кашиика. Лаунчер проверяет состав [интерьера Quanon](community-checks.md#интерьер-quanon), его [дополнительных карт рельефа](community-checks.md#рельеф-интерьера-quanon) и [обоих вариантов Brunette PFHC01](community-checks.md#вариант-extradark) перед импортом. В меню **Моды → Из ZIP…** теперь можно выбрать один из четырёх [видов из кабины от Sithspecter](community-checks.md#вид-из-кабины). Сами моды в EXE не входят.
 
 В тестовой копии лаунчера из исходников `27ab22a` в меню **Моды → До и после** проверили переход к PMHB05, отключение и повторное включение. С 17 активными пакетами создали солдата через меню игры. В Classic прошли первую беседу с Траском, переключились в Jedi Academy и вернулись в Classic по F7. Сохранились, вернулись в главное меню и загрузили новую точку. До и после загрузки движок подтвердил материал волос PMHB05 и отдельный материал глаз.
 
