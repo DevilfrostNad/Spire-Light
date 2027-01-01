@@ -16,6 +16,23 @@ class Eyelids(unittest.TestCase):
                 self.assertIn(f"dump d{t}; screenshot b{t};", text)
             self.assertTrue(text.endswith("screenshot repeat; quit"))
 
+    def test_dialogue_reset(self):
+        cmd = lids.commands("ja", True)
+        self.assertNotIn("anim ", cmd)
+        self.assertEqual(cmd.count("alignment "), 2)
+        self.assertEqual(cmd.count("screenshot "), len(lids.DIALOG_TICKS) + 1)
+        neutral = 'pfbal pfhc01 None Some("pfbal01") None'
+        dark = 'pfbal pfhc01 Some("pfhc01d1") Some("pfbal01") None'
+        states = [{"sim": {"tick": tick, "module": "end_m01aa"},
+                   "wardrobe": {"dressings": i, "loading": [], "wears": [model]}}
+                  for i, (tick, model) in enumerate(((4110, neutral), (4125, dark), (4126, neutral)))]
+        lids.check_reset(states)
+        with self.assertRaises(ValueError):
+            lids.check_reset(states[:2])
+        states[2]["wardrobe"]["wears"] = [dark]
+        with self.assertRaises(ValueError):
+            lids.check_reset(states)
+
     def test_traces(self):
         left = "Spire Light eyelids pfhc01 clip=pause1 node=eyeLlid changed=2/8"
         right = left.replace("eyeLlid", "eyeRlid")
@@ -49,3 +66,10 @@ class Eyelids(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 lids.sample(f, "ja", 310)
             part[key] = saved
+        f["sim"].update(module="end_m01aa", tick=4435)
+        f["wardrobe"]["dressings"] = 2
+        f["dialogue"] = {"dialog": "end_trask01", "entry": 55, "answering": True}
+        lids.sample(f, "ja", 4435, True)
+        f["dialogue"]["entry"] = 57
+        with self.assertRaises(ValueError):
+            lids.sample(f, "ja", 4435, True)

@@ -44,9 +44,9 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 
 ## Source builds
 
-**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53167312378) · Manual installation only.
+**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53169258223) · Manual installation only.
 
-Open **Моды → Материалы K1…** to [add up to eleven materials](preview-1.5-2.md#материалы-k1) for the original characters, equipment, droids and instruments. The launcher checks your graphics settings and installed replacements first. You can disable each pack separately. Preview the highlights on [PFHA01’s bangs and skin](preview-1.5-2.md#материал-pfha01) before adding her material.
+Open **Моды → Материалы K1…** to [add up to twelve materials](preview-1.5-2.md#материалы-k1) for the original characters, equipment, droids and instruments. The launcher checks your graphics settings and installed replacements first. You can disable each pack separately. Preview the highlights on [PFHA01’s bangs and skin](preview-1.5-2.md#материал-pfha01) before adding her material. [Trask’s hair mask](../installer/README.md#волосы-траска) adds a highlight at the crown.
 
 The launcher offers separate speech and eyelid options for imported heads. Two optional lighting packs cover the Great Walkway and Upper Shadowlands on Kashyyyk. The [Sith armour material](../installer/README.md#броня-ситхов) in `main` targets the original third texture variant. The optional [war droid finish](preview-1.5-2.md#боевые-дроиды-дантуина) changes reflections on Dantooine’s guards while preserving their original paint and wear.
 

@@ -1,4 +1,4 @@
-"""Print a KJK capture script or compare two local PFHC01 runs on Taris."""
+"""Print a KJK capture script or compare two local PFHC01 runs on Taris or the Endar Spire."""
 import argparse
 import json
 from pathlib import Path
@@ -9,6 +9,9 @@ CAMERA = {"classic": "188.055038 79.623955 1.55 90 0 31",
 MODES = {"classic": ("kjk.kotor.classic_rtwp", "GroundNav", "OdysseyNative"),
          "ja": (None, "JaDefault", "JaHybrid")}
 TICKS = (140, 280, 298, 303, *range(305, 316), 317, 320, 324, 330)
+DIALOG_TICKS = (4424, 4429, 4431, 4433, 4435, 4437, 4439, 4441, 4443, 4446, 4456)
+DIALOG_WINDOWS = {"classic": ((586, 335, 630, 358), (645, 335, 687, 358), (590, 370, 684, 436)),
+                  "ja": ((608, 335, 628, 358), (645, 335, 687, 358), (614, 370, 677, 424))}
 # Image coordinates, not anatomical left/right. Windows include the motion
 # of the head across the blink. Counts are not an estimate of eyelid area.
 WINDOWS = {"classic": ((350, 176, 435, 264), (455, 176, 540, 264), (370, 284, 514, 390)),
@@ -22,7 +25,16 @@ def require(ok, msg):
         raise ValueError(msg)
 
 
-def commands(mode):
+def commands(mode, dialogue=False):
+    if dialogue:
+        # Re-equip the stock head before the reply to align pause1 across runs.
+        cmd = ("wait world; tick 4110; wait 6s; wait 100f; dump start; alignment 40; "
+               "tick 4125; wait 85f; dump dark; alignment 50; tick 4126; wait 85f; dump reset; ")
+        for t in range(4151, DIALOG_TICKS[0], 25):
+            cmd += f"tick {t}; wait 2f; "
+        for t in DIALOG_TICKS:
+            cmd += f"tick {t}; wait 9f; dump d{t}; screenshot b{t}; "
+        return cmd + "wait 15f; screenshot repeat; quit"
     cmd = f"wait world; tick 140; camera {CAMERA[mode]}; wait 10s; wait 90f; "
     for t in TICKS:
         if t != TICKS[0]:
@@ -41,9 +53,19 @@ def evidence(log, enabled):
         require(sides == {"eyellid", "eyerlid"}, "Missing edited keys on one or both eyelids")
 
 
-def sample(f, mode, tick):
+def check_reset(states):
+    neutral = 'pfbal pfhc01 None Some("pfbal01") None'
+    dark = 'pfbal pfhc01 Some("pfhc01d1") Some("pfbal01") None'
+    for i, (f, tick, model) in enumerate(zip(states, [4110, 4125, 4126], [neutral, dark, neutral], strict=True)):
+        w = f["wardrobe"]
+        require(f["sim"]["tick"] == tick and f["sim"]["module"] == "end_m01aa"
+                and w["dressings"] == i and not w["loading"] and w["wears"][0] == model,
+                "Failed to reset the neutral head before dialogue")
+
+
+def sample(f, mode, tick, dialogue=False):
     sim, rt, pipe = f["sim"], f["rtwp"], f["pipelines"]
-    require(sim["tick"] == tick and sim["module"] == "tar_m02ac"
+    require(sim["tick"] == tick and sim["module"] == ("end_m01aa" if dialogue else "tar_m02ac")
             and re.fullmatch("[a-f0-9]{64}", sim["hash"]), "Wrong scene or tick")
     require(not sim["script_faults"] and not sim["cap_hits"] and not f["ui"]["refusals"],
             "Simulation or UI failure")
@@ -51,6 +73,10 @@ def sample(f, mode, tick):
     require((rt["mode"], rt["me"]["locomotion"], rt["me"]["rig"]) == MODES[mode], "Combat mode")
     require(not f["wardrobe"]["loading"] and f["wardrobe"]["wears"][0] ==
             'pfbal pfhc01 None Some("pfbal01") None', "Not the neutral PFHC01 appearance")
+    if dialogue:
+        convo = f["dialogue"]
+        require(convo["dialog"] == "end_trask01" and convo["entry"] == 55 and convo["answering"]
+                and f["wardrobe"]["dressings"] == 2, "Wrong dialogue or changed appearance")
     actor = f["characters"]["roster"][0]
     require(actor["id"] == 0 and actor["head_yaw"] == actor["head_pitch"] == 0
             and actor["clip"]["gait"] == {"pause1": 1.0} and not actor["clip"]["acted"],
@@ -58,7 +84,7 @@ def sample(f, mode, tick):
     return (sim["hash"], f["camera_frame"], f["lighting"]["active"], f["render_adapter"])
 
 
-def compare(mode, off, on):
+def compare(mode, off, on, dialogue=False):
     from PIL import Image, ImageChops
 
     def read(folder, name):
@@ -70,18 +96,21 @@ def compare(mode, off, on):
     def counts(a, b):
         r, g, blue = ImageChops.difference(a, b).split()
         peak = ImageChops.lighter(ImageChops.lighter(r, g), blue)
-        return [sum(peak.crop(box).histogram()[9:]) for box in WINDOWS[mode]]
+        return [sum(peak.crop(box).histogram()[9:]) for box in (DIALOG_WINDOWS[mode] if dialogue else WINDOWS[mode])]
 
     configs = []
     for folder in (off, on):
         m = json.loads((folder / "manifest.json").read_bytes())
-        require(m["script"] == commands(mode) and m["headless"] and m["git"], "Capture recipe mismatch")
+        require(m["script"] == commands(mode, dialogue) and m["headless"] and m["git"], "Capture recipe mismatch")
+        if dialogue:
+            check_reset(json.loads((folder / f"{n}.json").read_bytes())["facts"]
+                        for n in ("start", "dark", "reset"))
         configs.append((m["git"], m["mods"], m["render_adapter"]))
         evidence((folder / "kjk.log").read_text(encoding="utf-8-sig"), folder == on)
     require(off.resolve() != on.resolve() and configs[0] == configs[1], "Different capture settings")
     results = {}
-    for tick in TICKS:
-        states = [sample(json.loads((p / f"d{tick}.json").read_bytes())["facts"], mode, tick)
+    for tick in (DIALOG_TICKS if dialogue else TICKS):
+        states = [sample(json.loads((p / f"d{tick}.json").read_bytes())["facts"], mode, tick, dialogue)
                   for p in (off, on)]
         require(states[0] == states[1], f"Mismatched scene at {tick}")
         pair = [read(p, f"b{tick}") for p in (off, on)]
@@ -93,12 +122,13 @@ def compare(mode, off, on):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli.add_argument("--dialogue", action="store_true", help="Check entry 55 on the Endar Spire")
     cli.add_argument("mode", choices=CAMERA)
     cli.add_argument("captures", nargs="*", type=Path)
     args = cli.parse_args()
     if not args.captures:
-        print(commands(args.mode))
+        print(commands(args.mode, args.dialogue))
     elif len(args.captures) == 2:
-        print(json.dumps(compare(args.mode, *args.captures)))
+        print(json.dumps(compare(args.mode, *args.captures, dialogue=args.dialogue)))
     else:
         cli.error("Supply both log folders in off, on order.")
