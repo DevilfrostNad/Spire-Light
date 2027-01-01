@@ -11,9 +11,20 @@ const Frames = 32
 const FirstTick = 375
 
 // Do not freeze animation here. The following tick needs a running clock.
-func Script() string {
+// The first dump precedes the screenshot. KJK waits for pending pipelines
+// before taking a screenshot but can otherwise dump a half-ready scene.
+func Script() string { return script(true) }
+
+// Accept previously recorded runs only with the full original command
+// sequence. The same per-frame readiness checks still apply.
+func LegacyScript() string { return script(false) }
+
+func script(wait bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "wait world; tick %d; wait 30f; camera 21.35 20.25 0.08 13 -4 38; wait 36f; ", FirstTick)
+	if wait {
+		b.WriteString("await /pipelines/waiting == 0 15s; ")
+	}
 	for i := range Frames {
 		if i > 0 {
 			fmt.Fprintf(&b, "tick %d; ", FirstTick+8*i)

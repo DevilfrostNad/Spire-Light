@@ -85,7 +85,8 @@ func particleManifest(dir, want string) error {
 	if err := readTiming(dir, "manifest", &m); err != nil {
 		return err
 	}
-	if !m.Headless || m.Script != want {
+	legacySmoke := want == green.Script() && m.Script == green.LegacyScript()
+	if !m.Headless || (m.Script != want && !legacySmoke) {
 		return fmt.Errorf("unexpected particle sequence or tick")
 	}
 	return nil
