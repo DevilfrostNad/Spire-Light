@@ -93,6 +93,37 @@ func TestPortraitSourceSelection(t *testing.T) {
 	}
 }
 
+func TestCarthSourceSelection(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true, Models: true, Files: map[string]string{}}}
+	s.p.Geometry, s.p.Detail.People, s.p.Portraits = true, true, true
+	prefix := strings.TrimPrefix(modelDir, "App/") + "/Override/"
+	for _, name := range []string{"p_carthh.mdl", "p_carthh.mdx", "p_carthh01.tpc"} {
+		s.base.Files[prefix+name] = "test"
+	}
+	if s.carthPlan().available() {
+		t.Fatal("disabled models must not select Carth")
+	}
+	s.p.Characters = true
+	if got := s.carthPlan(); got != (portraitPlan{pack: filepath.Join(s.root, modelDir)}) {
+		t.Fatal("expected only the head from setup", got)
+	}
+	s.p.LocalModels = true
+	s.p.ModelFiles = map[string]string{"Override/p_carthh.mdl": "m", "Override/p_carthh.mdx": "x", "Other/p_carthh01.tga": "t"}
+	if s.carthPlan().available() {
+		t.Fatal("merged unrelated sources or fell back to the installation")
+	}
+	s.p.ModelFiles["Override/p_carthh01.tga"] = "t"
+	if got := s.carthPlan(); got != (portraitPlan{pack: filepath.Join(s.root, localPack)}) {
+		t.Fatal("local head must take priority", got)
+	}
+	if p := s.portraitPlan(); p.pack != "" || p.head || p.uniform {
+		t.Fatal("Carth selected a Trask pack", p)
+	}
+	if !s.p.Geometry || !s.p.Detail.People || !s.p.Portraits {
+		t.Fatal("comparison changed in-game settings")
+	}
+}
+
 func TestPortraitPeopleSelection(t *testing.T) {
 	s := session{base: installation{Enhanced: true}}
 	s.p.Detail = modelDetail{Armor: true, Weapons: true, Droids: true}

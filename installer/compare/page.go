@@ -90,7 +90,10 @@ func (m materials) report() string {
 // Only static labels, numbers and base64-encoded PNGs and mask reach the page.
 func (cfg Config) page(before, after shot, pack bool) []byte {
 	var changes, info []string
-	if cfg.Uniform != NoUniform && pack {
+	if cfg.Subject == Carth && pack {
+		changes = append(changes, "Голова Карта из комплекта персонажей")
+		info = append(info, "Для кадра «После» выбраны модель P_CarthH и текстура P_CarthH01. На обоих кадрах используется исходная одежда Карта. Сглаживание модели, детализация и материалы портретов отключены.")
+	} else if cfg.Uniform != NoUniform && pack {
 		changes = append(changes, "Форма Республики · JCarter426")
 		info = append(info, "В обоих кадрах одна и та же голова. Сглаживание и детализация модели отключены. Профиль модов не используется.")
 	} else if pack {
@@ -139,6 +142,9 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 		info = append(info, "На обоих кадрах объединение прозрачных слоёв выключено.")
 	}
 	title, top, bottom := "Траск Ульго", "Лицо ×2", "Воротник ×2"
+	if cfg.Subject == Carth {
+		title = "Карт Онаси · Carth Onasi"
+	}
 	switch cfg.Uniform {
 	case MaleUniform:
 		title = "Траск Ульго · мужская форма"

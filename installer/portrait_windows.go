@@ -10,12 +10,15 @@ import (
 )
 
 func (h *hub) portraitPage() {
-	h.head(portraits, "Траск   /   До и после", "Эндар Спайр    ·    Одна камера и те же настройки освещения")
+	h.head(portraits, "Портреты   /   До и после", "Эндар Спайр    ·    Одна камера и те же настройки освещения")
 	h.sub(portraits, "До   ·   Исходные модели KOTOR I в KJK", 157)
 	h.txt(portraits, "", "Основная установка игры без Override, K1R и других дополнений.", 264, 190, 686, 26, 16, soft, false)
 	h.txt(portraits, "portraitPlan", "", 264, 243, 686, 30, 17, ice, true)
 	h.txt(portraits, "portraitMaps", "", 264, 276, 686, 25, 15, soft, false)
-	h.txt(portraits, "", "На кадрах сравнивайте черты лица, линию волос, воротник и ткань.", 264, 337, 686, 25, 16, snow, false)
+	h.txt(portraits, "carthPlan", "", 264, 319, 485, 29, 16, snow, false)
+	h.btn(portraits, "runCarth", "Сравнить Карта", 762, 310, 188, 43, "", func() {
+		h.captureModel(compare.Carth, compare.NoUniform)
+	})
 	h.txt(portraits, "", "Движение губ и век проверяйте во время разговора в игре.", 264, 366, 686, 25, 16, soft, false)
 	h.txt(portraits, "", "KJK запустится трижды. Отчёт откроется в браузере на этом компьютере.", 264, 417, 686, 24, 15, soft, false)
 	h.txt(portraits, "", "Снимки останутся в User\\Comparisons. Сохранения игры не используются.", 264, 443, 686, 24, 15, soft, false)
@@ -33,7 +36,7 @@ func (h *hub) portraitPage() {
 		}
 		browse(h.hwnd, dir)
 	})
-	h.btn(portraits, "runPortrait", "Сравнить кадры", 762, 490, 188, 43, "accent", h.capturePortrait)
+	h.btn(portraits, "runPortrait", "Сравнить Траска", 762, 490, 188, 43, "accent", h.capturePortrait)
 }
 
 func (h *hub) refreshPortrait() {
@@ -57,10 +60,16 @@ func (h *hub) refreshPortrait() {
 		active = 1
 	}
 	enableWin.Call(h.fields["runPortrait"], active)
+	var carth uintptr
+	if h.s.carthPlan().available() {
+		carth = 1
+	}
+	h.put("carthPlan", choose(carth != 0, "Карт   ·   Новая голова с исходной одеждой", "Карт   ·   Подключите голову и текстуру в моделях"))
+	enableWin.Call(h.fields["runCarth"], carth)
 }
 
 func (h *hub) capturePortrait() {
-	h.captureModel(compare.NoUniform)
+	h.captureModel(compare.Trask, compare.NoUniform)
 }
 
 func (h *hub) uniformPage() {
@@ -74,13 +83,13 @@ func (h *hub) uniformPage() {
 	h.line(uniforms, "", "KJK запустится трижды. Локальный отчёт откроется в браузере.", 409)
 	h.line(uniforms, "", "Сравните воротник, наплечники и пояс. Папка отчётов — User\\Comparisons.", 441)
 	h.btn(uniforms, "", "К каталогу", 264, 491, 172, 42, "", func() { h.show(catalog) })
-	h.btn(uniforms, "compareMale", "Мужская форма", 448, 491, 245, 42, "accent", func() { h.captureModel(compare.MaleUniform) })
-	h.btn(uniforms, "compareFemale", "Женская форма", 705, 491, 245, 42, "accent", func() { h.captureModel(compare.FemaleUniform) })
+	h.btn(uniforms, "compareMale", "Мужская форма", 448, 491, 245, 42, "accent", func() { h.captureModel(compare.Trask, compare.MaleUniform) })
+	h.btn(uniforms, "compareFemale", "Женская форма", 705, 491, 245, 42, "accent", func() { h.captureModel(compare.Trask, compare.FemaleUniform) })
 }
 
-func (h *hub) captureModel(uniform compare.Uniform) {
+func (h *hub) captureModel(subject compare.Subject, uniform compare.Uniform) {
 	h.work("Готовим сравнение моделей…", true, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
-		file, err := s.runPortrait(ctx, uniform, report)
+		file, err := s.runPortrait(ctx, subject, uniform, report)
 		return func() {
 			h.message("Сравнение готово. Перетащите разделитель.")
 			browse(h.hwnd, file)

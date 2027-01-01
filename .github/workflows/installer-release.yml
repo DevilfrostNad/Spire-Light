@@ -47,8 +47,8 @@ jobs:
           }
       - name: Verify the offline geometry comparison
         run: node experimental/models/test-models.cjs experimental/detail/Spire-Light-Detail.html
-      - name: Test the local TGA and TPC mask editor
-        run: node --test installer/tools/test-mask.cjs
+      - name: Test the TGA and TPC mask editor and offline portrait comparison
+        run: node --test installer/tools/test-mask.cjs installer/tools/test-portrait.cjs
       - name: Download the tested dev.13 archive from the engine workflow
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:

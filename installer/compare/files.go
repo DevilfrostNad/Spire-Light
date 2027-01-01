@@ -137,7 +137,8 @@ type asset struct {
 	Size                 int64
 }
 
-func preparePack(ctx context.Context, pack, work string, uniform Uniform) (bool, error) {
+func (cfg Config) preparePack(ctx context.Context, work string) (bool, error) {
+	pack, uniform := cfg.Pack, cfg.Uniform
 	if pack == "" {
 		return false, nil
 	}
@@ -154,9 +155,14 @@ func preparePack(ctx context.Context, pack, work string, uniform Uniform) (bool,
 		return false, errors.New("Неверный манифест комплекта персонажей Spire Light.")
 	}
 	files := map[string]asset{}
+	var carth carthInventory
 	for _, f := range m.Files {
 		name := strings.ToLower(f.Name)
-		if uniform == NoUniform {
+		if cfg.Subject == Carth {
+			if !carth.add(name) {
+				continue
+			}
+		} else if uniform == NoUniform {
 			if !IsPortraitAsset(name) {
 				continue
 			}
@@ -176,7 +182,11 @@ func preparePack(ctx context.Context, pack, work string, uniform Uniform) (bool,
 		}
 		files[name] = f
 	}
-	if uniform != NoUniform {
+	if cfg.Subject == Carth {
+		if err := carth.validate(files); err != nil {
+			return false, err
+		}
+	} else if uniform != NoUniform {
 		body := uniform.body()
 		if files[body+".mdl"].Name == "" || files[body+".mdx"].Name == "" {
 			return false, errors.New("В комплекте нет выбранной модели формы Республики.")

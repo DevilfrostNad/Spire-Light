@@ -27,6 +27,7 @@ type Config struct {
 	Root, Exe, K1, K2, Pack              string
 	Settings                             map[string]string
 	Geometry, People, Portraits          bool
+	Subject                              Subject
 	Uniform                              Uniform
 	MergeTransparency, GuardTransparency bool
 	Shaders                              shading.Guards
@@ -105,6 +106,12 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if cfg.Uniform > FemaleUniform {
 		return "", errors.New("Неизвестный вариант формы.")
 	}
+	if cfg.Subject > Carth {
+		return "", errors.New("Неизвестный персонаж для сравнения.")
+	}
+	if cfg.Subject == Carth && (cfg.Pack == "" || cfg.Uniform != NoUniform || cfg.Geometry || cfg.People || cfg.Portraits) {
+		return "", errors.New("Для сравнения Карта выберите комплект с его головой без других изменений внешности.")
+	}
 	progress(0, "Проверка моделей")
 	out, err := cfg.validate()
 	if err != nil {
@@ -128,7 +135,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	if cfg.Uniform != NoUniform && (cfg.Pack == "" || cfg.Geometry || cfg.People || cfg.Portraits) {
 		return "", errors.New("Сравнивайте форму из каталога отдельно от других изменений внешности.")
 	}
-	pack, err := preparePack(ctx, cfg.Pack, after, cfg.Uniform)
+	pack, err := cfg.preparePack(ctx, after)
 	if err != nil {
 		return "", err
 	}
@@ -178,7 +185,9 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 		return "", err
 	}
 	prefix := "Trask-"
-	if cfg.Uniform != NoUniform {
+	if cfg.Subject == Carth {
+		prefix = "Carth-"
+	} else if cfg.Uniform != NoUniform {
 		prefix = cfg.Uniform.body() + "-"
 	}
 	folder, err := os.MkdirTemp(out, prefix+time.Now().Format("20060102-150405")+"-")
@@ -308,10 +317,11 @@ func (cfg Config) runScene(ctx context.Context, work string, settings []byte, pa
 
 func (cfg Config) capture(ctx context.Context, work string, settings []byte, pack, after bool, script string) (shot, error) {
 	var result shot
+	body, head := cfg.portraitModels()
 	// --walk prevents the opening conversation from replacing the camera.
 	// --moves fixes the controlled model's heading even without a keyboard.
 	folder, logs, err := cfg.runScene(ctx, work, settings, pack, after, "--stage", module,
-		"--body", cfg.Uniform.body(), "--head", cfg.Uniform.head(), "--walk", "--moves", "12s yaw 0",
+		"--body", body, "--head", head, "--walk", "--moves", "12s yaw 0",
 		"--headless", "--size", size, "--cmds", script)
 	if err != nil {
 		return result, err
@@ -340,11 +350,11 @@ func (cfg Config) capture(ctx context.Context, work string, settings []byte, pac
 		}
 	}
 	if script == probe {
-		frame, err := readState(filepath.Join(folder, "start.json"), cfg.Uniform.body())
+		frame, err := readState(filepath.Join(folder, "start.json"), body)
 		result.state = frame.state
 		return result, err
 	}
-	if err := result.load(folder, cfg.Uniform.body()); err != nil {
+	if err := result.load(folder, body); err != nil {
 		return shot{}, err
 	}
 	return result, nil

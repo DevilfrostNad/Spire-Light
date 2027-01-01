@@ -50,22 +50,43 @@ func (p portraitPlan) available() bool {
 	return p.pack != "" || p.geometry || p.people || p.materials
 }
 
+// The menu uses the active inventory only. Revalidate the pack on the
+// worker before the comparison, just as for launching a play session.
+func (s session) portraitSource() (dir, prefix string, files map[string]string) {
+	if !s.p.Characters {
+		return "", "", nil
+	}
+	if s.p.LocalModels {
+		return filepath.Join(s.root, localPack), "Override/", s.p.ModelFiles
+	}
+	if s.base.Models {
+		return filepath.Join(s.root, modelDir), strings.TrimPrefix(modelDir, "App/") + "/Override/", s.base.Files
+	}
+	return "", "", nil
+}
+
+func (s session) carthPlan() portraitPlan {
+	dir, prefix, files := s.portraitSource()
+	var names []string
+	for rel := range files {
+		if name, ok := strings.CutPrefix(rel, prefix); ok {
+			names = append(names, name)
+		}
+	}
+	if !compare.CarthAvailable(names) {
+		return portraitPlan{}
+	}
+	// Isolate the head replacement. No second pass on an already
+	// detailed head, and no changes to the player's normal profile.
+	return portraitPlan{pack: dir}
+}
+
 // Use the inventory already recorded by the launcher. No user files are
 // scanned on the UI thread. Run checks the selected resources before use.
 func (s session) portraitPlan() portraitPlan {
 	i := s.effective()
 	p := portraitPlan{geometry: i.Geometry, people: i.detail.People, materials: i.portraits}
-	if !s.p.Characters || !(s.base.Models || s.p.LocalModels) {
-		return p
-	}
-	base := modelDir
-	prefix := strings.TrimPrefix(base, "App/") + "/Override/"
-	files := s.base.Files
-	if s.p.LocalModels {
-		base = localPack
-		prefix = "Override/"
-		files = s.p.ModelFiles
-	}
+	dir, prefix, files := s.portraitSource()
 	for rel := range files {
 		name, ok := strings.CutPrefix(rel, prefix)
 		if !ok || !compare.IsPortraitAsset(name) {
@@ -92,7 +113,7 @@ func (s session) portraitPlan() portraitPlan {
 		}
 	}
 	if p.head || p.uniform {
-		p.pack = filepath.Join(s.root, base)
+		p.pack = dir
 	}
 	return p
 }
@@ -124,15 +145,20 @@ func (p portraitPlan) description() string {
 const uniformID = "sl-jc-uniform"
 
 func (s session) comparePortrait(ctx context.Context, progress func(int, string)) (string, error) {
-	return s.runPortrait(ctx, compare.NoUniform, progress)
+	return s.runPortrait(ctx, compare.Trask, compare.NoUniform, progress)
 }
 
-func (s session) runPortrait(ctx context.Context, uniform compare.Uniform, progress func(int, string)) (string, error) {
+func (s session) runPortrait(ctx context.Context, subject compare.Subject, uniform compare.Uniform, progress func(int, string)) (string, error) {
 	if err := s.ready(); err != nil {
 		return "", err
 	}
 	var p portraitPlan
-	if uniform != compare.NoUniform {
+	if subject == compare.Carth {
+		p = s.carthPlan()
+		if !p.available() {
+			return "", fmt.Errorf("Подключите набор с моделью головы Карта и текстурой P_CarthH01 в разделе «Выбрать модели».")
+		}
+	} else if uniform != compare.NoUniform {
 		path, err := mods.VerifiedCatalogPath(s.root, uniformID)
 		if err != nil {
 			return "", err
@@ -152,7 +178,7 @@ func (s session) runPortrait(ctx context.Context, uniform compare.Uniform, progr
 	defer s.afterPlayer()
 	return compare.Run(ctx, compare.Config{
 		Root: s.root, Exe: filepath.Join(s.root, playerPath),
-		K1: s.base.K1, K2: s.base.K2, Pack: p.pack, Uniform: uniform, Geometry: p.geometry,
+		K1: s.base.K1, K2: s.base.K2, Pack: p.pack, Subject: subject, Uniform: uniform, Geometry: p.geometry,
 		Settings: s.settings, Portraits: p.materials, People: p.people,
 		MergeTransparency: s.p.MergeTransparency, GuardTransparency: s.layerGuard(), Edges: s.edgeFilters(), Motion: s.motionOptions(),
 		Shaders: s.shaders(),
