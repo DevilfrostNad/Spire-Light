@@ -8,7 +8,19 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['.github/workflows/installer-release.yml']
+    # Rebuild the test EXE for runtime changes on main. Documentation
+    # and test-only commits do not need a second Windows package.
+    paths:
+      - '.github/workflows/installer-release.yml'
+      - 'installer/**/*.go'
+      - '!installer/**/*_test.go'
+      - 'installer/**/*.html'
+      - 'installer/**/*.wesl'
+      - 'installer/mods/**/*.toml'
+      - 'installer/go.mod'
+      - 'installer/resources/*.manifest'
+      - 'installer/tools/build.ps1'
+      - 'installer/tools/prepare.py'
 permissions:
   contents: read
 

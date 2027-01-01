@@ -21,8 +21,8 @@ func resourceKey(name string) string {
 	return key
 }
 
-// OverlapReport compares Override names and simple 2DA record keys.
-// Order is advisory. Values, precedence and game assets are not resolved.
+// OverlapReport compares Override names, simple 2DA record keys and module
+// looks. Only looks have a whole-file winner identified by this report.
 func OverlapReport(ctx context.Context, root string, full bool, builtins []Pack) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -56,6 +56,9 @@ func OverlapReport(ctx context.Context, root string, full bool, builtins []Pack)
 			return "", fmt.Errorf("Проверьте путь пакета %s.", p.ID)
 		}
 		folder := filepath.Join(root, p.Path)
+		if err := report.looks.read(ctx, root, p); err != nil {
+			return "", err
+		}
 		names, err := overrideNames(folder)
 		if err != nil {
 			return "", err
@@ -91,6 +94,7 @@ type tableOrigins struct {
 }
 
 type overlaps struct {
+	looks                                  lookScan
 	partial                                string
 	files                                  map[string]owner
 	cells                                  map[cell]owner
@@ -179,5 +183,5 @@ func (r *overlaps) summary(packs int, records recordScan) string {
 		}
 		header += "\n\nСтрелка показывает порядок пакетов. Для сравнения временно отключите один из них."
 	}
-	return header + "\n\nВ Override сверены имена файлов, в records — простые правки ячеек 2DA без сравнения значений. Файлы игры, перевод и K1R не проверялись."
+	return header + r.looks.summary() + "\n\nВ Override сверены имена файлов, в records — простые правки ячеек 2DA без сравнения значений. Файлы игры, перевод и K1R не проверялись."
 }

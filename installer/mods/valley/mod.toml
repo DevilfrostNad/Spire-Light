@@ -1,0 +1,12 @@
+[mod]
+id = "sl-korriban-valley"
+name = "Spire Light - Korriban - Valley Haze"
+version = "0.1.0"
+game = "k1"
+engine_api = "0.4"
+tier = 1
+redistributable = false
+authors = ["Spire Light"]
+
+[capabilities]
+assets = true

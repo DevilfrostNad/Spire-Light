@@ -42,10 +42,11 @@ func (h *hub) modPages() {
 	for j, key := range []string{"enable", "earlier", "later", "remove"} {
 		h.btn(addons, key, []string{"Включить", "Раньше", "Позже", "Удалить"}[j], 264+j*175, 409, 161, 42, choose(j == 3, "warn", ""), func() { h.editMod(key) })
 	}
-	h.btn(addons, "k1rOpen", "Сюжет  ·  K1R", 264, 482, 161, 46, "accent", func() { h.show(restoration) })
-	h.btn(addons, "", "Профили модов", 440, 482, 244, 46, "", func() { h.show(modProfiles) })
+	h.btn(addons, "k1rOpen", "Сюжет  ·  K1R", 264, 482, 133, 46, "accent", func() { h.show(restoration) })
+	h.btn(addons, "", "Профили модов", 407, 482, 164, 46, "", func() { h.show(modProfiles) })
+	h.btn(addons, "", "Окружение", 581, 482, 138, 46, "", func() { h.show(environments) })
 	h.modProfilePage()
-	h.btn(addons, "checkOverlaps", "Проверить конфликты", 699, 482, 251, 46, "", func() {
+	h.btn(addons, "checkOverlaps", "Проверить конфликты", 729, 482, 221, 46, "", func() {
 		h.work("Сверяем файлы и ячейки 2DA…", true, func(ctx context.Context, s session, _ func(int, string)) (func(), error) {
 			report, err := s.overlapReport(ctx)
 			return func() {
@@ -134,7 +135,7 @@ func (h *hub) selectMod(delta int) {
 	}
 }
 func (h *hub) refreshMods() {
-	if !h.demo && (h.page == addons || h.page == catalog) {
+	if !h.demo && (h.page == addons || h.page == catalog || h.page == environments) {
 		rows, err := mods.List(h.root)
 		if err != nil {
 			h.message(err.Error())
@@ -142,6 +143,8 @@ func (h *hub) refreshMods() {
 		h.items = rows
 	}
 	h.put("containerPack", choose(h.packIndex(mods.ContainerID) >= 0, "К пакету звуков", "Добавить звуки K1"))
+	h.put("valleyHaze", choose(h.packIndex(mods.ValleyID) >= 0, "К пакету Коррибана", "Добавить Коррибан"))
+	h.put("duneHaze", choose(h.packIndex(mods.DunesID) >= 0, "К пакету Татуина", "Добавить Татуин"))
 	h.put("passagePack", choose(h.packIndex(mods.PassageID) >= 0, "К свету у лифта", "Добавить свет"))
 	allowed := func(k string, ok bool) {
 		var x uintptr
