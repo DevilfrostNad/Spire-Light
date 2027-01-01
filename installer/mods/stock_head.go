@@ -28,10 +28,7 @@ func ReplacesPFHC01(name string) bool {
 	case "pfhc01.mdl", "pfhc01.mdx", "pfhc01.glb", "pfhc01.kjkmdl.toml":
 		return true
 	}
-	// KJK converts textures/<name>.png to Override/<name>.tpc.
-	if stem, ok := strings.CutSuffix(name, ".png"); ok {
-		name = stem + ".tpc"
-	}
+	name = convertedTexture(name)
 	for _, stage := range []string{"", "d1", "d2", "d3", "d"} {
 		if replacesTexture(name, "pfhc01"+stage) {
 			return true
@@ -40,13 +37,21 @@ func ReplacesPFHC01(name string) bool {
 	return false
 }
 
+// KJK converts textures/<name>.png to Override/<name>.tpc.
+func convertedTexture(name string) string {
+	if stem, ok := strings.CutSuffix(name, ".png"); ok {
+		return stem + ".tpc"
+	}
+	return name
+}
+
 // Called only after overrideNames has checked the add-on root. KJK can
 // replace meshes with a GLB, or build a model from a shapes sidecar alone.
 // A TXI in textures/ needs a PNG there. A loose Override TXI is separate.
-func pfhc01Sources(folder string) (bool, error) {
+func (s *StockOptions) checkSources(folder string) error {
 	children, err := os.ReadDir(folder)
 	if err != nil {
-		return false, err
+		return err
 	}
 	for _, child := range children {
 		dir := strings.ToLower(child.Name())
@@ -55,24 +60,33 @@ func pfhc01Sources(folder string) (bool, error) {
 		}
 		info, err := child.Info()
 		if err != nil {
-			return false, err
+			return err
 		}
 		if linked(info) || !info.IsDir() {
-			return false, fmt.Errorf("Проверьте папку %s в %s.", dir, folder)
+			return fmt.Errorf("Проверьте папку %s в %s.", dir, folder)
 		}
 		files, err := os.ReadDir(filepath.Join(folder, child.Name()))
 		if err != nil {
-			return false, err
+			return err
 		}
 		for _, file := range files {
 			name := strings.ToLower(file.Name())
-			if dir == "textures" && strings.HasSuffix(name, ".png") && ReplacesPFHC01(name) ||
-				dir == "models" && (name == "pfhc01.glb" || name == "pfhc01.kjkmdl.toml") {
-				return true, nil
+			if dir == "textures" && !strings.HasSuffix(name, ".png") ||
+				dir == "models" && !strings.HasSuffix(name, ".glb") && !strings.HasSuffix(name, ".kjkmdl.toml") {
+				continue
+			}
+			if s.PFHC01 && ReplacesPFHC01(name) {
+				s.PFHC01 = false
+			}
+			if s.Forge && ReplacesForgePanel(name) {
+				s.Forge = false
+			}
+			if !s.PFHC01 && !s.Forge {
+				return nil
 			}
 		}
 	}
-	return false, nil
+	return nil
 }
 
 // ReplacesRepublicUniform matches the male K1 uniform, including companion
@@ -117,6 +131,16 @@ func ReplacesHawkPanel(name string) bool {
 		replacesTexture(name, "leh_scre03") || replacesTexture(name, "leh_panel01")
 }
 
+// ReplacesForgePanel checks the Star Forge console's room model or screen.
+func ReplacesForgePanel(name string) bool {
+	name = strings.ToLower(name)
+	switch name {
+	case "m45ab_07e.mdl", "m45ab_07e.mdx", "m45ab_07e.glb", "m45ab_07e.kjkmdl.toml":
+		return true
+	}
+	return replacesTexture(convertedTexture(name), "lsf_scre01")
+}
+
 func replacesModel(name, model, variant string) bool {
 	name = strings.ToLower(name)
 	return name == model+".mdl" || name == model+".mdx" || replacesTexture(name, model+variant)
@@ -143,7 +167,7 @@ func stockTexture(name string) bool {
 // StockOptions allows individual stock materials in the runtime profile.
 // The zero value suppresses all stock materials without affecting other add-ons.
 type StockOptions struct {
-	Head, Uniform, Armor, WarDroid, Hawk, Suit, Rifle, PFHC01 bool
+	Head, Uniform, Armor, WarDroid, Hawk, Suit, Rifle, PFHC01, Forge bool
 }
 
 func (s StockOptions) allows(id string) bool {
@@ -164,6 +188,8 @@ func (s StockOptions) allows(id string) bool {
 		return s.Rifle
 	case PFHC01ID:
 		return s.PFHC01
+	case ForgeID:
+		return s.Forge
 	}
 	return true
 }
@@ -198,6 +224,12 @@ func StockWarDroidAvailable(root string, full bool) (bool, error) {
 func StockHawkAvailable(root string, full bool) (bool, error) {
 	stock, err := StockAvailable(root, full, StockOptions{Hawk: true})
 	return stock.Hawk, err
+}
+
+// StockForgeAvailable checks the original Star Forge console before install.
+func StockForgeAvailable(root string, full bool) (bool, error) {
+	stock, err := StockAvailable(root, full, StockOptions{Forge: true})
+	return stock.Forge, err
 }
 
 // StockAvailable checks all requested materials against active add-ons in
@@ -257,16 +289,17 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			if wanted.PFHC01 && ReplacesPFHC01(name) {
 				wanted.PFHC01 = false
 			}
+			if wanted.Forge && ReplacesForgePanel(name) {
+				wanted.Forge = false
+			}
 			if wanted == noStock {
 				return wanted, nil
 			}
 		}
-		if wanted.PFHC01 {
-			replaced, err := pfhc01Sources(folder)
-			if err != nil {
+		if wanted.PFHC01 || wanted.Forge {
+			if err := wanted.checkSources(folder); err != nil {
 				return StockOptions{}, err
 			}
-			wanted.PFHC01 = !replaced
 			if wanted == noStock {
 				return wanted, nil
 			}

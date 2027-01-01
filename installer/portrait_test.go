@@ -724,6 +724,74 @@ func TestHawkSessionLayersAndReport(t *testing.T) {
 	check("", true)
 }
 
+func TestForgeSessionLayersAndReport(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "false",
+	}}
+	_, err := mods.AddForgeConsole(s.root)
+	testOK(t, err)
+	_, err = mods.AddHawkPanels(s.root)
+	testOK(t, err)
+	const on = "Подсветка Кузницы включена"
+	const paused = "Подсветка Кузницы на паузе. Нужна исходная консоль"
+	const lighting = "Подсветка Кузницы на паузе. Нужно улучшенное освещение."
+	check := func(status string, hawk bool) {
+		t.Helper()
+		extra, err := s.addonLayers()
+		testOK(t, err)
+		report, err := s.overlapReport(context.Background())
+		testOK(t, err)
+		if strings.Contains(extra, mods.ForgeID) != (status == on) ||
+			strings.Contains(extra, mods.HawkID) != hawk || strings.Contains(report, "Подсветка приборов включена") != hawk ||
+			!strings.Contains(report, status) || (status == "" && strings.Contains(report, "Подсветка Кузницы")) {
+			t.Fatalf("want %q, Hawk=%v, got %s\n%s", status, hawk, extra, report)
+		}
+	}
+	check(on, true)
+	s.settings["display.lighting"] = "classic"
+	check(lighting, false)
+	s.settings["display.lighting"] = "baked"
+	check(on, true)
+	s.base.Enhanced = false
+	check(lighting, false)
+	s.base.Enhanced = true
+	s.p.K1R = true
+	check(paused, false)
+	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
+	check(paused, false)
+	s.p.UseOverride = false
+	check(on, true)
+	if got := s.stockOptions(map[string]bool{mods.ForgeID: true}); got != (mods.StockOptions{Forge: true}) {
+		t.Fatalf("queried disabled materials: %+v", got)
+	}
+
+	// Each panel can be replaced without affecting the other one.
+	s.base.Files = map[string]string{
+		"Mods/spire-light-full/Override/M45AB_07E.mdl":      "console",
+		"Variants/spire-light-lite/override/LEH_scre01.tga": "cockpit",
+	}
+	for rel := range s.base.Files {
+		putTest(t, filepath.Join(s.root, "App", rel), "fixture")
+	}
+	s.p.Ship, s.p.Preset = true, "balanced"
+	check(paused, true)
+	s.p.Preset = "lite"
+	check(on, false)
+	s.p.Ship = false
+	s.p.LocalModels, s.p.Characters = true, true
+	s.p.ModelFiles = map[string]string{"Override/LSF_scre01_e.TGA": "emission"}
+	putTest(t, filepath.Join(s.root, localPack, "Override/LSF_scre01_e.TGA"), "fixture")
+	check(paused, true)
+	s.p.Characters = false
+	check(on, true)
+	replacement := importTextureReplacement(t, s.root, "LSF_scre01.tga")
+	check(paused, true)
+	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
+	check(on, true)
+	testOK(t, mods.SetEnabled(s.root, mods.ForgeID, false))
+	check("", true)
+}
+
 func TestCarthHairConflictReport(t *testing.T) {
 	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
 		"display.lighting": "enhanced", "display.pbr": "true",

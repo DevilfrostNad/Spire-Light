@@ -30,7 +30,7 @@ func (h *hub) portraitPage() {
 	h.btn(portraits, "pfhc01", "", 264, 363, 220, 40, "", func() {
 		h.localPack(mods.PFHC01ID, mods.AddPFHC01, "Готовим материал PFHC01…", "Материал для исходной головы PFHC01. Статус в отчёте о конфликтах.")
 	})
-	h.txt(portraits, "", "Пряди и фактура кожи", 494, 369, 251, 26, 16, snow, false)
+	h.txt(portraits, "", "PFHC01   ·   Пряди и кожа", 494, 369, 251, 26, 16, snow, false)
 	h.btn(portraits, "runPFHC01", "Сравнить PFHC01", 762, 363, 188, 40, "", func() {
 		h.captureModel(compare.PFHC01, compare.NoUniform)
 	})
@@ -75,7 +75,7 @@ func (h *hub) refreshPortrait() {
 	h.put("maskStatus", hint)
 	p := h.s.portraitPlan()
 	h.put("portraitPlan", p.description())
-	info := fmt.Sprintf("Дополнительных карт материалов — %d. Оба кадра используют Enhanced и PBR.", p.maps)
+	info := fmt.Sprintf("Траск   ·   Дополнительных карт — %d. Оба кадра используют Enhanced и PBR.", p.maps)
 	if p.mask && !p.materials {
 		info = "Чтобы применить маску Траска, включите «Кожа, глаза и волосы» в графике."
 		if !h.s.base.Enhanced {

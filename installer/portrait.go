@@ -98,14 +98,18 @@ func (s session) allowStockBastilaSuit() bool {
 	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesBastilaSuit)
 }
 
-// Instrument emission works with both enhanced lighting modes, even
+// Panel emission works with both enhanced lighting modes, even
 // without PBR, character improvements or an extra shader directory.
-func (s session) canUseHawkPanels() bool {
+func (s session) canUsePanelLighting() bool {
 	return s.base.Enhanced && s.enhancedLight()
 }
 
 func (s session) allowStockHawk() bool {
-	return s.canUseHawkPanels() && s.stockModelAvailable(mods.ReplacesHawkPanel)
+	return s.canUsePanelLighting() && s.stockModelAvailable(mods.ReplacesHawkPanel)
+}
+
+func (s session) allowStockForge() bool {
+	return s.canUsePanelLighting() && s.stockModelAvailable(mods.ReplacesForgePanel)
 }
 
 func (s session) stockModelAvailable(replaces func(string) bool) bool {

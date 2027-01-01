@@ -297,10 +297,15 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 		case mods.BastilaSuitID:
 			title, original, active = "Отделка костюма Бастилы", "Нужен исходный костюм с текстурой 01", "включена для исходного костюма K1."
 			available = stock.Suit
-		case mods.HawkID:
-			ready, needs = s.canUseHawkPanels(), "Нужно улучшенное освещение."
-			title, original, active = "Подсветка приборов", "Нужны исходные экраны и панели", "включена для исходных приборов «Эбенового ястреба»."
-			available = stock.Hawk
+		case mods.HawkID, mods.ForgeID:
+			ready, needs = s.canUsePanelLighting(), "Нужно улучшенное освещение."
+			if item.ID == mods.ForgeID {
+				title, original, active = "Подсветка Кузницы", "Нужна исходная консоль", "включена для исходной консоли Звёздной кузницы."
+				available = stock.Forge
+			} else {
+				title, original, active = "Подсветка приборов", "Нужны исходные экраны и панели", "включена для исходных приборов «Эбенового ястреба»."
+				available = stock.Hawk
+			}
 		default:
 			continue
 		}
@@ -330,6 +335,7 @@ func (s session) stockOptions(enabled map[string]bool) mods.StockOptions {
 		Rifle:    use(mods.BlasterRifleID) && s.allowStockBlasterRifle(),
 		Suit:     use(mods.BastilaSuitID) && s.allowStockBastilaSuit(),
 		Hawk:     use(mods.HawkID) && s.allowStockHawk(),
+		Forge:    use(mods.ForgeID) && s.allowStockForge(),
 	}
 }
 

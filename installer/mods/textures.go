@@ -1,7 +1,10 @@
 package mods
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"strings"
 )
 
@@ -41,7 +44,7 @@ var textureSets = [...]textureSet{
 		},
 	},
 	{
-		// Base K1 head and portrait textures only, without ExtraDark_Variant.
+		// The optional ExtraDark_Variant replaces four of these files.
 		"ds-k1-2697", "Brunette PFHC01", "1.0.1", "Effix(ian)",
 		"https://deadlystream.com/files/file/2697-k1-effixians-brunette-pfhc01-reskin/",
 		map[string]pinnedFile{
@@ -147,9 +150,17 @@ var textureSets = [...]textureSet{
 	},
 }
 
-// Match the complete inventory before opening any payload. Transfer checks
-// the bytes as they enter staging. Later launches verify the catalog digest.
-func textureFolder(input []part, sets []textureSet) ([]part, error) {
+// ExtraDark replaces both heads and both portraits for the final two
+// transitions. Names and lengths are identical to the base release.
+var effixDarkHashes = map[string]string{
+	"pfhc01d.tga":    "a6e90888fb2f6ed41491662801f798382a515c7c7c7a2691230f00a1d8a54e0e",
+	"pfhc01d3.tga":   "17c3b2d7a5985bf54cf6a7c2d9debc865ff0b7059ec17ce743783f18f562c492",
+	"po_pfhc1d.tga":  "370b24b113dfce0fd52d06cd4137c81e52698f6ffc1b30b82f785457a18c31f7",
+	"po_pfhc1d3.tga": "6e52413da8fce7da1cc0d2acddc1500b9ccef9883b8de31fa0a07320a1b2427c",
+}
+
+// Match the complete inventory before opening any payload.
+func textureInventory(input []part, sets []textureSet) (textureSet, []part, error) {
 nextSet:
 	for _, s := range sets {
 		if len(input) != len(s.files) {
@@ -171,7 +182,49 @@ nextSet:
 			}
 			parts = append(parts, p)
 		}
-		return parts, nil
+		return s, parts, nil
 	}
-	return nil, errors.New("Не найден mod.toml. Выберите мод KJK или папку с файлами одного набора без подпапок и посторонних файлов. Поддерживаются Protocol Droid HD 1.0.0, Hi-Res Beam Effects 2.0, Brunette PFHC01 1.0.1 (10 TGA без ExtraDark_Variant) и интерьер Quanon 1.0.0 (48 TGA, 32 TXI и Readme.txt без NormalMaps).")
+	return textureSet{}, nil, errors.New("Не найден mod.toml. Выберите мод KJK или папку с файлами одного набора без подпапок и посторонних файлов. Поддерживаются Protocol Droid HD 1.0.0, Hi-Res Beam Effects 2.0, Brunette PFHC01 1.0.1 (10 TGA обычного варианта или ExtraDark) и интерьер Quanon 1.0.0 (48 TGA, 32 TXI и Readme.txt без NormalMaps).")
+}
+
+// Select one complete set of pins using a small portrait. Transfer still
+// verifies all ten files, including the portrait, as they enter staging.
+func textureFolder(input []part, sets []textureSet) ([]part, error) {
+	s, parts, err := textureInventory(input, sets)
+	if err != nil || s.id != "ds-k1-2697" {
+		return parts, err
+	}
+	const key = "po_pfhc1d.tga"
+	for _, p := range parts[1:] {
+		if p.name != "Override/"+key {
+			continue
+		}
+		src, err := p.open()
+		if err != nil {
+			return nil, err
+		}
+		defer src.Close()
+		hash := sha256.New()
+		n, err := io.Copy(hash, io.LimitReader(src, p.size+1))
+		if err != nil {
+			return nil, err
+		}
+		if n != p.size {
+			return nil, errors.New("Изменился размер портрета PO_PFHC1d.tga.")
+		}
+		switch hex.EncodeToString(hash.Sum(nil)) {
+		case p.pinnedSHA256:
+			return parts, nil
+		case effixDarkHashes[key]:
+			parts[0] = legacyManifest(s.id, s.name+" ExtraDark", s.version, s.author, s.url)
+			for i := range parts {
+				if pin, ok := effixDarkHashes[strings.TrimPrefix(parts[i].name, "Override/")]; ok {
+					parts[i].pinnedSHA256 = pin
+				}
+			}
+			return parts, nil
+		}
+		break
+	}
+	return nil, errors.New("Не удалось подтвердить SHA-256 портрета PO_PFHC1d.tga. Выберите полный набор Effix 1.0.1.")
 }

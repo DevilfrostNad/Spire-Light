@@ -113,7 +113,7 @@ func TestTextureSets(t *testing.T) {
 			}
 			input = append(input, part{name: k, size: p.size})
 		}
-		parts, err := textureFolder(input, textureSets[:])
+		_, parts, err := textureInventory(input, textureSets[:])
 		check(t, err)
 		if len(parts) != len(input)+1 || parts[0].name != "mod.toml" {
 			t.Fatal(s.id)
@@ -216,8 +216,16 @@ func TestBrunettePFHC01(t *testing.T) {
 		input = append(input, part{name: "PFHC01" + stage + ".tga", size: 1048620},
 			part{name: "PO_PFHC1" + stage + ".tga", size: 49196})
 	}
-	parts, err := textureFolder(input, textureSets[:])
+	base, parts, err := textureInventory(input, textureSets[:])
 	check(t, err)
+	if len(effixDarkHashes) != 4 {
+		t.Fatal("expected exactly four ExtraDark replacements")
+	}
+	for _, name := range []string{"pfhc01d.tga", "pfhc01d3.tga", "po_pfhc1d.tga", "po_pfhc1d3.tga"} {
+		if pin := effixDarkHashes[name]; len(pin) != 64 || pin == base.files[name].sha256 {
+			t.Fatal("invalid ExtraDark pin", name)
+		}
+	}
 	var b bytes.Buffer
 	check(t, parts[0].transfer("", io.Discard, &b, nil))
 	row, err := metadata(b.Bytes())
@@ -237,6 +245,98 @@ func TestBrunettePFHC01(t *testing.T) {
 	input[8].name = "ExtraDark_Variant/PFHC01d.tga"
 	_, err = textureFolder(input, textureSets[:])
 	rejected(t, err)
+}
+
+// Exercise the real staging and rollback path without sharing any author
+// assets. The two sets have the same names and byte counts in every slot.
+func TestBrunettePFHC01Variants(t *testing.T) {
+	idx := -1
+	for i, s := range textureSets {
+		if s.id == "ds-k1-2697" {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		t.Fatal("missing Effix set")
+	}
+	base, dark := textureSets[idx], effixDarkHashes
+	t.Cleanup(func() { textureSets[idx], effixDarkHashes = base, dark })
+	textureSets[idx].files = map[string]pinnedFile{}
+	effixDarkHashes = map[string]string{}
+	root, src := t.TempDir(), t.TempDir()
+	put := func(name, variant string) {
+		write(t, filepath.Join(src, strings.ToUpper(name)), []byte(variant+name))
+	}
+	for name := range base.files {
+		pin := pinnedFile{int64(len(name) + 1), fmt.Sprintf("%x", sha256.Sum256([]byte("A"+name)))}
+		textureSets[idx].files[name] = pin
+		if _, ok := dark[name]; ok {
+			effixDarkHashes[name] = fmt.Sprintf("%x", sha256.Sum256([]byte("B"+name)))
+			put(name, "B")
+		}
+	}
+	reject := func() {
+		t.Helper()
+		_, err := Import(root, src)
+		rejected(t, err)
+		items, err := os.ReadDir(filepath.Join(root, "User", "Addons"))
+		check(t, err)
+		if len(items) != 0 {
+			t.Fatal("partial import left files", items)
+		}
+	}
+	reject() // Only the four files from ExtraDark_Variant.
+	for name := range base.files {
+		if _, ok := dark[name]; !ok {
+			put(name, "A")
+		}
+	}
+	for name := range dark {
+		put(name, "A")
+		reject() // One base file among three ExtraDark files, including the selector.
+		put(name, "B")
+	}
+	put("po_pfhc1d.tga", "X")
+	reject()
+	put("po_pfhc1d.tga", "B")
+	put("pfhc01d2.tga", "X")
+	reject() // The six common files are still pinned.
+	put("pfhc01d2.tga", "A")
+	// Swapping even the identifying portrait after selection must fail
+	// the hash check during transfer.
+	selected, err := scan(src, nil, false, nil)
+	check(t, err)
+	found := false
+	for _, p := range selected {
+		if p.name == "Override/po_pfhc1d.tga" {
+			found = true
+			put("po_pfhc1d.tga", "A")
+			if err := p.transfer("", io.Discard, nil, nil); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+				t.Fatal("selector was not rechecked", err)
+			}
+			put("po_pfhc1d.tga", "B")
+		}
+	}
+	if !found {
+		t.Fatal("missing variant selector")
+	}
+	item, err := Import(root, src)
+	check(t, err)
+	if item != (Entry{"ds-k1-2697", "Brunette PFHC01 ExtraDark", "1.0.1", true}) {
+		t.Fatal(item)
+	}
+	for name := range dark {
+		put(name, "A")
+	}
+	_, err = Import(root, src)
+	rejected(t, err)
+	check(t, SetEnabled(root, item.ID, false))
+	check(t, Remove(root, item.ID))
+	item, err = Import(root, src)
+	check(t, err)
+	if item != (Entry{"ds-k1-2697", "Brunette PFHC01", "1.0.1", true}) {
+		t.Fatal(item)
+	}
 }
 
 // Optional local test. Supply the two unmodified, unpacked directories
@@ -313,4 +413,57 @@ func TestOriginalBrunettePFHC01(t *testing.T) {
 	assertLayers(true)
 	check(t, Remove(root, row.ID))
 	assertLayers(false)
+}
+
+// Supply ten TGA files after applying the four replacements as directed
+// by Effix(ian). Only the temporary installation is modified.
+func TestOriginalBrunettePFHC01ExtraDark(t *testing.T) {
+	src := os.Getenv("SPIRE_EFFIX_DARK_TEST_DIR")
+	if src == "" {
+		t.Skip("requires local Effix(ian) ExtraDark textures")
+	}
+	root := t.TempDir()
+	_, err := AddPFHC01(root)
+	check(t, err)
+	const id = "ds-k1-2697"
+	base := os.Getenv("SPIRE_EFFIX_TEST_DIR")
+	if base != "" {
+		row, err := Import(root, base)
+		check(t, err)
+		if row != (Entry{id, "Brunette PFHC01", "1.0.1", true}) {
+			t.Fatal(row)
+		}
+		check(t, SetEnabled(root, id, false))
+		_, err = Import(root, src)
+		rejected(t, err) // Disabled does not mean safe to overwrite.
+		check(t, Remove(root, id))
+	}
+	row, err := Import(root, src)
+	check(t, err)
+	if row != (Entry{id, "Brunette PFHC01 ExtraDark", "1.0.1", true}) {
+		t.Fatal(row)
+	}
+	assert := func(active bool) {
+		t.Helper()
+		layers, err := Layers(root)
+		check(t, err)
+		if strings.Contains(layers, id) != active || strings.Contains(layers, PFHC01ID) == active {
+			t.Fatalf("ExtraDark enabled=%v, layers %s", active, layers)
+		}
+	}
+	assert(true)
+	check(t, SetEnabled(root, id, false))
+	assert(false)
+	check(t, SetEnabled(root, id, true))
+	assert(true)
+	check(t, Remove(root, id))
+	assert(false)
+	if base != "" {
+		row, err := Import(root, base)
+		check(t, err)
+		if row.Name != "Brunette PFHC01" {
+			t.Fatal(row)
+		}
+		assert(true)
+	}
 }
