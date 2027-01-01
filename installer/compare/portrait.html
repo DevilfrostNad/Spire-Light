@@ -12,15 +12,18 @@ small{font-size:.83rem;color:#adc2d8}strong{font-size:.85rem;color:#f1ce88;text-
 h1{font-size:clamp(1.45rem,3vw,2.1rem);margin:.35rem 0 0;letter-spacing:-.02em}
 p{margin:.16rem 0;color:#c6d6e5}nav{gap:.35rem}
 button,select{color:#dfebf7;background:#132638;padding:.52rem .9rem;border:1px solid #36526c;border-radius:6px;cursor:pointer;font:inherit}
-button:hover,button[aria-pressed=true]{color:#ffdc95;border-color:#deb974;background:#27303a}
+button:enabled:hover,button[aria-pressed=true]{color:#ffdc95;border-color:#deb974;background:#27303a}
+button:disabled{cursor:default;opacity:.65}
+#difference[aria-pressed=true]{color:#40e8ff;border-color:currentColor;background:#123847}
 button,select{min-height:2.55rem}
 .tools{margin:.8rem 0 0;justify-content:flex-start;font-size:.92rem;color:#adc2d8}
 .tools select{margin-left:.35rem}
 figure{--cut:50%;position:relative;margin:.8rem 0;overflow:hidden;border-radius:.65rem;box-shadow:0 12px 40px #0005,0 0 0 1px #4c6275;background:#000;aspect-ratio:16/9}
 figure:focus-within,button:focus-visible,select:focus-visible{outline:2px solid #ffdc95;outline-offset:4px}
-img,input,#before{display:block;width:100%;height:100%;position:absolute;inset:0;margin:0}
-figure[data-zoom="face"] img{transform:scale(2);transform-origin:44% 32%}
-figure[data-zoom="collar"] img{transform:scale(2);transform-origin:44% 82%}
+img,input,#before,canvas:not([hidden]){display:block;width:100%;height:100%;position:absolute;inset:0;margin:0}
+canvas{pointer-events:none}
+figure[data-zoom="face"] :is(img,canvas){transform:scale(2);transform-origin:44% 32%}
+figure[data-zoom="collar"] :is(img,canvas){transform:scale(2);transform-origin:44% 82%}
 figure[data-bright="true"] img{filter:brightness(1.8)}
 #before{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
 i{position:absolute;background:#ffdc95;top:0;bottom:0;left:var(--cut);width:2px;transform:translateX(-50%);box-shadow:0 0 8px #000}
@@ -43,11 +46,13 @@ footer{align-items:flex-start;font-size:.95rem}footer div+div{text-align:right}
 <option value="collar">{{bottom}}</option>
 </select></label>
 <button id="bright" aria-pressed="false">Светлее ×1,8</button>
+<button id="difference" aria-pressed="false" aria-controls="overlay" aria-describedby="difference-note">Показать различия</button>
 <small>Только для просмотра обоих кадров</small>
 </div>
 <figure>
 <img src="data:image/png;base64,{{after}}" alt="Модель с изменениями">
 <div id="before"><img src="data:image/png;base64,{{before}}" alt="Исходная внешность"></div>
+<canvas id="overlay" width="1280" height="720" hidden aria-hidden="true" data-region="{{region}}" data-mask="{{mask}}"></canvas>
 <i aria-hidden="true"></i>
 <input type="range" min="0" max="100" value="50" aria-label="Доля исходного кадра">
 </figure>
@@ -56,7 +61,7 @@ footer{align-items:flex-start;font-size:.95rem}footer div+div{text-align:right}
 <div><strong>После</strong><p>{{changes}}</p></div>
 </footer>
 <p>{{materials}}</p>
-<p><b>{{count}} из 253 440</b> пикселей в центре кадра отличаются больше чем на 8 из 255 хотя бы в одном канале RGB. Повторные снимки той же модели тоже могут различаться.</p>
+<p id="difference-note"><b>{{count}} из 253 440</b> пикселей в центре кадра отличаются больше чем на 8 из 255 хотя бы в одном канале RGB. Кнопка «Показать различия» выделяет их бирюзовым на обоих кадрах. Повторные снимки той же модели тоже могут различаться.</p>
 <p><small>Потяните разделитель или используйте стрелки на клавиатуре. Оба кадра сняты в KJK при 1280 × 720 с улучшенным освещением и PBR. На такте 375 совпали поза, поворот головы, число активных источников света и состояние игры.</small></p>
 </main>
 <script>
@@ -75,6 +80,32 @@ bright.onclick=()=>{
  const enabled=String(frame.dataset.bright!=='true');
  frame.dataset.bright=enabled;
  bright.setAttribute('aria-pressed',enabled);
+};
+const difference=document.querySelector('#difference'),overlay=document.querySelector('#overlay');
+let drawn=false;
+if(!overlay.dataset.mask){
+ difference.disabled=true;
+ difference.title='Нет различий выше порога 8 из 255';
+}
+difference.onclick=()=>{
+ if(!drawn){
+  const ctx=overlay.getContext('2d');
+  if(!ctx){
+   difference.disabled=true;
+   difference.title='Браузер не поддерживает подсветку';
+   return;
+  }
+  const [x,y,width,height]=overlay.dataset.region.split(' ').map(Number);
+  const mask=atob(overlay.dataset.mask),pixels=ctx.createImageData(width,height);
+  const cyan=[64,232,255,210];
+  for(let i=0;i<width*height;i++){
+   if(mask.charCodeAt(i>>3)&(1<<(i&7)))pixels.data.set(cyan,4*i);
+  }
+  ctx.putImageData(pixels,x,y);
+  drawn=true;
+ }
+ overlay.hidden=!overlay.hidden;
+ difference.setAttribute('aria-pressed',String(!overlay.hidden));
 };
 show(slider.value);
 zoom.onchange();

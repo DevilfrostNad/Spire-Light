@@ -130,6 +130,35 @@ func TestTextureSets(t *testing.T) {
 	}
 }
 
+func TestBrunettePFHC01(t *testing.T) {
+	var input []part
+	for _, stage := range []string{"", "d1", "d2", "d3", "d"} {
+		input = append(input, part{name: "PFHC01" + stage + ".tga", size: 1048620},
+			part{name: "PO_PFHC1" + stage + ".tga", size: 49196})
+	}
+	parts, err := textureFolder(input, textureSets[:])
+	check(t, err)
+	var b bytes.Buffer
+	check(t, parts[0].transfer("", io.Discard, &b, nil))
+	row, err := metadata(b.Bytes())
+	check(t, err)
+	if row != (Entry{"ds-k1-2697", "Brunette PFHC01", "1.0.1", true}) ||
+		!strings.Contains(b.String(), `authors = ["Effix(ian)"]`) ||
+		!strings.Contains(b.String(), "redistributable = false") {
+		t.Fatal(b.String())
+	}
+	for i, p := range parts[1:] {
+		if p.name != "Override/"+strings.ToLower(input[i].name) || p.pinnedSHA256 == "" {
+			t.Fatal(p.name)
+		}
+	}
+	_, err = textureFolder(input[:len(input)-1], textureSets[:])
+	rejected(t, err)
+	input[8].name = "ExtraDark_Variant/PFHC01d.tga"
+	_, err = textureFolder(input, textureSets[:])
+	rejected(t, err)
+}
+
 // Optional local test. Supply the two unmodified, unpacked directories
 // as droid/ and beam/ below SPIRE_TEXTURE_TEST_DIR.
 func TestOriginalTextureFolders(t *testing.T) {
@@ -138,7 +167,8 @@ func TestOriginalTextureFolders(t *testing.T) {
 		t.Skip("requires local author packages")
 	}
 	root := t.TempDir()
-	for j, dir := range []string{"droid", "beam"} {
+	dirs := []string{"droid", "beam"}
+	for j, dir := range dirs {
 		s := textureSets[j]
 		row, err := Import(root, filepath.Join(src, dir))
 		check(t, err)
@@ -157,7 +187,7 @@ func TestOriginalTextureFolders(t *testing.T) {
 	if strings.Index(layers, textureSets[1].id) < 0 || strings.Index(layers, textureSets[1].id) >= strings.Index(layers, textureSets[0].id) {
 		t.Fatal(layers)
 	}
-	for _, s := range textureSets {
+	for _, s := range textureSets[:len(dirs)] {
 		check(t, SetEnabled(root, s.id, false))
 		check(t, SetEnabled(root, s.id, true))
 		check(t, Remove(root, s.id))
@@ -167,4 +197,32 @@ func TestOriginalTextureFolders(t *testing.T) {
 	if layers != "" {
 		t.Fatal(layers)
 	}
+}
+
+// Supply just the ten original TGA files in SPIRE_EFFIX_TEST_DIR.
+func TestOriginalBrunettePFHC01(t *testing.T) {
+	src := os.Getenv("SPIRE_EFFIX_TEST_DIR")
+	if src == "" {
+		t.Skip("requires local Effix(ian) base textures")
+	}
+	root := t.TempDir()
+	row, err := Import(root, src)
+	check(t, err)
+	if row != (Entry{"ds-k1-2697", "Brunette PFHC01", "1.0.1", true}) {
+		t.Fatal(row)
+	}
+	write(t, filepath.Join(root, "User", "Characters", "Override", "pfhc01.tpc"), []byte("fixture"))
+	report, err := OverlapReport(context.Background(), root, true, []Pack{{"characters", "User/Characters"}})
+	check(t, err)
+	if !strings.Contains(report, "Override — 1.") || !strings.Contains(report, row.ID) {
+		t.Fatal(report)
+	}
+	check(t, SetEnabled(root, row.ID, false))
+	layers, err := Layers(root)
+	check(t, err)
+	if layers != "" {
+		t.Fatal(layers)
+	}
+	check(t, SetEnabled(root, row.ID, true))
+	check(t, Remove(root, row.ID))
 }

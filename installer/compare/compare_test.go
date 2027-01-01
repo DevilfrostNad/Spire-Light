@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -437,6 +438,14 @@ func TestRun(t *testing.T) {
 			if err != nil || bytes.Count(page, []byte("data:image/png;base64,")) != 2 || bytes.Contains(page, []byte("{{")) || bytes.Contains(page, []byte("http://")) || bytes.Contains(page, []byte("https://")) || bytes.Contains(page, []byte(c.Root)) || !bytes.Contains(page, []byte("slider.oninput")) || !bytes.Contains(page, []byte("1 из 253 440")) {
 				t.Fatal("broken comparison", err)
 			}
+			// The fake engine changes exactly one pixel at (640, 355).
+			const index = (355-96)*480 + (640 - 400)
+			mask := make([]byte, 480*528/8)
+			mask[index/8] = 1 << (index % 8)
+			if !bytes.Contains(page, []byte(`data-region="400 96 480 528"`)) ||
+				!bytes.Contains(page, []byte(`data-mask="`+base64.StdEncoding.EncodeToString(mask)+`"`)) {
+				t.Fatal("incorrect overlay position or pixel mask")
+			}
 			if bytes.Contains(page, []byte("Для кадра «После» выбрана подсветка лиц.")) != (mode == "materials") {
 				t.Fatal("incorrect portrait light label")
 			}
@@ -554,8 +563,33 @@ func TestLinks(t *testing.T) {
 func TestPortraitDifferenceThreshold(t *testing.T) {
 	a := []byte{0, 0, 0, 255, 1, 1, 1, 255, 90, 90, 90, 255, 20, 20, 20, 255}
 	b := []byte{8, 8, 8, 255, 1, 1, 10, 255, 60, 30, 55, 255, 20, 20, 20, 0}
-	if changedPixels(a, b) != 2 || changedPixels(b, a) != 2 || changedPixels(a, a) != 0 {
-		t.Fatal("expected RGB differences strictly over 8, counted once each")
+	for _, pair := range [][2][]byte{{a, b}, {b, a}} {
+		count, mask := changedPixels(pair[0], pair[1])
+		if count != 2 || !bytes.Equal(mask, []byte{0b0110}) {
+			t.Fatal("expected RGB differences strictly over 8, counted once each", count, mask)
+		}
+	}
+	if count, mask := changedPixels(a, a); count != 0 || len(mask) != 0 {
+		t.Fatal("identical pixels produced an overlay")
+	}
+	if count, mask := changedPixels(a[:4], b[:4]); count != 0 || len(mask) != 0 {
+		t.Fatal("difference at the threshold should leave the overlay disabled")
+	}
+}
+
+func TestPortraitMaskEdges(t *testing.T) {
+	const pixels = 480 * 528
+	a, b := make([]byte, pixels*4), make([]byte, pixels*4)
+	for _, p := range []int{0, 7, 8, 479, 480, pixels - 480, pixels - 1} {
+		b[4*p+1] = 9
+	}
+	count, mask := changedPixels(a, b)
+	expected := make([]byte, pixels/8)
+	expected[0], expected[1] = 0x81, 1
+	expected[59], expected[60] = 0x80, 1
+	expected[len(expected)-60], expected[len(expected)-1] = 1, 0x80
+	if count != 7 || !bytes.Equal(mask, expected) {
+		t.Fatal("incorrect bit or row order", count, len(mask))
 	}
 }
 

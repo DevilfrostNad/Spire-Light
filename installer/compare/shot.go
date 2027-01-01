@@ -116,19 +116,26 @@ type shot struct {
 	materials materials
 }
 
+var portraitArea = image.Rect(400, 96, 880, 624)
+
 // Count a pixel once if any colour channel differs by more than 8/255.
+// The overlay uses the same decision, in row order, low bit first.
 // A difference can also come from variation across identical captures.
-func changedPixels(a, b []byte) int {
-	changed := 0
+func changedPixels(a, b []byte) (count int, mask []byte) {
 	for i := 0; i < len(a); i += 4 {
 		for c := i; c < i+3; c++ {
 			if d := int(a[c]) - int(b[c]); d > 8 || d < -8 {
-				changed++
+				if mask == nil {
+					mask = make([]byte, (len(a)/4+7)/8)
+				}
+				pixel := i / 4
+				mask[pixel/8] |= 1 << (pixel % 8)
+				count++
 				break
 			}
 		}
 	}
-	return changed
+	return count, mask
 }
 
 func (s *shot) load(dir, body string) error {
@@ -161,13 +168,14 @@ func (s *shot) load(dir, body string) error {
 	// Re-encode so no metadata, game paths, or unknown chunks enter the HTML.
 	frame := image.NewRGBA(img.Bounds())
 	draw.Draw(frame, frame.Bounds(), img, image.Point{}, draw.Src)
-	s.pixels = make([]byte, 0, 480*528*4)
+	area := portraitArea
+	s.pixels = make([]byte, 0, area.Dx()*area.Dy()*4)
 	varied := false
-	baseline := frame.RGBAAt(400, 96)
-	for y := 96; y < 624; y++ {
-		row := frame.Pix[frame.PixOffset(400, y):frame.PixOffset(880, y)]
+	baseline := frame.RGBAAt(area.Min.X, area.Min.Y)
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		row := frame.Pix[frame.PixOffset(area.Min.X, y):frame.PixOffset(area.Max.X, y)]
 		s.pixels = append(s.pixels, row...)
-		for x := 400; !varied && x < 880; x++ {
+		for x := area.Min.X; !varied && x < area.Max.X; x++ {
 			varied = frame.RGBAAt(x, y) != baseline
 		}
 	}

@@ -3,6 +3,7 @@ package compare
 import (
 	_ "embed"
 	"encoding/base64"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -86,7 +87,7 @@ func (m materials) report() string {
 	return strings.Join(groups, " ") + " KJK распознал эти материалы при загрузке. Видимость изменений оцените по кадрам."
 }
 
-// Only static labels and newly encoded, base64 PNGs reach the page.
+// Only static labels, numbers and base64-encoded PNGs and mask reach the page.
 func (cfg Config) page(before, after shot, pack bool) []byte {
 	var changes, info []string
 	if cfg.Uniform != NoUniform && pack {
@@ -147,10 +148,14 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	if cfg.Uniform != NoUniform {
 		top, bottom = "Плечи ×2", "Пояс и обувь ×2"
 	}
+	count, mask := changedPixels(before.pixels, after.pixels)
+	area := portraitArea
 	return []byte(strings.NewReplacer(
 		"{{title}}", title, "{{top}}", top, "{{bottom}}", bottom,
 		"{{before}}", base64.StdEncoding.EncodeToString(before.png),
-		"{{count}}", strconv.Itoa(changedPixels(before.pixels, after.pixels)),
+		"{{count}}", strconv.Itoa(count),
+		"{{region}}", fmt.Sprintf("%d %d %d %d", area.Min.X, area.Min.Y, area.Dx(), area.Dy()),
+		"{{mask}}", base64.StdEncoding.EncodeToString(mask),
 		"{{after}}", base64.StdEncoding.EncodeToString(after.png),
 		"{{materials}}", strings.Join(info, " "),
 		"{{changes}}", strings.Join(changes, " · ")).Replace(template))

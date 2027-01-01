@@ -15,7 +15,7 @@ type textureSet struct {
 	files                          map[string]pinnedFile
 }
 
-// Exact contents of two flat, unpacked releases. No archive extractor,
+// Exact contents of flat, unpacked releases. No archive extractor,
 // downloads, installer scripts or third-party assets ship with the launcher.
 var textureSets = [...]textureSet{
 	{
@@ -38,6 +38,23 @@ var textureSets = [...]textureSet{
 			"fx_drain.tga":     {363994, "bb199d073ab6742bca459b7ecd14dfa3badd93026739fd319d8767e93d2f6dc1"},
 			"fx_lightning.tga": {518627, "3645bda08723b36c9cad1516373426caa395a97ecc5e5b248ee09329f54e0fea"},
 			"readme.txt":       {1748, "66b81e03764482db9d92bf5c38946b2904626fae3232dd04969f52eb5997d3db"},
+		},
+	},
+	{
+		// Base K1 head and portrait textures only, without ExtraDark_Variant.
+		"ds-k1-2697", "Brunette PFHC01", "1.0.1", "Effix(ian)",
+		"https://deadlystream.com/files/file/2697-k1-effixians-brunette-pfhc01-reskin/",
+		map[string]pinnedFile{
+			"pfhc01.tga":     {1048620, "9fc912676b663c911bbf266851b22cc8292261e9ce160dead0b0135351286ad3"},
+			"pfhc01d.tga":    {1048620, "fed42cf1adc4e40f189f7719b72e92be4c383a12b03b7efd58348bfc91aa43fe"},
+			"pfhc01d1.tga":   {1048620, "9fc912676b663c911bbf266851b22cc8292261e9ce160dead0b0135351286ad3"},
+			"pfhc01d2.tga":   {1048620, "258bbc345b9d482fd4bd7fa1f286f2cc006b4214f8fe462953ad0419a5e50eff"},
+			"pfhc01d3.tga":   {1048620, "0e03ceff503a3870ee5706c2b751eead7bea64e0ad50e671bc97e60bf72d0d3d"},
+			"po_pfhc1.tga":   {49196, "01ddf10105142e088a75cbf8f937a880f7353108096bad8a294994365d5b3024"},
+			"po_pfhc1d.tga":  {49196, "a213def656a9fc3e34d163768e73cdb68af8b2f9229bd1e15396a4354fc4a00a"},
+			"po_pfhc1d1.tga": {49196, "04e591f4f86a64a5f4598a4f1e56a6c836400ea509b922f1fc6c7b80266e434f"},
+			"po_pfhc1d2.tga": {49196, "7f6064dc5ceb99b703513d0126a22b10df80cfcfc5fe44ac7f2afffaf99b6690"},
+			"po_pfhc1d3.tga": {49196, "fd87854649c108da36b3d9f3c965183510b4d989e01730833b8459b091bf9cf0"},
 		},
 	},
 }
@@ -68,5 +85,5 @@ nextSet:
 		}
 		return parts, nil
 	}
-	return nil, errors.New("Не найден mod.toml. Выберите мод KJK или полную распакованную папку Protocol Droid HD 1.0.0 либо Hi-Res Beam Effects 2.0 без посторонних файлов.")
+	return nil, errors.New("Не найден mod.toml. Выберите мод KJK или папку с файлами одного набора без подпапок и посторонних файлов. Поддерживаются Protocol Droid HD 1.0.0, Hi-Res Beam Effects 2.0 и Brunette PFHC01 1.0.1 (10 TGA без ExtraDark_Variant).")
 }
