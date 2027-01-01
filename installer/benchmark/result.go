@@ -35,6 +35,7 @@ type Result struct {
 	PoseMS, Posed                        float64
 	TrackedBytes                         uint64
 	smoke                                smokeSummary
+	smokeTrace                           [32]byte
 }
 
 func (r Result) String() string {
@@ -353,17 +354,35 @@ func (scene Scene) readDump(path string) (snapshot, error) {
 	return s, nil
 }
 
-// A paired reflection measurement needs evidence of native rendered frames
-// at the requested size. Keep legacy single runs usable without these fields.
-func (s snapshot) sampleSize() string {
+func (s snapshot) renderIssue() error {
 	f := s.Facts
-	w := f.UI.Window
-	if len(w) != 2 || w[0] < 16 || w[1] < 16 || w[0] > 8192 || w[1] > 8192 ||
-		f.Pipelines.Total <= 0 || f.Pipelines.Waiting != 0 || f.Pipelines.Failed != 0 ||
-		f.FrameGen.Action != "disabled" || f.FrameGen.Generated == nil || *f.FrameGen.Generated != 0 {
+	if f.Pipelines.Waiting > 0 {
+		return fmt.Errorf("Отрисовка ещё готовится. В очереди графических конвейеров — %d.", f.Pipelines.Waiting)
+	}
+	if f.Pipelines.Total <= 0 || f.Pipelines.Failed != 0 || f.Pipelines.Waiting != 0 {
+		return errors.New("KJK не подтвердил готовность графических конвейеров.")
+	}
+	if f.FrameGen.Action != "disabled" || f.FrameGen.Generated == nil || *f.FrameGen.Generated != 0 {
+		return errors.New("Не удалось подтвердить, что генерация кадров отключена.")
+	}
+	return nil
+}
+
+func (s snapshot) windowSize() string {
+	w := s.Facts.UI.Window
+	if len(w) != 2 || w[0] < 16 || w[1] < 16 || w[0] > 8192 || w[1] > 8192 {
 		return ""
 	}
 	return fmt.Sprintf("%gx%g", w[0], w[1])
+}
+
+// A paired reflection measurement needs evidence of native rendered frames
+// at the requested size. Keep legacy single runs usable without these fields.
+func (s snapshot) sampleSize() string {
+	if s.renderIssue() != nil {
+		return ""
+	}
+	return s.windowSize()
 }
 
 func (scene Scene) readResult(folder string) (Result, error) {

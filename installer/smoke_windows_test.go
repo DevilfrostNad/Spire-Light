@@ -5,6 +5,26 @@ import (
 	"testing"
 )
 
+func TestSmokeRepeatIsTemporary(t *testing.T) {
+	s := session{settings: map[string]string{
+		"display.msaa": "4", "display.size": "1280x720", "display.frame_gen": "2x",
+		"display.lighting": "baked", "game.combat_mode": "ja",
+	}}
+	s.p.MergeTransparency = true
+	s.p.MetalFill = true
+	before := maps.Clone(s.settings)
+	trial := s.smokeSession()
+	trial.splitLayers()
+	if trial.p.MergeTransparency || trial.p.GuardTransparency || trial.layerGuard() || trial.shaders().Layers ||
+		!s.p.MergeTransparency || !maps.Equal(s.settings, before) || trial.settings["display.msaa"] != "taa" {
+		t.Fatal("repeat changed the active profile or used the wrong layers")
+	}
+	s.splitLayers()
+	if s.p.MergeTransparency || s.p.GuardTransparency || !s.p.MetalFill || !maps.Equal(s.settings, before) {
+		t.Fatal("confirmed switch changed unrelated settings")
+	}
+}
+
 func TestSmokeSession(t *testing.T) {
 	for _, aa := range []string{"taa", "fsr_quality", "4", "fsr_performance"} {
 		for _, lighting := range []string{"enhanced", "baked"} {

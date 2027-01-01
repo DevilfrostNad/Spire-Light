@@ -67,12 +67,12 @@ func TestSmokeState(t *testing.T) {
 	} {
 		d := validSmoke(0)
 		change(&d)
-		if smokeState(d, 0, 19, false) {
+		if checkSmokeState(d, 0, 19, false) == nil {
 			t.Fatal("accepted invalid sample")
 		}
 	}
 	d := validSmoke(31)
-	if !smokeState(d, 31, 50, false) || smokeState(d, 31, 50, true) {
+	if checkSmokeState(d, 31, 50, false) != nil || checkSmokeState(d, 31, 50, true) == nil {
 		t.Fatal("wrong native state")
 	}
 	f := &d.Facts.FSR
@@ -81,12 +81,35 @@ func TestSmokeState(t *testing.T) {
 	f.HoldsContext = true
 	f.Failures = &zero
 	f.Fallback = json.RawMessage("null")
-	if !smokeState(d, 31, 50, true) || smokeState(d, 31, 50, false) {
+	if checkSmokeState(d, 31, 50, true) != nil || checkSmokeState(d, 31, 50, false) == nil {
 		t.Fatal("wrong FSR state")
 	}
 	f.Fallback = json.RawMessage(`"taa"`)
-	if smokeState(d, 31, 50, true) {
+	if checkSmokeState(d, 31, 50, true) == nil {
 		t.Fatal("accepted fallback")
+	}
+}
+
+func TestSmokeDiagnostic(t *testing.T) {
+	for _, tc := range []struct {
+		set  func(*snapshot)
+		want string
+	}{
+		{func(d *snapshot) { d.Facts.Pipelines.Waiting = 3 }, "конвейеров — 3"},
+		{func(d *snapshot) { d.Facts.Sim.Tick++ }, "375, получен 376"},
+		{func(d *snapshot) { d.Facts.Sim.CapHits = nil }, "данных о работе скриптов"},
+		{func(d *snapshot) { d.Facts.Sim.Faults = []json.RawMessage{json.RawMessage("1")} }, "Ошибок скриптов — 1"},
+		{func(d *snapshot) { d.Facts.FrameGen.Action = "enabled" }, "генерация кадров"},
+		{func(d *snapshot) { d.Facts.UI.Window[0] = 1280 }, "Размер кадра"},
+		{func(d *snapshot) { d.Facts.FSR.HoldsContext = true }, "TAA без FSR"},
+		{func(d *snapshot) { d.Facts.Particles[0].Quads = 0 }, "частицы уровня"},
+		{func(d *snapshot) { d.Facts.Particles[0].Pixels-- }, "разрешение частиц"},
+	} {
+		d := validSmoke(0)
+		tc.set(&d)
+		if err := checkSmokeState(d, 0, 19, false); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("want %q, got %v", tc.want, err)
+		}
 	}
 }
 
@@ -124,6 +147,10 @@ func TestSmokeReport(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	r.MergeTransparency = true
+	r.Size = "1920x1080"
+	if !r.CanCompareSmoke() {
+		t.Fatal("missing state trace after reading all 32 frames")
+	}
 	if msg := r.String(); !strings.Contains(msg, "250") || !strings.Contains(msg, "Раздельно") || strings.Contains(msg, "FPS") {
 		t.Fatal(msg)
 	}
@@ -153,6 +180,65 @@ func TestSmokeReport(t *testing.T) {
 	}
 	if _, err := readSmoke(context.Background(), dir, false, nil); err == nil {
 		t.Fatal("partial image")
+	}
+}
+
+func TestSmokeComparison(t *testing.T) {
+	first := Result{Scene: Smoke, Frames: green.Frames, Size: "1920x1080", MergeTransparency: true,
+		smokeTrace: [32]byte{1}, smoke: smokeSummary{dots: 1, peak: 249}}
+	if first.CanCompareSmoke() {
+		t.Fatal("one small patch triggered an extra run")
+	}
+	first.smoke.paired = 1
+	if !first.CanCompareSmoke() {
+		t.Fatal("ignored paired pixels")
+	}
+	first.smoke = smokeSummary{patches: 16, dots: 20, peak: 12800}
+	split := first
+	split.MergeTransparency = false
+	split.smoke = smokeSummary{dots: 1, peak: 3}
+	if split.CanCompareSmoke() {
+		t.Fatal("recursive check")
+	}
+	for _, fsr := range []bool{false, true} {
+		first.FSRRequested, first.FSRReady = fsr, fsr
+		split.FSRRequested, split.FSRReady = fsr, fsr
+		msg, offer := first.CompareSplit(split)
+		if !offer || !strings.Contains(msg, "12800") || !strings.Contains(msg, "максимум зелёных пикселей 3") ||
+			strings.Contains(msg, "FSR") != fsr {
+			t.Fatal(msg, offer)
+		}
+	}
+	for _, change := range []func(*Result){
+		func(r *Result) { r.Scene = Taris },
+		func(r *Result) { r.Frames-- },
+		func(r *Result) { r.Size = "1280x720" },
+		func(r *Result) { r.MergeTransparency = true },
+		func(r *Result) { r.GuardTransparency = true },
+		func(r *Result) { r.GuardObserved = true },
+		func(r *Result) { r.FSRReady = false },
+		func(r *Result) { r.FSRRequested = false },
+		func(r *Result) { r.FSRReady, r.FSRRequested = false, false },
+		func(r *Result) { r.smokeTrace[31]++ },
+		func(r *Result) { r.Motion = "other" },
+		func(r *Result) { r.FaceFill = true },
+		func(r *Result) { r.WaterGuard = true },
+	} {
+		trial := split
+		change(&trial)
+		if msg, offer := first.CompareSplit(trial); offer || !strings.Contains(msg, "Сравнение недоступно") {
+			t.Fatal(msg, offer)
+		}
+	}
+	for _, trial := range []smokeSummary{{paired: 1}, {patches: 1}} {
+		split.smoke = trial
+		if msg, offer := first.CompareSplit(split); offer || !strings.Contains(msg, "В обоих режимах") {
+			t.Fatal(msg, offer)
+		}
+	}
+	first.smokeTrace = [32]byte{}
+	if first.CanCompareSmoke() {
+		t.Fatal("no state trace")
 	}
 }
 

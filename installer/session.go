@@ -102,11 +102,15 @@ func (s session) layerGuard() bool {
 		s.enhancedLight() && (aa == "taa" || aa == "fsr_quality")
 }
 
+func (s *session) splitLayers() {
+	s.p.MergeTransparency = false
+	s.p.GuardTransparency = false
+}
+
 func (s *session) cycleBlend() {
 	switch {
 	case s.p.MergeTransparency:
-		s.p.MergeTransparency = false
-		s.p.GuardTransparency = false
+		s.splitLayers()
 	case s.guardSupport && !s.p.GuardTransparency:
 		s.p.GuardTransparency = true
 	default:
