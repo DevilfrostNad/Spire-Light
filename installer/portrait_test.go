@@ -364,6 +364,48 @@ func TestRepublicTrimWithStockAndCustomModels(t *testing.T) {
 	}
 }
 
+func TestSithPlateWithStockAndCustomModels(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	_, err := mods.AddSithPlate(s.root)
+	testOK(t, err)
+	status := func(active bool, part string) {
+		t.Helper()
+		report, err := s.overlapReport(context.Background())
+		if err != nil || !strings.Contains(report, part) || s.allowStockArmor() != active {
+			t.Fatal(report, err)
+		}
+	}
+	const on = "Броня ситхов включена"
+	const paused = "Броня ситхов на паузе"
+	status(true, on)
+	s.p.LocalModels, s.p.Characters = true, true
+	s.p.ModelFiles = map[string]string{"Override/N_SithSoldier03.tga": "replacement"}
+	if s.allowStockArmor() || !s.allowStockUniform() {
+		t.Fatal("unexpected armour conflict")
+	}
+	s.p.ModelFiles = map[string]string{"Override/N_SithSoldier02.tga": "replacement"}
+	if !s.allowStockArmor() {
+		t.Fatal("second variant suppressed third")
+	}
+	s.p.LocalModels, s.p.Characters = false, false
+	s.p.Russian, s.p.UseOverride = true, true
+	status(false, paused)
+	s.p.UseOverride = false
+	status(true, on)
+	s.p.K1R = true
+	status(false, paused)
+	s.p.K1R = false
+	s.setPBR(false)
+	status(false, "Нужны улучшенное освещение и PBR")
+	testOK(t, mods.SetEnabled(s.root, mods.SithPlateID, false))
+	report, err := s.overlapReport(context.Background())
+	if err != nil || strings.Contains(report, "Броня ситхов") {
+		t.Fatal(report, err)
+	}
+}
+
 func TestCarthHairConflictReport(t *testing.T) {
 	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
 		"display.lighting": "enhanced", "display.pbr": "true",

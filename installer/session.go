@@ -276,6 +276,20 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 			} else {
 				report += "\nМаска Карта включена для исходной головы K1."
 			}
+		case mods.SithPlateID:
+			if !s.canUsePortraits() {
+				report += "\nБроня ситхов на паузе. Нужны улучшенное освещение и PBR."
+				continue
+			}
+			stock, err := mods.StockArmorAvailable(s.root, full)
+			if err != nil {
+				return "", err
+			}
+			if !stock || !s.allowStockArmor() {
+				report += "\nБроня ситхов на паузе. Нужна исходная модель с текстурой 03 без K1R и внешнего Override."
+			} else {
+				report += "\nБроня ситхов включена для исходного варианта 03."
+			}
 		case mods.RepublicTrimID:
 			if !s.canUsePortraits() {
 				report += "\nОтделка формы на паузе. Нужны улучшенное освещение и PBR."
@@ -398,8 +412,8 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 		s.selectAcademy(path, false)
 		s.settings["game.saber_rules"] = mode
 	}
-	extra, err := mods.LayersWithStockMaterials(s.root, s.p.Ship && s.p.Preset != "lite",
-		s.allowStockCarth(), s.allowStockUniform())
+	extra, err := mods.LayersWithStockArmor(s.root, s.p.Ship && s.p.Preset != "lite",
+		s.allowStockCarth(), s.allowStockUniform(), s.allowStockArmor())
 	if err != nil {
 		return err
 	}

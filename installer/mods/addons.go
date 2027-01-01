@@ -327,9 +327,13 @@ func LayersWithStockHead(root string, full, allowStock bool) (string, error) {
 	return LayersWithStockMaterials(root, full, allowStock, true)
 }
 
-// LayersWithStockMaterials leaves the stored order and enabled flags untouched.
-// Check replacements only for stock layers that would actually load.
 func LayersWithStockMaterials(root string, full, allowHead, allowUniform bool) (string, error) {
+	return LayersWithStockArmor(root, full, allowHead, allowUniform, true)
+}
+
+// LayersWithStockArmor leaves the stored order and enabled flags untouched.
+// Check replacements only for stock layers that would actually load.
+func LayersWithStockArmor(root string, full, allowHead, allowUniform, allowArmor bool) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	dir, err := library(root, false)
@@ -347,6 +351,7 @@ func LayersWithStockMaterials(root string, full, allowHead, allowUniform bool) (
 	stock, err := c.stockAvailable(dir, full, stockMaterials{
 		head:    allowHead && active(CarthHairID),
 		uniform: allowUniform && active(RepublicTrimID),
+		armor:   allowArmor && active(SithPlateID),
 	})
 	if err != nil {
 		return "", err
@@ -354,7 +359,7 @@ func LayersWithStockMaterials(root string, full, allowHead, allowUniform bool) (
 	var b strings.Builder
 	for _, item := range c.Items {
 		if !item.active(full) || (item.ID == CarthHairID && !stock.head) ||
-			(item.ID == RepublicTrimID && !stock.uniform) {
+			(item.ID == RepublicTrimID && !stock.uniform) || (item.ID == SithPlateID && !stock.armor) {
 			continue
 		}
 		if err = verify(dir, item); err != nil {

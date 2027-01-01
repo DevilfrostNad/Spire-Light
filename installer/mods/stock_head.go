@@ -18,11 +18,21 @@ func ReplacesCarthHead(name string) bool {
 // ReplacesRepublicUniform matches the male K1 uniform, including companion
 // maps for its first texture. The female uniform uses a distinct model.
 func ReplacesRepublicUniform(name string) bool {
+	return replacesOutfit(name, "n_repsold", "01")
+}
+
+// ReplacesSithArmor checks the shared K1 soldier model and the third
+// texture variant only. The first and second textures can coexist with it.
+func ReplacesSithArmor(name string) bool {
+	return replacesOutfit(name, "n_sithsoldier", "03")
+}
+
+func replacesOutfit(name, model, variant string) bool {
 	name = strings.ToLower(name)
-	if name == "n_repsold.mdl" || name == "n_repsold.mdx" {
+	if name == model+".mdl" || name == model+".mdx" {
 		return true
 	}
-	if suffix, ok := strings.CutPrefix(name, "n_repsold01"); ok && stockTexture(name) {
+	if suffix, ok := strings.CutPrefix(name, model+variant); ok && stockTexture(name) {
 		switch strings.TrimSuffix(suffix, filepath.Ext(name)) {
 		case "", "_n", "_rm", "_h", "_e", "_slp", "_b", "_bump", "b", "n", "bump":
 			return true
@@ -40,7 +50,7 @@ func stockTexture(name string) bool {
 }
 
 type stockMaterials struct {
-	head, uniform bool
+	head, uniform, armor bool
 }
 
 // StockHeadAvailable checks other active add-ons even before the local
@@ -57,6 +67,12 @@ func StockUniformAvailable(root string, full bool) (bool, error) {
 	return stock.uniform, err
 }
 
+// StockArmorAvailable also works before the local armor pack is installed.
+func StockArmorAvailable(root string, full bool) (bool, error) {
+	stock, err := queryStock(root, full, stockMaterials{armor: true})
+	return stock.armor, err
+}
+
 func queryStock(root string, full bool, wanted stockMaterials) (stockMaterials, error) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -71,14 +87,14 @@ func queryStock(root string, full bool, wanted stockMaterials) (stockMaterials, 
 	return c.stockAvailable(dir, full, wanted)
 }
 
-// Caller holds mu. Inspect each add-on at most once, even when both stock
+// Caller holds mu. Inspect each add-on at most once, even when all stock
 // materials are requested. The runtime still verifies each selected layer.
 func (c catalog) stockAvailable(dir string, full bool, wanted stockMaterials) (stockMaterials, error) {
-	if !wanted.head && !wanted.uniform {
+	if wanted == (stockMaterials{}) {
 		return wanted, nil
 	}
 	for _, item := range c.Items {
-		if item.ID == CarthHairID || item.ID == RepublicTrimID || !item.active(full) {
+		if item.ID == CarthHairID || item.ID == RepublicTrimID || item.ID == SithPlateID || !item.active(full) {
 			continue
 		}
 		names, err := overrideNames(filepath.Join(dir, item.ID))
@@ -92,7 +108,10 @@ func (c catalog) stockAvailable(dir string, full bool, wanted stockMaterials) (s
 			if wanted.uniform && ReplacesRepublicUniform(name) {
 				wanted.uniform = false
 			}
-			if !wanted.head && !wanted.uniform {
+			if wanted.armor && ReplacesSithArmor(name) {
+				wanted.armor = false
+			}
+			if wanted == (stockMaterials{}) {
 				return wanted, nil
 			}
 		}

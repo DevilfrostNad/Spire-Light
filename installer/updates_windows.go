@@ -56,7 +56,7 @@ func (h *hub) updatesPage() {
 const autoExplanation = "При запуске обновлять Spire Light, встроенный движок и установленные моды каталога? Лаунчер проверит SHA-256 и запустит новый EXE Spire Light с GitHub без дополнительного запроса. Установщик не подписан. Лаунчер перезапустится.\n\nЕсли вы уже скачивали перевод здесь, новые архивы тоже будут скачиваться автоматически. Устанавливать перевод нужно вручную. Игры обновляет Steam."
 
 func (h *hub) catalogPage() {
-	h.head(catalog, "Каталог модов", "Загрузки от авторов и два встроенных пакета K1. Порядок задаётся в разделе «Моды».")
+	h.head(catalog, "Каталог модов", "Загрузки от авторов и встроенные пакеты K1. Порядок задаётся в разделе «Моды».")
 	for n, it := range offerings {
 		y := 148 + n*87
 		h.txt(catalog, "", it.title, 264, y, 491, 26, 18, snow, true)
@@ -71,7 +71,7 @@ func (h *hub) catalogPage() {
 	h.txt(catalog, "", "Свет за решёткой лифта в Подгороде. Эксперимент.", 264, 469, 488, 32, 15, soft, false)
 	h.btn(catalog, "passagePack", "Добавить свет", 757, 464, 193, 39, "", h.passagePack)
 	h.btn(catalog, "", "К модам", 264, 511, 121, 42, "", func() { h.show(addons) })
-	h.btn(catalog, "", "Сравнить форму", 395, 511, 180, 42, "", func() { h.show(uniforms) })
+	h.btn(catalog, "", "Форма и броня", 395, 511, 180, 42, "", func() { h.show(uniforms) })
 	h.btn(catalog, "", "Проверить версии", 585, 511, 198, 42, "", func() { h.lookup(false) })
 	h.btn(catalog, "", "Nexus Mods", 793, 511, 157, 42, "accent", func() { h.show(nexus) })
 }

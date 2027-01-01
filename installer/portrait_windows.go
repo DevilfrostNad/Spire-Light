@@ -94,19 +94,24 @@ func (h *hub) capturePortrait() {
 }
 
 func (h *hub) uniformPage() {
-	h.head(uniforms, "Форма Республики", "Материалы Spire Light    /    Сравнение моделей JCarter426")
-	h.sub(uniforms, "Отделка исходной формы K1", 151)
-	h.txt(uniforms, "", "Наплечники, пояс и наручи мужской формы.", 264, 184, 435, 26, 16, soft, false)
-	h.btn(uniforms, "republicTrim", "", 714, 155, 236, 43, "", func() {
+	h.head(uniforms, "Форма и броня", "Материалы для исходных моделей    /    Сравнение формы JCarter426")
+	h.txt(uniforms, "", "Форма Республики", 264, 145, 430, 26, 18, snow, true)
+	h.txt(uniforms, "", "Наплечники, пояс и наручи мужской формы.", 264, 171, 435, 26, 16, soft, false)
+	h.btn(uniforms, "republicTrim", "", 714, 148, 236, 43, "", func() {
 		h.localPack(mods.RepublicTrimID, mods.AddRepublicTrim, "Готовим отделку формы…", "Отделка для исходной формы. Статус в отчёте о конфликтах.")
 	})
-	h.line(uniforms, "", "Нужны улучшенное освещение и PBR. С заменой формы пакет ставится на паузу.", 214)
-	h.sub(uniforms, "Republic Soldier Fix    ·    JCarter426", 264)
-	h.txt(uniforms, "uniformStatus", "", 264, 301, 686, 30, 18, ice, true)
-	h.line(uniforms, "", "Траск Ульго   ·   Мужская форма с исправлениями наложения текстуры.", 344)
-	h.line(uniforms, "", "Солдат Республики   ·   Женская модель и текстура из одного комплекта.", 374)
-	h.line(uniforms, "", "Сравнение работает и с выключенным модом. Сохранения и профиль не меняются.", 409)
-	h.line(uniforms, "", "KJK запустится трижды. Отчёт из User\\Comparisons откроется в браузере.", 439)
+	h.txt(uniforms, "", "Броня ситхов", 264, 205, 430, 26, 18, snow, true)
+	h.txt(uniforms, "", "Блики на пластинах и шлеме солдат, вариант 03.", 264, 231, 435, 26, 16, soft, false)
+	h.btn(uniforms, "sithPlate", "", 714, 208, 236, 43, "", func() {
+		h.localPack(mods.SithPlateID, mods.AddSithPlate, "Готовим материал брони…", "Броня для варианта 03. Статус в отчёте о конфликтах.")
+	})
+	h.line(uniforms, "", "Нужны улучшенное освещение и PBR. При замене модели её отделка отключается.", 263)
+	h.sub(uniforms, "Republic Soldier Fix    ·    JCarter426", 302)
+	h.txt(uniforms, "uniformStatus", "", 264, 330, 686, 30, 18, ice, true)
+	h.line(uniforms, "", "Траск Ульго   ·   Мужская форма с исправлениями наложения текстуры.", 361)
+	h.line(uniforms, "", "Солдат Республики   ·   Женская модель и текстура из одного комплекта.", 389)
+	h.line(uniforms, "", "Сравнение работает и с выключенным модом. Сохранения и профиль не меняются.", 417)
+	h.line(uniforms, "", "KJK запустится трижды. Отчёт из User\\Comparisons откроется в браузере.", 445)
 	h.btn(uniforms, "", "К каталогу", 264, 491, 172, 42, "", func() { h.show(catalog) })
 	h.btn(uniforms, "compareMale", "Мужская форма", 448, 491, 245, 42, "accent", func() { h.captureModel(compare.Trask, compare.MaleUniform) })
 	h.btn(uniforms, "compareFemale", "Женская форма", 705, 491, 245, 42, "accent", func() { h.captureModel(compare.Trask, compare.FemaleUniform) })
