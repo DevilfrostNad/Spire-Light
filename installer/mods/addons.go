@@ -352,6 +352,9 @@ func LayersWithStock(root string, full bool, allowed StockOptions) (string, erro
 	if err != nil {
 		return "", err
 	}
+	if c, _, err = c.resolveQuanon(dir, full); err != nil {
+		return "", err
+	}
 	active := func(id string) bool {
 		n := c.find(id)
 		return n >= 0 && c.Items[n].active(full)

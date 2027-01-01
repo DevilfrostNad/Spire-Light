@@ -61,9 +61,8 @@ var textureSets = [...]textureSet{
 		},
 	},
 	{
-		// Main archive only. Optional normal maps and skyboxes are separate releases.
-		"ds-k1-2073", "Quanon's Ebon Hawk Interior", "1.0.0", "Quanon",
-		"https://deadlystream.com/files/file/2073-quanons-ebon-hawk-interior-upscaled-textures/",
+		// Main archive. The optional normal maps remain a separate layer.
+		quanonID, "Quanon's Ebon Hawk Interior", "1.0.0", "Quanon", quanonURL,
 		map[string]pinnedFile{
 			"leh_antibump.txi":     {80, "6486689bff3c3f75f1c3e82bd5694f43250843088755517f27adf5bb38088d82"},
 			"leh_bed01.tga":        {16777260, "a0f7be2772561ed2ab9bedc504e36a66337005cc3c5c2ab5b0dbd57ffeee2de5"},
@@ -148,6 +147,7 @@ var textureSets = [...]textureSet{
 			"readme.txt":           {2632, "5bdfcbb63f7c1b9bb87ce08d2acba7f07a8ba7b8e3975c76e2a5cff6ffa1810c"},
 		},
 	},
+	quanonNormals,
 }
 
 // ExtraDark replaces both heads and both portraits for the final two
@@ -184,13 +184,16 @@ nextSet:
 		}
 		return s, parts, nil
 	}
-	return textureSet{}, nil, errors.New("Не найден mod.toml. Выберите мод KJK или папку с файлами одного набора без подпапок и посторонних файлов. Поддерживаются Protocol Droid HD 1.0.0, Hi-Res Beam Effects 2.0, Brunette PFHC01 1.0.1 (10 TGA обычного варианта или ExtraDark) и интерьер Quanon 1.0.0 (48 TGA, 32 TXI и Readme.txt без NormalMaps).")
+	return textureSet{}, nil, errors.New("Не найден mod.toml. Выберите мод KJK или папку с файлами одного набора без подпапок и посторонних файлов. Поддерживаются Protocol Droid HD 1.0.0, Hi-Res Beam Effects 2.0, Brunette PFHC01 1.0.1 (10 TGA обычного варианта или ExtraDark) и интерьер Quanon 1.0.0 (48 TGA, 32 TXI и Readme.txt) с отдельной папкой NormalMaps (15 TPC).")
 }
 
 // Select one complete set of pins using a small portrait. Transfer still
 // verifies all ten files, including the portrait, as they enter staging.
 func textureFolder(input []part, sets []textureSet) ([]part, error) {
 	s, parts, err := textureInventory(input, sets)
+	if err == nil && s.id == quanonNormalsID {
+		return quanonParts(parts)
+	}
 	if err != nil || s.id != "ds-k1-2697" {
 		return parts, err
 	}

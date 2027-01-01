@@ -107,7 +107,8 @@ func TestTextureSets(t *testing.T) {
 	for _, s := range textureSets {
 		var input []part
 		for k, p := range s.files {
-			asset := strings.HasSuffix(k, ".tga") || (s.id == "ds-k1-2073" && strings.HasSuffix(k, ".txi"))
+			asset := strings.HasSuffix(k, ".tga") || (s.id == quanonID && strings.HasSuffix(k, ".txi")) ||
+				(s.id == quanonNormalsID && strings.HasSuffix(k, ".tpc"))
 			if k != strings.ToLower(k) || len(p.sha256) != 64 || p.size <= 0 || !component(k) || (k != "readme.txt" && !asset) {
 				t.Fatal(k)
 			}

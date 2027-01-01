@@ -28,7 +28,7 @@ func (h *hub) modPages() {
 	h.btn(addons, "", "Каталог модов", 439, 272, 157, 40, "accent", func() { h.show(catalog) })
 	h.btn(addons, "", "Nexus Mods", 605, 272, 120, 40, "accent", func() { h.show(nexus) })
 	h.btn(addons, "", "Из папки…", 734, 272, 111, 40, "", func() {
-		if dir := desktop.Folder(h.hwnd, "Мод KJK, Protocol Droid HD, Hi-Res Beam, Brunette PFHC01 или интерьер Quanon"); dir != "" {
+		if dir := desktop.Folder(h.hwnd, "Мод KJK, Protocol Droid HD, Hi-Res Beam, Brunette PFHC01, интерьер Quanon или NormalMaps"); dir != "" {
 			h.importMod(dir)
 		}
 	})

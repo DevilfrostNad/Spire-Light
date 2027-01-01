@@ -231,6 +231,9 @@ func StockAvailable(root string, full bool, wanted StockOptions) (StockOptions, 
 	if err != nil {
 		return StockOptions{}, err
 	}
+	if c, _, err = c.resolveQuanon(dir, full); err != nil {
+		return StockOptions{}, err
+	}
 	return c.stockAvailable(dir, full, wanted)
 }
 

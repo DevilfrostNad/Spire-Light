@@ -37,6 +37,10 @@ func OverlapReport(ctx context.Context, root string, full bool, builtins []Pack)
 	if err != nil {
 		return "", err
 	}
+	c, relief, err := c.resolveQuanon(dir, full)
+	if err != nil {
+		return "", err
+	}
 	packs := slices.Clone(builtins)
 	for _, item := range c.Items {
 		if item.active(full) {
@@ -80,7 +84,11 @@ func OverlapReport(ctx context.Context, root string, full bool, builtins []Pack)
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	return report.summary(len(packs), records), nil
+	summary := report.summary(len(packs), records)
+	if relief != "" {
+		summary = relief + "\n" + summary
+	}
+	return summary, nil
 }
 
 type owner struct {

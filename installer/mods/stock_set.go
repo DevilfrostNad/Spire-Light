@@ -59,7 +59,11 @@ func stockPlan(root string, full bool, allowed StockOptions, candidates []stockM
 	if len(missing) == 0 {
 		return dir, c, nil, nil
 	}
-	available, err := c.stockAvailable(dir, full, allowed)
+	selected, _, err := c.resolveQuanon(dir, full)
+	if err != nil {
+		return "", catalog{}, nil, err
+	}
+	available, err := selected.stockAvailable(dir, full, allowed)
 	if err != nil {
 		return "", catalog{}, nil, err
 	}
