@@ -47,19 +47,23 @@ func smokeState(d snapshot, i, prev int, fsr bool) bool {
 	if _, err := hex.DecodeString(f.Sim.Hash); err != nil {
 		return false
 	}
+	if f.Sim.Faults == nil || len(f.Sim.Faults) != 0 || f.Sim.CapHits == nil || *f.Sim.CapHits != 0 ||
+		f.FSR.Failures == nil || *f.FSR.Failures != 0 || string(f.FSR.Fallback) != "null" {
+		return false
+	}
 	if fsr {
-		if f.FSR.State != "ready" || !f.FSR.HoldsContext || f.FSR.Failures == nil || *f.FSR.Failures != 0 || string(f.FSR.Fallback) != "null" {
+		if f.FSR.State != "ready" || !f.FSR.HoldsContext {
 			return false
 		}
-	} else if f.FSR.State == "ready" {
+	} else if f.FSR.State != "starting" || f.FSR.HoldsContext {
 		return false
 	}
 	p := f.Particles[0]
 	return p.Samples == 1 && p.Effects == "high" && p.Half != nil && *p.Half == 0 && p.Pixels == 1920*1080 && p.Quads > 0
 }
 
-func scanSmoke(path string) (green.Counts, error) {
-	var empty green.Counts
+func loadSmoke(path string) (image.RGBA64Image, error) {
+	var empty image.RGBA64Image
 	bad := errors.New("Не удалось проверить снимок коридора в 1920×1080.")
 	const limit = 16 << 20
 	st, err := os.Lstat(path)
@@ -87,11 +91,12 @@ func scanSmoke(path string) (green.Counts, error) {
 	if err != nil || !ok || px.Bounds().Size() != image.Pt(1920, 1080) {
 		return empty, bad
 	}
-	return green.Scan(px, nil), nil
+	return px, nil
 }
 
 func readSmoke(ctx context.Context, folder string, fsr bool, progress func(int, string)) (Result, error) {
 	var summary smokeSummary
+	var sequence green.Sequence
 	prev := 0
 	for i := range green.Frames {
 		if err := interrupted(ctx); err != nil {
@@ -106,11 +111,14 @@ func readSmoke(ctx context.Context, folder string, fsr bool, progress func(int, 
 			return Result{}, fmt.Errorf("Кадр %d из %d. KJK не подтвердил движение, полноразмерные частицы или настройки отрисовки. Повторите проверку.", i+1, green.Frames)
 		}
 		prev = d.Frame
-		counts, err := scanSmoke(base + ".png")
+		pixels, err := loadSmoke(base + ".png")
 		if err != nil {
 			return Result{}, err
 		}
-		summary.add(counts)
+		if !sequence.Add(d.Facts.Sim.Hash, d.Elapsed, pixels) {
+			return Result{}, fmt.Errorf("Кадр %d из %d. Повторился снимок или остановилась симуляция. Повторите проверку дыма.", i+1, green.Frames)
+		}
+		summary.add(green.Scan(pixels, nil))
 		progress(67+i+1, fmt.Sprintf("Проверка цвета · %d из %d", i+1, green.Frames))
 	}
 	return Result{Scene: Smoke, Frames: green.Frames, smoke: summary, FSRReady: fsr}, nil

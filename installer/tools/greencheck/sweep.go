@@ -6,6 +6,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"spirelight/internal/green"
 )
 
 const sweepFrames = 48
@@ -89,6 +91,21 @@ func particleManifest(dir, want string) error {
 	return nil
 }
 
+func movingCapture(dir, name, hash string, elapsed int, sequence *green.Sequence, width, height int) (result, error) {
+	pixels, err := loadPNG(dir, name)
+	if err != nil {
+		return result{}, fmt.Errorf("%s: %w", name, err)
+	}
+	size := pixels.Bounds().Size()
+	if size.X != width || size.Y != height {
+		return result{}, fmt.Errorf("%s: expected a %dx%d capture", name, width, height)
+	}
+	if !sequence.Add(hash, elapsed, pixels) {
+		return result{}, fmt.Errorf("%s: repeated image, state or non-increasing time", name)
+	}
+	return scan(pixels), nil
+}
+
 func particleReport(out io.Writer, dir, want string, threshold, cluster, count, width, height int, sample func(int, int) (string, timingDump, error)) (bool, error) {
 	if err := particleManifest(dir, want); err != nil {
 		return false, err
@@ -96,18 +113,16 @@ func particleReport(out io.Writer, dir, want string, threshold, cluster, count, 
 	rows := [][]string{{"frame", "tick", "hash", "quads", "green", "review", "paired", "tile_x", "tile_y"}}
 	flagged := false
 	prev := 0
+	var sequence green.Sequence
 	for i := range count {
 		name, d, err := sample(i, prev)
 		if err != nil {
 			return false, err
 		}
 		prev = d.Frame
-		r, err := inspect(dir, name)
+		r, err := movingCapture(dir, name, d.Facts.Sim.Hash, d.Elapsed, &sequence, width, height)
 		if err != nil {
-			return false, fmt.Errorf("%s: %w", name, err)
-		}
-		if r.size.X != width || r.size.Y != height {
-			return false, fmt.Errorf("%s: expected a %dx%d capture", name, width, height)
+			return false, err
 		}
 		review := r.review(threshold, cluster)
 		flagged = flagged || review

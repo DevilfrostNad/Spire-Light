@@ -3,11 +3,12 @@ package main
 import (
 	"encoding/csv"
 	"fmt"
-	"image"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"spirelight/internal/green"
 )
 
 // Compare the same simulation at every camera step. A missing capture or a
@@ -40,6 +41,7 @@ func compareSweeps(out io.Writer, dir, other string, first, threshold, cluster i
 				return false, fmt.Errorf("%s: replay states differ at tick %d", frame.name, frame.tick)
 			}
 			frame.hash = d.Facts.Sim.Hash
+			frame.elapsed[side] = d.Elapsed
 			frame.quads[side] = *d.Facts.Particles[0].Quads
 			info, err := os.Stat(filepath.Join(root, frame.name+".png"))
 			if err != nil {
@@ -63,20 +65,19 @@ type sweepPair struct {
 	name, hash string
 	tick       int
 	quads      [2]int
+	elapsed    [2]int
 }
 
 func pairedRows(out io.Writer, dirs [2]string, samples []sweepPair, threshold, cluster int) (bool, error) {
 	rows := [][]string{{"frame", "tick", "hash", "quads", "other_quads", "green", "other_green", "paired", "other_paired", "review", "other_review"}}
 	flagged := false
+	var sequences [2]green.Sequence
 	for _, frame := range samples {
 		var pair [2]result
 		for side, root := range dirs {
-			r, err := inspect(root, frame.name)
+			r, err := movingCapture(root, frame.name, frame.hash, frame.elapsed[side], &sequences[side], 1920, 1080)
 			if err != nil {
 				return false, err
-			}
-			if r.size != image.Pt(1920, 1080) {
-				return false, fmt.Errorf("%s: expected a 1080p capture", frame.name)
 			}
 			pair[side] = r
 		}

@@ -25,7 +25,13 @@ func validSmoke(i int) snapshot {
 	f.Sim.Module = "end_m01aa"
 	f.Sim.Source = "live"
 	f.Sim.Tick = int64(375 + i*8)
-	f.Sim.Hash = strings.Repeat("3a", 32)
+	f.Sim.Hash = fmt.Sprintf("%064x", i+1)
+	d.Elapsed = (i + 1) * 16
+	f.Sim.Faults = []json.RawMessage{}
+	f.Sim.CapHits = &zero
+	f.FSR.State = "starting"
+	f.FSR.Failures = &zero
+	f.FSR.Fallback = json.RawMessage("null")
 	f.Pipelines.Total = 100
 	f.UI.Window = []float64{1920, 1080}
 	f.Vitals.Views.Mean = 2
@@ -38,6 +44,14 @@ func validSmoke(i int) snapshot {
 func TestSmokeState(t *testing.T) {
 	for _, change := range []func(*snapshot){
 		func(d *snapshot) { d.Frame = 19 },
+		func(d *snapshot) { d.Facts.Sim.CapHits = nil },
+		func(d *snapshot) { x := 1; d.Facts.Sim.CapHits = &x },
+		func(d *snapshot) { d.Facts.Sim.Faults = nil },
+		func(d *snapshot) { d.Facts.Sim.Faults = []json.RawMessage{json.RawMessage("1")} },
+		func(d *snapshot) { d.Facts.FSR.HoldsContext = true },
+		func(d *snapshot) { d.Facts.FSR.State = "" },
+		func(d *snapshot) { d.Facts.FSR.Failures = nil },
+		func(d *snapshot) { d.Facts.FSR.Fallback = json.RawMessage(`"taa"`) },
 		func(d *snapshot) { d.Facts.Sim.Module = "other" },
 		func(d *snapshot) { d.Facts.Sim.Tick++ },
 		func(d *snapshot) { d.Facts.Sim.Source = "replay" },
@@ -86,10 +100,13 @@ func TestSmokeReport(t *testing.T) {
 		}
 		img.SetRGBA(346, y+320, color.RGBA{R: 220, B: 220, A: 255})
 	}
-	if err := png.Encode(&b, img); err != nil {
-		t.Fatal(err)
-	}
+	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
 	for i := range green.Frames {
+		img.SetRGBA(800, 500, color.RGBA{R: uint8(i), A: 255})
+		b.Reset()
+		if err := encoder.Encode(&b, img); err != nil {
+			t.Fatal(err)
+		}
 		path := filepath.Join(dir, fmt.Sprintf("p%d", i))
 		d, err := json.Marshal(validSmoke(i))
 		if err != nil || os.WriteFile(path+".json", d, 0600) != nil || os.WriteFile(path+".png", b.Bytes(), 0600) != nil {
@@ -124,6 +141,12 @@ func TestSmokeReport(t *testing.T) {
 	stop()
 	if _, err := readSmoke(ctx, dir, false, nil); err == nil {
 		t.Fatal("canceled")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "p0.png"), b.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readSmoke(context.Background(), dir, false, func(int, string) {}); err == nil || !strings.Contains(err.Error(), "Кадр 32") || got.Frames != 0 {
+		t.Fatal("duplicate accepted", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "p0.png"), b.Bytes()[:100], 0600); err != nil {
 		t.Fatal(err)

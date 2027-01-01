@@ -61,7 +61,7 @@ func TestSweepPairReview(t *testing.T) {
 	img.Set(800, 500, color.RGBA{0, 255, 0, 255})
 	img.Set(801, 500, color.RGBA{255, 0, 255, 255})
 	save(dirs[1], "sweep13")
-	one := sweepPair{name: "sweep13", tick: 416, hash: "test", quads: [2]int{0, 2}}
+	one := sweepPair{name: "sweep13", tick: 416, hash: "test", elapsed: [2]int{1, 1}, quads: [2]int{0, 2}}
 	var out bytes.Buffer
 	flagged, err := pairedRows(&out, dirs, []sweepPair{one}, 5, 1)
 	if err != nil || !flagged || !strings.Contains(out.String(), "sweep13,416,test,0,2,0,1,0,1,false,true") {
@@ -75,5 +75,11 @@ func TestSweepPairReview(t *testing.T) {
 	out.Reset()
 	if _, err = pairedRows(&out, dirs, []sweepPair{one, {name: "sweep14"}}, 5, 0); err == nil || out.Len() != 0 {
 		t.Fatal("partial output", err)
+	}
+	save(dirs[0], "sweep14")
+	save(dirs[1], "sweep14")
+	repeated := sweepPair{name: "sweep14", tick: 424, hash: "new", elapsed: [2]int{2, 2}}
+	if _, err = pairedRows(&out, dirs, []sweepPair{one, repeated}, 5, 0); err == nil || !strings.Contains(err.Error(), "repeated image") || out.Len() != 0 {
+		t.Fatal("duplicate pixels under a different file name", err)
 	}
 }

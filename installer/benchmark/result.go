@@ -293,6 +293,8 @@ type snapshot struct {
 			Module       string
 			Tick         int64
 			Source, Hash string
+			Faults       []json.RawMessage `json:"script_faults"`
+			CapHits      *int              `json:"cap_hits"`
 		}
 		Pipelines struct{ Failed, Waiting, Total int }
 		UI        struct{ Window []float64 }
