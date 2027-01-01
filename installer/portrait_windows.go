@@ -15,7 +15,7 @@ var playerMaterials = [...]struct {
 	subject              compare.Subject
 	add                  func(string) (mods.Entry, error)
 }{
-	{"pfhc01", "PFHC01", "Пряди и кожа", mods.PFHC01ID, compare.PFHC01, mods.AddPFHC01},
+	{"pfhc01", "PFHC01", "Волосы, кожа и глаза", mods.PFHC01ID, compare.PFHC01, mods.AddPFHC01},
 	{"pmhb05", "PMHB05", "Стрижка и кожа", mods.PMHB05ID, compare.PMHB05, mods.AddPMHB05},
 	{"pfha01", "PFHA01", "Чёлка и кожа", mods.PFHA01ID, compare.PFHA01, mods.AddPFHA01},
 }

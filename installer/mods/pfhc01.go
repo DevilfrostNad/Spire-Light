@@ -7,7 +7,7 @@ const PFHC01ID = "sl-pfhc01"
 const pfhc01Manifest = `[mod]
 id = "sl-pfhc01"
 name = "Spire Light - PFHC01"
-version = "0.1.0"
+version = "0.2.0"
 game = "k1"
 engine_api = "0.4"
 tier = 1
@@ -40,6 +40,15 @@ func pfhc01Hair(x, y float64) float64 {
 
 func pfhc01Relief(p headUV, u, v float64) (float64, float64) {
 	x, y := p.x, p.y
+	// Both eye meshes mirror the iris at the low-U edge. The vertical
+	// slope is shared across the fold. Feather it before the skin UVs.
+	// Keep the lids flat and let the existing lighting supply the glint.
+	if x > 159 && x < 173 && y > 10 && y < 35 {
+		dx, dy := (x-160.875)/12, (y-22.5)/12
+		w := headFade((1-math.Hypot(dx, dy))/.55) * headFade((x-159)/1.5)
+		return .89 * dx * w, 2 * dy * w
+	}
+
 	cheek := p.oval(55, 125, 34, 32, .57)
 	jaw := p.oval(33, 88, 24, 17, .7)
 	forehead := p.oval(45, 217, 31, 15, .7)
