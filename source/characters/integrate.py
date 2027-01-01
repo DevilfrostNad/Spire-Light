@@ -112,8 +112,10 @@ GEAR = {
         gear_pattern(r"c_drd(?:probe|sentry|assassin)", texture="01"),
     ),
 }
-GEAR_SKIP = re.compile(r"(?:^|[^a-z0-9])(?:(?:sw)?k(?:otor)?[ ._-]*(?:2|ii)|tsl(?:rcm|patcher)?|"
-                       r"sith[ ._-]*lords|old[ ._-]*republic[ ._-]*(?:2|ii)|backups?|uninstall)(?:$|[^a-z0-9])")
+EXCLUDED_SOURCE_FOLDER = re.compile(
+    r"(?:^|[^a-z0-9])(?:(?:sw)?k(?:otor)?[ ._-]*(?:2|ii)|tsl(?:rcm)?|"
+    r"sith[ ._-]*lords|old[ ._-]*republic[ ._-]*(?:2|ii)|backups?|uninstall)(?:$|[^a-z0-9])")
+GEAR_PATCHER = re.compile(r"(?:^|[^a-z0-9])tslpatcher(?:$|[^a-z0-9])")
 
 
 def gear_resource(name):
@@ -203,17 +205,21 @@ def zip_entries(archive):
 
 def skip_folder(key, name):
     return (name.startswith(".") or name == "__macosx" or "reference normal" in name
-            or "player clothing" in name or name in ("backup", "backups", "uninstall", "tsl", "k2", "kotor2")
+            or "player clothing" in name or EXCLUDED_SOURCE_FOLDER.search(name) is not None
             or (key != "trask" and name == "tslpatchdata")
-            or (key == "gear" and (name.endswith((" ", ".")) or GEAR_SKIP.search(name))))
+            or (key == "gear" and (name.endswith((" ", ".")) or GEAR_PATCHER.search(name) is not None)))
 
 
 def scan(key, path, stack):
     archive = None
-    if key == "gear":
-        root = path.name if path.is_dir() else path.stem
-        require(not skip_folder(key, root.lower()), "Выбери папку или ZIP с моделями для KOTOR I.")
+    root = path.name if path.is_dir() else path.stem
+    require(not skip_folder(key, root.lower()), "Выбери папку или ZIP с моделями для KOTOR I.")
     if path.is_dir():
+        # A parent above the game folder may contain packs for both games.
+        if path.name.strip().lower() == "override":
+            parent = path.parent.name.lower()
+            require(not skip_folder(key, parent),
+                    "Выбери папку Override из комплекта для KOTOR I.")
         items = walk(path)
     else:
         require(path.suffix.lower() == ".zip" and zipfile.is_zipfile(path),

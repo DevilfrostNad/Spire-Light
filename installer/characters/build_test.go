@@ -403,3 +403,29 @@ func TestCharacterSourceRoot(t *testing.T) {
 		reject(t, map[string]string{"redrob": src}, filepath.Join(root, "out"), "KOTOR I")
 	})
 }
+
+func TestDirectOverrideSelection(t *testing.T) {
+	root := t.TempDir()
+	collection := filepath.Join(root, "Архив KOTOR II и KOTOR I")
+	out := filepath.Join(root, "out")
+	makeOverride := func(label string) string {
+		dir := filepath.Join(collection, label, "oVeRRide")
+		write(t, filepath.Join(dir, "pmha01.tga"), tga())
+		write(t, filepath.Join(dir, "w_blstrpstl_003.tga"), tga())
+		return dir
+	}
+	for _, folder := range []string{"KOTOR II", "KotOR   2", "swkotor2", "The Sith Lords", "Backup 2025"} {
+		dir := makeOverride(folder)
+		for _, key := range []string{"redrob", "gear"} {
+			reject(t, map[string]string{key: dir}, out, "KOTOR I")
+		}
+	}
+	k1 := makeOverride("KOTOR I")
+	patch := filepath.Join(collection, "tslpatchdata", "Override")
+	write(t, filepath.Join(patch, "n_traskh.mdl"), model())
+	write(t, filepath.Join(patch, "n_traskh.mdx"), []byte("mesh"))
+	must(t, Build(map[string]string{"redrob": k1, "gear": k1, "trask": patch}, out, nil))
+	for _, name := range []string{"pmha01.tga", "w_blstrpstl_003.tga", "n_traskh.mdl"} {
+		read(t, filepath.Join(out, "Override", name))
+	}
+}

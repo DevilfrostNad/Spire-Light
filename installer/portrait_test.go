@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"spirelight/characters"
+	"spirelight/mods"
 )
 
 // Header and pixels for importer tests. No game content.
@@ -251,5 +252,84 @@ func TestModelResultCountsInstalledMasks(t *testing.T) {
 	}
 	if got := modelResult(false, false, nil); !strings.Contains(got, "Масок — 0") {
 		t.Fatal(got)
+	}
+}
+
+func TestStockCarthAndMaskedFill(t *testing.T) {
+	s := session{root: t.TempDir(), edgeSupport: true, base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true", "display.dark_room_light": "0.35",
+	}}
+	s.p.Portraits, s.p.FaceFill = true, true
+	if !s.allowStockCarth() || s.shaders().Masked {
+		t.Fatal("default")
+	}
+	s.p.MaskFill = true
+	if !s.shaders().Masked {
+		t.Fatal("missing explicit mask lighting")
+	}
+	s.p.K1R = true
+	if s.allowStockCarth() {
+		t.Fatal("K1R is a separate installation")
+	}
+	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
+	if s.allowStockCarth() {
+		t.Fatal("external Override")
+	}
+	s.p.UseOverride = false
+	s.p.LocalModels, s.p.Characters = true, true
+	s.p.ModelFiles = map[string]string{"Override/p_carthbb01.tga": "body"}
+	if !s.allowStockCarth() {
+		t.Fatal("body blocked the head")
+	}
+	s.p.ModelFiles["Override/P_CarthH01.tpc"] = "head"
+	if s.allowStockCarth() {
+		t.Fatal("local head")
+	}
+	s.p.LocalModels = false
+	s.base.Models = true
+	s.base.Files = map[string]string{strings.TrimPrefix(modelDir, "App/") + "/Override/p_carthh.mdl": "model"}
+	if s.allowStockCarth() {
+		t.Fatal("installed head")
+	}
+	s.p.Characters = false
+	if !s.allowStockCarth() {
+		t.Fatal("disabled models")
+	}
+	s.p.FaceFill = false
+	if s.shaders().Masked || !s.p.MaskFill {
+		t.Fatal("depends on face lighting")
+	}
+	s.p.FaceFill, s.p.Portraits = true, false
+	if s.allowStockCarth() || s.shaders().Masked || !s.p.MaskFill {
+		t.Fatal("depends on portraits")
+	}
+}
+
+func TestCarthHairConflictReport(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	_, err := mods.AddCarthHair(s.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkReport := func(want string) {
+		t.Helper()
+		report, err := s.overlapReport(context.Background())
+		if err != nil || !strings.Contains(report, want) {
+			t.Fatal(report, err)
+		}
+	}
+	checkReport("Включите «Кожа, глаза и волосы»")
+	s.p.Portraits = true
+	checkReport("Маска Карта включена")
+	s.p.K1R = true
+	checkReport("Маска Карта на паузе")
+	if err := mods.SetEnabled(s.root, mods.CarthHairID, false); err != nil {
+		t.Fatal(err)
+	}
+	report, err := s.overlapReport(context.Background())
+	if err != nil || strings.Contains(report, "Маска Карта") {
+		t.Fatal(report, err)
 	}
 }

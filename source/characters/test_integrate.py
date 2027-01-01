@@ -198,6 +198,58 @@ class Pack(unittest.TestCase):
                     self.build("gear")
                 self.assertFalse(self.dest.exists())
 
+    def test_character_variants_match_launcher(self):
+        for as_zip in (False, True):
+            with self.subTest(as_zip=as_zip):
+                source = self.home / ("KOTOR II.zip" if as_zip else "SWKotOR2")
+                if as_zip:
+                    with zipfile.ZipFile(source, "w") as archive:
+                        archive.writestr("PMHA01.tga", fixture.tga())
+                else:
+                    source.mkdir()
+                    (source / "PMHA01.tga").write_bytes(fixture.tga())
+                self.files["redrob"] = source
+                with self.assertRaisesRegex(ValueError, "KOTOR I"):
+                    self.build("redrob")
+                self.assertFalse(self.dest.exists())
+
+        self.files["redrob"] = self.home / "Both games.zip"
+        with zipfile.ZipFile(self.files["redrob"], "w") as archive:
+            for folder in ("Backup 2025", "TSLRCM", "swkotor2", "Sith Lords", "Kotor_II"):
+                archive.writestr(folder + "/PMHA01.tga", b"unrelated")
+            archive.writestr("K1/PMHA01.tga", fixture.tga())
+        self.build("redrob")
+        self.assertEqual((self.override / "pmha01.tga").read_bytes(), fixture.tga())
+
+    def test_direct_override_selection(self):
+        collection = self.home / "Архив KOTOR II и KOTOR I"
+
+        def make_override(label):
+            folder = collection / label / "oVeRRide"
+            folder.mkdir(parents=True)
+            for name in ("pmha01.tga", "w_blstrpstl_003.tga"):
+                (folder / name).write_bytes(fixture.tga())
+            return folder
+
+        for label in ("KOTOR II", "KotOR   2", "swkotor2", "The Sith Lords", "Backup 2025"):
+            source = make_override(label)
+            for key in ("redrob", "gear"):
+                with self.subTest(label=label, key=key):
+                    self.files[key] = source
+                    with self.assertRaisesRegex(ValueError, "KOTOR I"):
+                        self.build(key)
+                    self.assertFalse(self.dest.exists())
+
+        self.files["redrob"] = self.files["gear"] = make_override("KOTOR I")
+        folder = collection / "tslpatchdata" / "Override"
+        folder.mkdir(parents=True)
+        self.files["trask"] = folder
+        for ext, blob in zip(("mdl", "mdx"), fixture.triangle("n_traskh")):
+            (folder / ("n_traskh." + ext)).write_bytes(blob)
+        self.build("redrob", "gear", "trask")
+        for name in ("pmha01.tga", "w_blstrpstl_003.tga", "n_traskh.mdl"):
+            self.assertTrue((self.override / name).is_file())
+
     def test_gear_verify_rejects_relabelled_files(self):
         src = self.home / "Local gear"
         src.mkdir()

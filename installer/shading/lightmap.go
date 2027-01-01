@@ -31,6 +31,9 @@ var ambient []byte
 //go:embed face.inc.wesl
 var face []byte
 
+//go:embed mask.inc.wesl
+var mask []byte
+
 const waterName = "odyssey_water.wesl"
 
 //go:embed odyssey_water.wesl
@@ -41,7 +44,7 @@ const layersName = "legacy_blend.wesl"
 //go:embed legacy_blend.wesl
 var layers []byte
 
-type Guards struct{ Lightmap, Room, Metal, Face, Water, FullDepth, Layers bool }
+type Guards struct{ Lightmap, Room, Metal, Face, Masked, Water, FullDepth, Layers bool }
 
 // Compile one ambient shader for the requested combination. Only built-in
 // constants and the checked portrait fragment vary. No text from the player profile enters the source.
@@ -56,7 +59,12 @@ func (g Guards) ambientSource() []byte {
 	if g.Face {
 		body = bytes.Replace(body, []byte("PROBED, UNLIT,"), []byte("PROBED, HAS_PBR_RM, PBR_BIT, UNLIT,"), 1)
 		at := []byte("    let regular = dark_w * weight;\n")
-		body = bytes.Replace(body, at, append(at, face...), 1)
+		fragment := face
+		if g.Masked {
+			body = bytes.Replace(body, []byte("import kjk::odyssey_helpers"), []byte("import kjk::odyssey_brdf::{spire_weights};\nimport kjk::odyssey_helpers"), 1)
+			fragment = bytes.Replace(fragment, []byte("    let eyes = "), append(bytes.Clone(mask), "    let eyes = "...), 1)
+		}
+		body = bytes.Replace(body, at, append(at, fragment...), 1)
 	}
 	return body
 }

@@ -65,6 +65,22 @@ func (s session) portraitSource() (dir, prefix string, files map[string]string) 
 	return "", "", nil
 }
 
+// The mask fits the K1 stock UV layout only. Skip it for an external
+// game Override and whenever the selected character pack replaces Carth.
+// Separate addons are checked from their verified directories by mods.
+func (s session) allowStockCarth() bool {
+	if !s.effective().portraits || s.p.K1R || (s.p.Russian && s.p.UseOverride) {
+		return false
+	}
+	_, prefix, files := s.portraitSource()
+	for rel := range files {
+		if name, ok := strings.CutPrefix(rel, prefix); ok && mods.ReplacesCarthHead(name) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s session) carthPlan() portraitPlan {
 	dir, prefix, files := s.portraitSource()
 	var names []string

@@ -320,6 +320,13 @@ func (item installed) active(full bool) bool {
 }
 
 func LayersFor(root string, full bool) (string, error) {
+	return LayersWithStockHead(root, full, true)
+}
+
+// LayersWithStockHead leaves the stored order and enabled flags untouched.
+// The caller can exclude the stock hair when an earlier game layer replaces
+// Carth's head. Check other add-ons only if the hair would actually load.
+func LayersWithStockHead(root string, full, allowStock bool) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	dir, err := library(root, false)
@@ -330,9 +337,15 @@ func LayersFor(root string, full bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if n := c.find(CarthHairID); allowStock && n >= 0 && c.Items[n].active(full) {
+		allowStock, err = c.stockHeadAvailable(dir, full)
+		if err != nil {
+			return "", err
+		}
+	}
 	var b strings.Builder
 	for _, item := range c.Items {
-		if !item.active(full) {
+		if !item.active(full) || (item.ID == CarthHairID && !allowStock) {
 			continue
 		}
 		if err = verify(dir, item); err != nil {

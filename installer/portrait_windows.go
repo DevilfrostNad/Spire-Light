@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"spirelight/compare"
+	"spirelight/mods"
 )
 
 func (h *hub) portraitPage() {
@@ -19,7 +20,13 @@ func (h *hub) portraitPage() {
 	h.btn(portraits, "runCarth", "Сравнить Карта", 762, 310, 188, 43, "", func() {
 		h.captureModel(compare.Carth, compare.NoUniform)
 	})
-	h.txt(portraits, "", "Движение губ и век проверяйте во время разговора в игре.", 264, 366, 686, 25, 16, soft, false)
+	h.btn(portraits, "carthHair", "", 264, 361, 220, 40, "", func() {
+		h.localPack(mods.CarthHairID, mods.AddCarthHair, "Добавляем маску волос…", "Маска только для исходной головы. Включите материалы портретов.")
+	})
+	h.btn(portraits, "maskFill", "", 494, 361, 240, 40, "", func() {
+		h.change(func(s *session) { s.p.MaskFill = !s.p.MaskFill })
+	})
+	h.txt(portraits, "maskStatus", "", 746, 366, 204, 27, 15, soft, false)
 	h.txt(portraits, "", "KJK запустится трижды. Отчёт откроется в браузере на этом компьютере.", 264, 417, 686, 24, 15, soft, false)
 	h.txt(portraits, "", "Снимки останутся в User\\Comparisons. Сохранения игры не используются.", 264, 443, 686, 24, 15, soft, false)
 	h.btn(portraits, "", "К выбору моделей", 264, 490, 172, 43, "", func() { h.show(models) })
@@ -45,6 +52,18 @@ func (h *hub) refreshPortrait() {
 	if h.page != portraits {
 		return
 	}
+	h.active[h.fields["maskFill"]] = h.s.shaders().Masked
+	status := choose(h.s.p.MaskFill, choose(h.s.faceFill(), "Вкл.", "На паузе"), "Выкл.")
+	h.put("maskFill", "Свет по маскам  ·  "+status)
+	hint := "Для исходной головы"
+	if !h.s.effective().portraits {
+		hint = "Включите материалы"
+	} else if !h.s.allowStockCarth() {
+		hint = "Маска Карта на паузе"
+	} else if h.s.p.MaskFill && !h.s.faceFill() {
+		hint = "Нужен свет на лицах"
+	}
+	h.put("maskStatus", hint)
 	p := h.s.portraitPlan()
 	h.put("portraitPlan", p.description())
 	info := fmt.Sprintf("Дополнительных карт материалов — %d. Оба кадра используют Enhanced и PBR.", p.maps)

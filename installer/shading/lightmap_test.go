@@ -153,3 +153,23 @@ func TestLoadOnlyEmbeddedShader(t *testing.T) {
 		t.Fatal("local edits overwritten")
 	}
 }
+
+func TestMaskedPortraitLift(t *testing.T) {
+	if !bytes.Equal((Guards{Masked: true}).ambientSource(), (Guards{}).ambientSource()) {
+		t.Fatal("mask lighting without face lighting")
+	}
+	for _, room := range []bool{false, true} {
+		for _, metal := range []bool{false, true} {
+			g := Guards{Face: true, Room: room, Metal: metal, Masked: true}
+			body := g.ambientSource()
+			if bytes.Count(body, []byte("import kjk::odyssey_brdf::{spire_weights};")) != 1 ||
+				bytes.Count(body, mask) != 1 || !bytes.Contains(body, []byte("params.ambient.w == 6.0")) {
+				t.Fatal("mask composition", g)
+			}
+		}
+	}
+	g := Guards{Face: true, Metal: true, Masked: true}
+	if got := fmt.Sprintf("%x", sha256.Sum256(g.ambientSource())); got != "364b73adb3443dde33ae44e7bfae2c8dc12e5c1a85a5983789641c72118e5ad2" {
+		t.Fatal(got)
+	}
+}

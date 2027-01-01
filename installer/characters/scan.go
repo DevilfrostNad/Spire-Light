@@ -176,6 +176,14 @@ func (inv inventory) scan(src Source, file, out string, hold *[]*os.File) error 
 		if err != nil {
 			return err
 		}
+		// A direct Override selection omits the game's folder from every
+		// relative member. Higher ancestors may hold both K1 and K2 packs.
+		if strings.EqualFold(strings.TrimSpace(filepath.Base(root)), "override") {
+			parent := strings.ToLower(filepath.Base(filepath.Dir(root)))
+			if !allowedParent(src.Key, parent) {
+				return errors.New("Выберите папку Override из комплекта для KOTOR I.")
+			}
+		}
 		if rel, err := filepath.Rel(root, out); err == nil && filepath.IsLocal(rel) {
 			return errors.New("Папка установки должна быть вне папки с исходными файлами мода.")
 		}

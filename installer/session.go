@@ -32,7 +32,7 @@ type preferences struct {
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
 	LightmapGuard, RoomGuard, WaterGuard         bool                 `json:",omitempty"`
-	MetalFill, FaceFill                          bool                 `json:",omitempty"`
+	MetalFill, FaceFill, MaskFill                bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
 	GuardTransparency                            bool                 `json:",omitempty"`
@@ -248,7 +248,32 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 			return "", err
 		}
 	}
-	return mods.OverlapReport(ctx, s.root, s.p.Ship && s.p.Preset != "lite", packs)
+	full := s.p.Ship && s.p.Preset != "lite"
+	report, err := mods.OverlapReport(ctx, s.root, full, packs)
+	if err != nil {
+		return "", err
+	}
+	items, err := mods.List(s.root)
+	if err != nil {
+		return "", err
+	}
+	for _, item := range items {
+		if item.ID != mods.CarthHairID || !item.Enabled {
+			continue
+		}
+		if !s.effective().portraits {
+			return report + "\nМаска Карта на паузе. Включите «Кожа, глаза и волосы», Enhanced и PBR.", nil
+		}
+		stock, err := mods.StockHeadAvailable(s.root, full)
+		if err != nil {
+			return "", err
+		}
+		if !stock || !s.allowStockCarth() {
+			return report + "\nМаска Карта на паузе. Она рассчитана на исходную голову без K1R и внешнего Override.", nil
+		}
+		return report + "\nМаска Карта включена для исходной головы K1.", nil
+	}
+	return report, nil
 }
 
 func (s session) layers(extra string) (string, error) {
@@ -354,7 +379,7 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 		s.selectAcademy(path, false)
 		s.settings["game.saber_rules"] = mode
 	}
-	extra, err := mods.LayersFor(s.root, s.p.Ship && s.p.Preset != "lite")
+	extra, err := mods.LayersWithStockHead(s.root, s.p.Ship && s.p.Preset != "lite", s.allowStockCarth())
 	if err != nil {
 		return err
 	}
@@ -418,7 +443,7 @@ func (s session) shaders() shading.Guards {
 	active := s.p.WaterGuard && s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
 		(mode == "" || mode == "enhanced") && (msaa || selectedScale(aa) != "")
 	return shading.Guards{
-		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Metal: s.metalFill(), Face: s.faceFill(),
+		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Metal: s.metalFill(), Face: s.faceFill(), Masked: s.p.MaskFill && s.faceFill(),
 		Water: active, FullDepth: active && msaa, Layers: s.layerGuard(),
 	}
 }
