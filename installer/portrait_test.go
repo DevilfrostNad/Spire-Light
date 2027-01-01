@@ -305,6 +305,65 @@ func TestStockCarthAndMaskedFill(t *testing.T) {
 	}
 }
 
+func TestRepublicTrimWithStockAndCustomModels(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	if !s.allowStockUniform() || s.allowStockCarth() {
+		t.Fatal("material maps must be independent of portrait presets")
+	}
+	s.p.Portraits, s.p.LocalModels, s.p.Characters = true, true, true
+	s.p.ModelFiles = map[string]string{"Override/N_RepSold01_RM.tga": "other"}
+	if s.allowStockUniform() || !s.allowStockCarth() {
+		t.Fatal("local uniform must leave the head alone")
+	}
+	s.p.LocalModels, s.base.Models = false, true
+	s.base.Files = map[string]string{strings.TrimPrefix(modelDir, "App/") + "/Override/N_RepSold.mdx": "model"}
+	if s.allowStockUniform() {
+		t.Fatal("bundled model")
+	}
+	s.p.Characters = false
+	if !s.allowStockUniform() {
+		t.Fatal("disabled models")
+	}
+	s.p.Russian, s.p.UseOverride = true, true
+	if s.allowStockUniform() {
+		t.Fatal("external Override")
+	}
+	s.p.UseOverride = false
+	if !s.allowStockUniform() {
+		t.Fatal("language alone is not a replacement")
+	}
+	_, err := mods.AddCarthHair(s.root)
+	testOK(t, err)
+	_, err = mods.AddRepublicTrim(s.root)
+	testOK(t, err)
+	check := func(head, trim string) {
+		t.Helper()
+		report, err := s.overlapReport(context.Background())
+		if err != nil || !strings.Contains(report, head) || !strings.Contains(report, trim) {
+			t.Fatal(report, err)
+		}
+	}
+	check("Маска Карта включена", "Отделка формы включена")
+	s.p.K1R = true
+	if s.allowStockUniform() {
+		t.Fatal("K1R")
+	}
+	check("Маска Карта на паузе", "Отделка формы на паузе")
+	s.p.K1R = false
+	s.setPBR(false)
+	if s.allowStockUniform() {
+		t.Fatal("PBR disabled")
+	}
+	check("Маска Карта на паузе", "Нужны улучшенное освещение и PBR")
+	testOK(t, mods.SetEnabled(s.root, mods.RepublicTrimID, false))
+	report, err := s.overlapReport(context.Background())
+	if err != nil || strings.Contains(report, "Отделка формы") {
+		t.Fatal(report, err)
+	}
+}
+
 func TestCarthHairConflictReport(t *testing.T) {
 	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
 		"display.lighting": "enhanced", "display.pbr": "true",

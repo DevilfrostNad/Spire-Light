@@ -69,12 +69,21 @@ func (s session) portraitSource() (dir, prefix string, files map[string]string) 
 // game Override and whenever the selected character pack replaces Carth.
 // Separate addons are checked from their verified directories by mods.
 func (s session) allowStockCarth() bool {
-	if !s.effective().portraits || s.p.K1R || (s.p.Russian && s.p.UseOverride) {
+	return s.effective().portraits && s.stockModelAvailable(mods.ReplacesCarthHead)
+}
+
+// The uniform has a real roughness map, independent of the face presets.
+func (s session) allowStockUniform() bool {
+	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesRepublicUniform)
+}
+
+func (s session) stockModelAvailable(replaces func(string) bool) bool {
+	if s.p.K1R || (s.p.Russian && s.p.UseOverride) {
 		return false
 	}
 	_, prefix, files := s.portraitSource()
 	for rel := range files {
-		if name, ok := strings.CutPrefix(rel, prefix); ok && mods.ReplacesCarthHead(name) {
+		if name, ok := strings.CutPrefix(rel, prefix); ok && replaces(name) {
 			return false
 		}
 	}

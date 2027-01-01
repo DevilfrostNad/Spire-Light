@@ -135,13 +135,14 @@ func (h *hub) selectMod(delta int) {
 	}
 }
 func (h *hub) refreshMods() {
-	if !h.demo && (h.page == addons || h.page == catalog || h.page == environments || h.page == portraits) {
+	if !h.demo && (h.page == addons || h.page == catalog || h.page == environments || h.page == portraits || h.page == uniforms) {
 		rows, err := mods.List(h.root)
 		if err != nil {
 			h.message(err.Error())
 		}
 		h.items = rows
 	}
+	h.put("republicTrim", choose(h.packIndex(mods.RepublicTrimID) >= 0, "К отделке формы", "Добавить отделку"))
 	h.put("carthHair", choose(h.packIndex(mods.CarthHairID) >= 0, "К маске Карта", "Добавить маску Карта"))
 	h.put("containerPack", choose(h.packIndex(mods.ContainerID) >= 0, "К пакету звуков", "Добавить звуки K1"))
 	h.put("valleyHaze", choose(h.packIndex(mods.ValleyID) >= 0, "К пакету Коррибана", "Добавить Коррибан"))

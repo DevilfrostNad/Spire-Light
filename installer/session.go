@@ -258,20 +258,39 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 		return "", err
 	}
 	for _, item := range items {
-		if item.ID != mods.CarthHairID || !item.Enabled {
+		if !item.Enabled {
 			continue
 		}
-		if !s.effective().portraits {
-			return report + "\nМаска Карта на паузе. Включите «Кожа, глаза и волосы», Enhanced и PBR.", nil
+		switch item.ID {
+		case mods.CarthHairID:
+			if !s.effective().portraits {
+				report += "\nМаска Карта на паузе. Включите «Кожа, глаза и волосы», Enhanced и PBR."
+				continue
+			}
+			stock, err := mods.StockHeadAvailable(s.root, full)
+			if err != nil {
+				return "", err
+			}
+			if !stock || !s.allowStockCarth() {
+				report += "\nМаска Карта на паузе. Она рассчитана на исходную голову без K1R и внешнего Override."
+			} else {
+				report += "\nМаска Карта включена для исходной головы K1."
+			}
+		case mods.RepublicTrimID:
+			if !s.canUsePortraits() {
+				report += "\nОтделка формы на паузе. Нужны улучшенное освещение и PBR."
+				continue
+			}
+			stock, err := mods.StockUniformAvailable(s.root, full)
+			if err != nil {
+				return "", err
+			}
+			if !stock || !s.allowStockUniform() {
+				report += "\nОтделка формы на паузе. Нужна исходная мужская форма без K1R и внешнего Override."
+			} else {
+				report += "\nОтделка формы включена для исходной модели K1."
+			}
 		}
-		stock, err := mods.StockHeadAvailable(s.root, full)
-		if err != nil {
-			return "", err
-		}
-		if !stock || !s.allowStockCarth() {
-			return report + "\nМаска Карта на паузе. Она рассчитана на исходную голову без K1R и внешнего Override.", nil
-		}
-		return report + "\nМаска Карта включена для исходной головы K1.", nil
 	}
 	return report, nil
 }
@@ -379,7 +398,8 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 		s.selectAcademy(path, false)
 		s.settings["game.saber_rules"] = mode
 	}
-	extra, err := mods.LayersWithStockHead(s.root, s.p.Ship && s.p.Preset != "lite", s.allowStockCarth())
+	extra, err := mods.LayersWithStockMaterials(s.root, s.p.Ship && s.p.Preset != "lite",
+		s.allowStockCarth(), s.allowStockUniform())
 	if err != nil {
 		return err
 	}
