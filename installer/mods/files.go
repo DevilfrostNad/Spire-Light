@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
@@ -26,9 +27,10 @@ const (
 )
 
 type part struct {
-	name string
-	size int64
-	open func() (io.ReadCloser, error)
+	name         string
+	size         int64
+	open         func() (io.ReadCloser, error)
+	pinnedSHA256 string
 }
 
 // Apply Win32 component restrictions even when tests run on Linux. No drive
@@ -162,7 +164,7 @@ func scan(source string, zipFile *zip.ReadCloser, verify bool, nx *nexusImport) 
 			if folder {
 				name = strings.TrimSuffix(name, "/")
 			}
-			if err := add(part{name, int64(f.UncompressedSize64), f.Open}, folder); err != nil {
+			if err := add(part{name: name, size: int64(f.UncompressedSize64), open: f.Open}, folder); err != nil {
 				return nil, err
 			}
 		}
@@ -185,7 +187,7 @@ func scan(source string, zipFile *zip.ReadCloser, verify bool, nx *nexusImport) 
 			if err != nil {
 				return err
 			}
-			return add(part{filepath.ToSlash(rel), st.Size(), func() (io.ReadCloser, error) { return localFile(p, st) }}, st.IsDir())
+			return add(part{name: filepath.ToSlash(rel), size: st.Size(), open: func() (io.ReadCloser, error) { return localFile(p, st) }}, st.IsDir())
 		})
 		if err != nil {
 			return nil, err
@@ -195,7 +197,14 @@ func scan(source string, zipFile *zip.ReadCloser, verify bool, nx *nexusImport) 
 		return nx.convert(parts)
 	}
 	if !manifest {
-		return nil, errors.New("Не найден mod.toml. Выберите папку или ZIP одного мода KJK для KOTOR I.")
+		if verify || zipFile != nil || len(dirs) != 0 {
+			return nil, errors.New("Не найден mod.toml. Выберите папку или ZIP одного мода KJK для KOTOR I.")
+		}
+		var err error
+		parts, err = textureFolder(parts, textureSets[:])
+		if err != nil {
+			return nil, err
+		}
 	}
 	if verify && prefix != "" {
 		return nil, errors.New("Изменилось расположение mod.toml.")
@@ -251,6 +260,11 @@ func (p part) transfer(dest string, digest io.Writer, meta *bytes.Buffer, buf []
 	defer source.Close()
 	fmt.Fprintf(digest, "%s\x00%d\x00", p.name, p.size)
 	writers := []io.Writer{digest}
+	var checksum hash.Hash
+	if p.pinnedSHA256 != "" {
+		checksum = sha256.New()
+		writers = append(writers, checksum)
+	}
 	if p.name == "mod.toml" {
 		writers = append(writers, meta)
 	}
@@ -275,6 +289,9 @@ func (p part) transfer(dest string, digest io.Writer, meta *bytes.Buffer, buf []
 	}
 	if n != p.size {
 		return fmt.Errorf("Неверный размер %s.", p.name)
+	}
+	if checksum != nil && hex.EncodeToString(checksum.Sum(nil)) != p.pinnedSHA256 {
+		return fmt.Errorf("Не совпадает SHA-256 файла %s. Выберите исходный набор без изменений.", p.name)
 	}
 	return nil
 }

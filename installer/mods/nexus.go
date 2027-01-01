@@ -77,10 +77,14 @@ func (nx *nexusImport) tick(i, total int) error {
 func (m NexusMod) manifest() part {
 	// No trustworthy upstream version is available from a legacy Override.
 	// Use a local placeholder and never enroll it in catalog updates.
+	return legacyManifest(m.ID(), m.Name, "0.0.0", m.Author, m.URL())
+}
+
+func legacyManifest(id, name, version, author, url string) part {
 	body := fmt.Sprintf(`[mod]
 id = %q
 name = %q
-version = "0.0.0"
+version = %q
 authors = [%q]
 repository = %q
 redistributable = false
@@ -90,8 +94,8 @@ engine_api = "0.4"
 
 [capabilities]
 assets = true
-`, m.ID(), m.Name, m.Author, m.URL())
-	return part{"mod.toml", int64(len(body)), func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(body)), nil }}
+`, id, name, version, author, url)
+	return part{name: "mod.toml", size: int64(len(body)), open: func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(body)), nil }}
 }
 
 var skyTexture = regexp.MustCompile(`^(lts|lda|lta|lma|lko)_b?sky`)
@@ -175,7 +179,7 @@ func (nx *nexusImport) convert(input []part) ([]part, error) {
 				return nil, fmt.Errorf("У %s нет парного MDL.", name)
 			}
 		}
-		parts = append(parts, part{"Override/" + name, p.size, func() (io.ReadCloser, error) {
+		parts = append(parts, part{name: "Override/" + name, size: p.size, open: func() (io.ReadCloser, error) {
 			return checkedResource(nx.ctx, p, name, mdxSize)
 		}})
 	}

@@ -27,7 +27,7 @@ func (h *hub) modPages() {
 	h.btn(addons, "", "Каталог модов", 264, 272, 172, 40, "accent", func() { h.show(catalog) })
 	h.btn(addons, "", "Nexus Mods", 448, 272, 144, 40, "accent", func() { h.show(nexus) })
 	h.btn(addons, "", "Из папки…", 622, 272, 153, 40, "", func() {
-		if dir := desktop.Folder(h.hwnd, "Папка мода KJK с mod.toml"); dir != "" {
+		if dir := desktop.Folder(h.hwnd, "Папка мода KJK, Protocol Droid HD или Hi-Res Beam Effects"); dir != "" {
 			h.importMod(dir)
 		}
 	})

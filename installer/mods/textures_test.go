@@ -1,0 +1,170 @@
+package mods
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Exercise the entire import, including staging and revalidation, with
+// synthetic content. No original textures are needed on CI.
+func TestTextureFolderLifecycle(t *testing.T) {
+	pin := func(b []byte) pinnedFile { return pinnedFile{int64(len(b)), fmt.Sprintf("%x", sha256.Sum256(b))} }
+	orig := textureSets[0]
+	t.Cleanup(func() { textureSets[0] = orig })
+	note := []byte("example")
+	textureSets[0] = textureSet{"example-k1", "Fixture", "1.0", "Example", "https://example.org/mod/", map[string]pinnedFile{
+		"test.tga": pin(pixel), "readme.txt": pin(note),
+	}}
+	root, src := t.TempDir(), t.TempDir()
+	file := filepath.Join(src, "TeSt.TGA")
+	write(t, file, pixel)
+	refuse := func() {
+		t.Helper()
+		_, err := Import(root, src)
+		rejected(t, err)
+		files, err := os.ReadDir(filepath.Join(root, "User", "Addons"))
+		check(t, err)
+		if len(files) != 0 {
+			t.Fatalf("left behind %v", files)
+		}
+	}
+	refuse()
+	write(t, filepath.Join(src, "readme.txt"), note)
+	// Flat folder recognition must not extend to ZIPs or to the
+	// revalidation of installed trees missing their manifest.
+	_, err := Import(root, archive(t, map[string]string{"test.tga": string(pixel), "readme.txt": string(note)}))
+	rejected(t, err)
+	_, err = pack(src, "")
+	rejected(t, err)
+	write(t, filepath.Join(src, "readme.txt"), []byte("Example"))
+	refuse()
+	write(t, filepath.Join(src, "readme.txt"), note)
+	for _, extra := range []string{"junk.txt", "setup.exe", "nested/test.tga"} {
+		path := filepath.Join(src, extra)
+		write(t, path, pixel)
+		refuse()
+		check(t, os.Remove(path))
+		if extra == "nested/test.tga" {
+			refuse()
+			check(t, os.Remove(filepath.Dir(path)))
+		}
+	}
+	write(t, file, pixel[:len(pixel)-1])
+	refuse()
+	changed := append([]byte(nil), pixel...)
+	changed[len(changed)-1] ^= 1
+	write(t, file, changed)
+	refuse()
+	write(t, file, pixel)
+	row, err := Import(root, src)
+	check(t, err)
+	if row != (Entry{"example-k1", "Fixture", "1.0", true}) {
+		t.Fatal(row)
+	}
+	dst := filepath.Join(root, "User", "Addons", row.ID)
+	asset := filepath.Join(dst, "Override", "test.tga")
+	unchanged(t, asset, pixel)
+	unchanged(t, filepath.Join(dst, "readme.txt"), note)
+	write(t, filepath.Join(root, "User", "Characters", "Override", "TEST.tpc"), []byte("fixture"))
+	report, err := OverlapReport(context.Background(), root, true, []Pack{{"characters", "User/Characters"}})
+	check(t, err)
+	if !strings.Contains(report, "Override — 1.") || !strings.Contains(report, row.ID) {
+		t.Fatal(report)
+	}
+	if _, err = Import(root, src); err == nil {
+		t.Fatal("duplicate")
+	}
+	layers, err := Layers(root)
+	check(t, err)
+	if !strings.Contains(layers, row.ID) {
+		t.Fatal(layers)
+	}
+	write(t, asset, changed)
+	_, err = Layers(root)
+	rejected(t, err)
+	check(t, SetEnabled(root, row.ID, false))
+	layers, err = Layers(root)
+	check(t, err)
+	if layers != "" {
+		t.Fatal(layers)
+	}
+	rejected(t, SetEnabled(root, row.ID, true))
+	rejected(t, Remove(root, row.ID))
+	write(t, asset, pixel)
+	check(t, SetEnabled(root, row.ID, true))
+	check(t, Remove(root, row.ID))
+	unchanged(t, file, pixel)
+}
+
+func TestTextureSets(t *testing.T) {
+	for _, s := range textureSets {
+		var input []part
+		for k, p := range s.files {
+			if k != strings.ToLower(k) || len(p.sha256) != 64 || p.size <= 0 || (k != "readme.txt" && (!strings.HasSuffix(k, ".tga") || !component(k))) {
+				t.Fatal(k)
+			}
+			input = append(input, part{name: k, size: p.size})
+		}
+		parts, err := textureFolder(input, textureSets[:])
+		check(t, err)
+		if len(parts) != len(input)+1 || parts[0].name != "mod.toml" {
+			t.Fatal(s.id)
+		}
+		var b bytes.Buffer
+		check(t, parts[0].transfer("", io.Discard, &b, nil))
+		row, err := metadata(b.Bytes())
+		check(t, err)
+		if row != (Entry{s.id, s.name, s.version, true}) {
+			t.Fatal(row)
+		}
+		input[1] = input[0]
+		_, err = textureFolder(input, textureSets[:])
+		rejected(t, err)
+	}
+}
+
+// Optional local test. Supply the two unmodified, unpacked directories
+// as droid/ and beam/ below SPIRE_TEXTURE_TEST_DIR.
+func TestOriginalTextureFolders(t *testing.T) {
+	src := os.Getenv("SPIRE_TEXTURE_TEST_DIR")
+	if src == "" {
+		t.Skip("requires local author packages")
+	}
+	root := t.TempDir()
+	for j, dir := range []string{"droid", "beam"} {
+		s := textureSets[j]
+		row, err := Import(root, filepath.Join(src, dir))
+		check(t, err)
+		if row != (Entry{s.id, s.name, s.version, true}) {
+			t.Fatal(row)
+		}
+	}
+	report, err := OverlapReport(context.Background(), root, true, nil)
+	check(t, err)
+	if !strings.Contains(report, "Override — 0.") {
+		t.Fatal(report)
+	}
+	check(t, Move(root, textureSets[1].id, -1))
+	layers, err := Layers(root)
+	check(t, err)
+	if strings.Index(layers, textureSets[1].id) < 0 || strings.Index(layers, textureSets[1].id) >= strings.Index(layers, textureSets[0].id) {
+		t.Fatal(layers)
+	}
+	for _, s := range textureSets {
+		check(t, SetEnabled(root, s.id, false))
+		check(t, SetEnabled(root, s.id, true))
+		check(t, Remove(root, s.id))
+	}
+	layers, err = Layers(root)
+	check(t, err)
+	if layers != "" {
+		t.Fatal(layers)
+	}
+}
