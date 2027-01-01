@@ -38,10 +38,10 @@ func TestStrictLayersRequireNativeGuard(t *testing.T) {
 
 func TestAmbientSwitches(t *testing.T) {
 	for g, want := range map[Guards]string{
-		{Face: true}:                          "5234e42ec0a82b3dd4ce92e6651d3d3b50eba8a89e42dea615752e8914064c77",
-		{Face: true, Room: true}:              "62883832bcde0d72fc23ce160c51799895de06ccda1413790d12f00b1b0674e4",
-		{Face: true, Metal: true}:             "3ac0325c3f775b0446b7d7bb5f1d12c78a0ad9f1e66bd6d038de9967eeef84f3",
-		{Face: true, Room: true, Metal: true}: "4dd1950b8f3521a5e5dcc33bee526699649999664a71961a7ac7d06b741a2ef2",
+		{Face: true}:                          "a1763208fc2ebe0175b177cec3a0c75d384bdf4ac6f8c9ee448bc28d97c75239",
+		{Face: true, Room: true}:              "f1c90c005a63fb96b48b566869de19b6a8f7d17f871675fd690531ee451020ef",
+		{Face: true, Metal: true}:             "6147e991c10dc717a48919c0ee5ccf73950534417e95521d9451bbbe28ba7f0f",
+		{Face: true, Room: true, Metal: true}: "c2f1e8a615b1400227287a3b8f2eb7df8ca2230010ca6cd2d0330040d89069ad",
 		{Room: true}:                          "4e15e22577d258d7f80cc0b10de04bca5d8717ebaedf8f7dd5c79d62d4af36a8",
 		{Metal: true}:                         "39528ddd4feabc627e42ee04ce6250210c97770a067a5f5c8836b69d7769c2f0",
 		{Room: true, Metal: true}:             "ae240cfa20e1d154360654a0ab8aa3ad5893b8bfec4d132e26fb35d7f46e918d",

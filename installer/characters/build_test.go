@@ -356,3 +356,50 @@ func TestOnlyExpectedResources(t *testing.T) {
 		}
 	}
 }
+
+func TestCharacterSourceFolders(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "Faces v2.zip")
+	k1 := tga()
+	k1[18] = 123 // Distinguish the pixel from its K2 namesake.
+	archive(t, src, map[string][]byte{
+		"KOTOR I/Override/PMHA01.tga":  k1,
+		"KOTOR II/Override/pmha01.tga": tga(),
+		"Backup 2025/PFHB05D2.tga":     tga(),
+		"TSL only/PMBBM01.tpc":         tpc(),
+	})
+	trask := filepath.Join(root, "K1CP", "TSLPatcher", "tslpatchdata")
+	write(t, filepath.Join(trask, "N_TraskH.mdl"), model())
+	write(t, filepath.Join(trask, "N_TraskH.mdx"), []byte("mesh"))
+	out := filepath.Join(root, "out")
+	must(t, Build(map[string]string{"redrob": src, "trask": filepath.Join(root, "K1CP")}, out, nil))
+	files, err := os.ReadDir(filepath.Join(out, "Override"))
+	must(t, err)
+	var names []string
+	for _, file := range files {
+		names = append(names, file.Name())
+	}
+	if !reflect.DeepEqual(names, []string{"n_traskh.mdl", "n_traskh.mdx", "pmha01.tga"}) {
+		t.Fatal(names)
+	}
+	if !bytes.Equal(read(t, filepath.Join(out, "Override", "pmha01.tga")), k1) {
+		t.Fatal("wrong head texture")
+	}
+}
+
+func TestCharacterSourceRoot(t *testing.T) {
+	for _, folder := range []string{"KOTOR II", "Backup 2025", "Reference Normals", "Optional Player Clothing"} {
+		t.Run(folder, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, folder)
+			write(t, filepath.Join(dir, "PMHA01.tga"), tga())
+			reject(t, map[string]string{"redrob": dir}, filepath.Join(root, "out"), "KOTOR I")
+		})
+	}
+	t.Run("ZIP", func(t *testing.T) {
+		root := t.TempDir()
+		src := filepath.Join(root, "Faces (TSL).ZIP")
+		archive(t, src, map[string][]byte{"Override/PMHA01.tga": tga()})
+		reject(t, map[string]string{"redrob": src}, filepath.Join(root, "out"), "KOTOR I")
+	})
+}

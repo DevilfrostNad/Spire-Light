@@ -163,14 +163,13 @@ func (inv inventory) scan(src Source, file, out string, hold *[]*os.File) error 
 	if info.Mode()&os.ModeSymlink != 0 || reparse(info) {
 		return errors.New("Выберите источник без ссылок.")
 	}
-	if src.Key == "gear" {
-		root := strings.ToLower(filepath.Base(abs))
-		if !info.IsDir() {
-			root = strings.TrimSuffix(root, ".zip")
-		}
-		if !allowedParent(src.Key, root) {
-			return errors.New("Выберите папку или ZIP с одним вариантом для KOTOR I.")
-		}
+	// Member names are relative and omit the selected folder or ZIP.
+	label := strings.ToLower(filepath.Base(abs))
+	if !info.IsDir() {
+		label = strings.TrimSuffix(label, ".zip")
+	}
+	if !allowedParent(src.Key, label) {
+		return errors.New("Выберите папку или ZIP с одним вариантом для KOTOR I.")
 	}
 	if info.IsDir() {
 		root, err := filepath.EvalSymlinks(abs)

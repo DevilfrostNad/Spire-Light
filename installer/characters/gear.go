@@ -43,6 +43,5 @@ func gearRoot(family, stem string) string {
 	}
 }
 
-// A number of K2 textures have the same basenames as K1 textures. Also
-// check the user's chosen folder or archive name, not just folders inside.
-var otherGearFolder = regexp.MustCompile(`(?:^|[^a-z0-9])(?:(?:sw)?k(?:otor)?[ ._-]*(?:2|ii)|tsl(?:rcm|patcher)?|sith[ ._-]*lords|old[ ._-]*republic[ ._-]*(?:2|ii)|backups?|uninstall)(?:$|[^a-z0-9])`)
+// Gear takes loose files only. K1 character packs can use TSLPatcher.
+var gearPatcherFolder = regexp.MustCompile(`(?:^|[^a-z0-9])tslpatcher(?:$|[^a-z0-9])`)

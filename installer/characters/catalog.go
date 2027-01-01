@@ -83,21 +83,20 @@ var rules = []rule{
 	gearFamily("droids", droidModels, droidTextures),
 }
 
+// K2 textures can have the same resource names as K1 textures. Match
+// directory labels, including names such as "KOTOR II" and "Backup 2025".
+var excludedSourceFolder = regexp.MustCompile(`(?:^|[^a-z0-9])(?:(?:sw)?k(?:otor)?[ ._-]*(?:2|ii)|tsl(?:rcm)?|sith[ ._-]*lords|old[ ._-]*republic[ ._-]*(?:2|ii)|backups?|uninstall)(?:$|[^a-z0-9])`)
+
 func allowedParent(key, parent string) bool {
 	for _, folder := range strings.Split(parent, "/") {
-		switch folder {
-		case "backup", "backups", "uninstall", "tsl", "k2", "kotor2", "__macosx":
+		if folder == "__macosx" || (folder == "tslpatchdata" && key != "trask") {
 			return false
-		case "tslpatchdata":
-			if key != "trask" {
-				return false
-			}
 		}
 		if strings.HasPrefix(folder, ".") || strings.Contains(folder, "reference normal") ||
-			strings.Contains(folder, "player clothing") {
+			strings.Contains(folder, "player clothing") || excludedSourceFolder.MatchString(folder) {
 			return false
 		}
-		if key == "gear" && (otherGearFolder.MatchString(folder) || strings.HasSuffix(folder, ".") || strings.HasSuffix(folder, " ")) {
+		if key == "gear" && (gearPatcherFolder.MatchString(folder) || strings.HasSuffix(folder, ".") || strings.HasSuffix(folder, " ")) {
 			return false
 		}
 	}

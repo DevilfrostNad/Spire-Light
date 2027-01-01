@@ -6,6 +6,9 @@
         && (params.flags & (PROBED | HAS_PBR_RM | ENVMAP | UNLIT | ROOM)) == PROBED;
     if portrait {
         let backlit = 1.0 - smoothstep(0.02, 0.28, cur_luma);
-        let bounce = select(2.5, 2.0, eyes) * min(1.0, 0.35 / lift) * backlit;
+        // Keep eyes readable beside the lifted skin in deep shadow.
+        // The extra fill scales with backlit squared and retains AO.
+        let eye_gain = 2.0 + 0.8 * backlit;
+        let bounce = select(2.5, eye_gain, eyes) * min(1.0, 0.35 / lift) * backlit;
         return lin + fill * max(regular, bounce);
     }
