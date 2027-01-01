@@ -107,7 +107,8 @@ func TestTextureSets(t *testing.T) {
 	for _, s := range textureSets {
 		var input []part
 		for k, p := range s.files {
-			if k != strings.ToLower(k) || len(p.sha256) != 64 || p.size <= 0 || (k != "readme.txt" && (!strings.HasSuffix(k, ".tga") || !component(k))) {
+			asset := strings.HasSuffix(k, ".tga") || (s.id == "ds-k1-2073" && strings.HasSuffix(k, ".txi"))
+			if k != strings.ToLower(k) || len(p.sha256) != 64 || p.size <= 0 || !component(k) || (k != "readme.txt" && !asset) {
 				t.Fatal(k)
 			}
 			input = append(input, part{name: k, size: p.size})
@@ -128,6 +129,82 @@ func TestTextureSets(t *testing.T) {
 		_, err = textureFolder(input, textureSets[:])
 		rejected(t, err)
 	}
+}
+
+func TestQuanonEbonHawk(t *testing.T) {
+	var input []part
+	var total int64
+	counts := map[string]int{}
+	for _, s := range textureSets {
+		if s.id != "ds-k1-2073" {
+			continue
+		}
+		if _, ok := s.files["readme.txt"]; !ok {
+			t.Fatal("missing original readme")
+		}
+		for name, pin := range s.files {
+			counts[filepath.Ext(name)]++
+			total += pin.size
+			input = append(input, part{name: strings.ToUpper(name), size: pin.size})
+		}
+		for _, screen := range []string{"leh_scre01.tga", "leh_scre02.tga", "leh_scre03.tga"} {
+			if _, ok := s.files[screen]; !ok || !ReplacesHawkPanel(screen) {
+				t.Fatal("missing screen conflict", screen)
+			}
+		}
+	}
+	if len(input) != 81 || counts[".tga"] != 48 || counts[".txi"] != 32 || counts[".txt"] != 1 || total != 320870906 {
+		t.Fatal("unexpected inventory", counts, total)
+	}
+	parts, err := textureFolder(input, textureSets[:])
+	check(t, err)
+	var b bytes.Buffer
+	check(t, parts[0].transfer("", io.Discard, &b, nil))
+	row, err := metadata(b.Bytes())
+	check(t, err)
+	if row != (Entry{"ds-k1-2073", "Quanon's Ebon Hawk Interior", "1.0.0", true}) ||
+		!strings.Contains(b.String(), `authors = ["Quanon"]`) || !strings.Contains(b.String(), "redistributable = false") {
+		t.Fatal(b.String())
+	}
+	for i, p := range parts[1:] {
+		want := strings.ToLower(input[i].name)
+		if want != "readme.txt" {
+			want = "Override/" + want
+		}
+		if p.name != want || p.pinnedSHA256 == "" {
+			t.Fatal("unexpected texture destination or missing checksum", p.name)
+		}
+	}
+}
+
+// Supply the original flat directory, including readme.txt. Only the
+// temporary installation is modified.
+func TestOriginalQuanonEbonHawk(t *testing.T) {
+	src := os.Getenv("SPIRE_QUANON_TEST_DIR")
+	if src == "" {
+		t.Skip("requires local Quanon Ebon Hawk textures")
+	}
+	root := t.TempDir()
+	_, err := AddHawkPanels(root)
+	check(t, err)
+	row, err := Import(root, src)
+	check(t, err)
+	if row != (Entry{"ds-k1-2073", "Quanon's Ebon Hawk Interior", "1.0.0", true}) {
+		t.Fatal(row)
+	}
+	assertLayers := func(quanon bool) {
+		t.Helper()
+		layers, err := Layers(root)
+		check(t, err)
+		if strings.Contains(layers, row.ID) != quanon || strings.Contains(layers, HawkID) == quanon {
+			t.Fatalf("Quanon enabled=%v, got %s", quanon, layers)
+		}
+	}
+	assertLayers(true)
+	check(t, SetEnabled(root, row.ID, false))
+	assertLayers(false)
+	check(t, SetEnabled(root, row.ID, true))
+	assertLayers(true)
 }
 
 func TestBrunettePFHC01(t *testing.T) {
