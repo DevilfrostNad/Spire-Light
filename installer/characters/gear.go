@@ -23,6 +23,15 @@ func gearFamily(name, models, textures string) rule {
 	return rule{name, regexp.MustCompile(pattern), []string{"gear"}}
 }
 
+// IsWeaponBase reports whether an Override basename is a supported K1
+// weapon model component or diffuse texture, excluding TXI and extra maps.
+func IsWeaponBase(name string) bool {
+	name = strings.ToLower(name)
+	stem, ext, _ := strings.Cut(name, ".")
+	_, companion := companionBase(stem)
+	return !companion && ext != "txi" && classify("gear", "", name) == "weapons"
+}
+
 // Called only for a stem accepted by gearFamily. K1's three sizes of each
 // armour share one texture set (PMBCS, PMBCM, PMBCL all use PMBC01 etc.).
 // Model-only and texture-only replacements work, but never combine files

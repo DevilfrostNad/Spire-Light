@@ -60,7 +60,7 @@ func (r Result) String() string {
 	} else {
 		line += "\nПрозрачные слои — раздельно."
 	}
-	if r.Scene == Taris {
+	if r.Scene.measuresPoses() {
 		if r.Posed > 0 {
 			line += "\nРасчёт поз — " + number(r.PoseMS, 2) + " мс на кадр. В среднем поз на кадр — " + number(r.Posed, 1) + "."
 		} else {
@@ -410,7 +410,7 @@ func (scene Scene) readResult(folder string) (Result, error) {
 	}
 	fsr := end.Facts.FSR
 	var poseMS, posed float64
-	if scene == Taris {
+	if scene.measuresPoses() {
 		poseMS, posed = poseMeans(start.Facts.Characters, end.Facts.Characters, frames)
 	}
 	measured := start.sampleSize()

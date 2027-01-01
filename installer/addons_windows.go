@@ -146,6 +146,7 @@ func (h *hub) refreshMods() {
 		}
 		h.items = rows
 	}
+	h.put("blasterRifle", choose(h.packIndex(mods.BlasterRifleID) >= 0, "К отделке винтовки", "Добавить насечки"))
 	h.put("bastilaSuit", choose(h.packIndex(mods.BastilaSuitID) >= 0, "К костюму Бастилы", "Добавить рельеф"))
 	h.put("warDroid", choose(h.packIndex(mods.WarDroidID) >= 0, "К покрытию дроида", "Добавить покрытие"))
 	h.put("sithPlate", choose(h.packIndex(mods.SithPlateID) >= 0, "К броне ситхов", "Добавить броню"))

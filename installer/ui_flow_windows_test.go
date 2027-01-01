@@ -420,6 +420,14 @@ func TestSetupEXE(t *testing.T) {
 	control("STATIC", "Сначала скачайте «Форму Республики» в каталоге модов.")
 	findControl("BUTTON", "Мужская форма", false)
 	findControl("BUTTON", "Женская форма", false)
+	click("Добавить насечки")
+	click("Отключить")
+	click("Каталог модов")
+	click("Форма и броня")
+	click("К отделке винтовки")
+	button("Включить")
+	click("Каталог модов")
+	click("Форма и броня")
 	click("Добавить рельеф")
 	click("Отключить")
 	click("Каталог модов")
@@ -499,7 +507,25 @@ func TestSetupEXE(t *testing.T) {
 	control("STATIC", "Набережная Ахто. Камера направлена на воду у стены.")
 	click("Тарис")
 	control("STATIC", "Верхний город. Патруль и прохожие. Сюжетные события отключены.")
+	// Seed only this launcher's result label, without starting a GPU benchmark.
+	const emptyFrame = "Здесь появятся длительность кадра и результат замера."
+	frame := control("STATIC", emptyFrame)
+	const previous = "Предыдущий замер"
+	label := utf(previous)
+	ok, _, err := user32.NewProc("SendMessageTimeoutW").Call(frame, 0x0c, 0, uintptr(unsafe.Pointer(label)), 2, 1000, 0)
+	runtime.KeepAlive(label)
+	if ok == 0 || captionOf(frame) != previous {
+		t.Fatal("could not set the fixture's previous measurement", err)
+	}
+	click("Кантина")
+	control("STATIC", "Кантина Верхнего города Тариса.")
+	if captionOf(frame) != emptyFrame {
+		t.Fatal("cantina retained the previous scene's result")
+	}
+	click("Тарис")
+	control("STATIC", "Верхний город. Патруль и прохожие. Сюжетные события отключены.")
 	click("Дантуин")
+	control("STATIC", "Открытая равнина. Сравнивайте только замеры одной сцены.")
 	button("Запустить тест")
 	click("Обновления")
 	button("Проверить сейчас")

@@ -370,12 +370,27 @@ func (h *hub) doLight(action, folder string) {
 		}, nil
 	})
 }
+
+var speedScenes = [...]struct {
+	key   string
+	scene benchmark.Scene
+	width int
+	note  string
+}{
+	{"benchPlain", benchmark.Dantooine, 132, "Открытая равнина. Сравнивайте только замеры одной сцены."},
+	{"benchShip", benchmark.EndarSpire, 162, "Коридор с Траском и дымом. Сюжетные события отключены."},
+	{"benchBay", benchmark.Manaan, 122, "Набережная Ахто. Камера направлена на воду у стены."},
+	{"benchStreet", benchmark.Taris, 104, "Верхний город. Патруль и прохожие. Сюжетные события отключены."},
+	{"benchCantina", benchmark.Cantina, 126, "Кантина Верхнего города Тариса."},
+}
+
 func (h *hub) speedPage() {
 	h.head(speed, "Тест производительности", "5 с прогрева    /    8 с измерения    /    текущий профиль графики")
-	h.btn(speed, "benchPlain", "Дантуин", 264, 149, 162, 42, "", func() { h.selectScene(benchmark.Dantooine) })
-	h.btn(speed, "benchShip", "Эндар Спайр", 439, 149, 162, 42, "", func() { h.selectScene(benchmark.EndarSpire) })
-	h.btn(speed, "benchBay", "Манаан", 614, 149, 162, 42, "", func() { h.selectScene(benchmark.Manaan) })
-	h.btn(speed, "benchStreet", "Тарис", 789, 149, 161, 42, "", func() { h.selectScene(benchmark.Taris) })
+	x := 264
+	for _, item := range speedScenes {
+		h.btn(speed, item.key, item.scene.Name(), x, 149, item.width, 42, "", func() { h.selectScene(item.scene) })
+		x += item.width + 10
+	}
 	h.line(speed, "", "KJK отрисует сцену без окна игры. Подготовка может занять несколько минут.", 204)
 	h.line(speed, "", "VSync, генерация кадров и дополнительные карты света в тесте отключены.", 234)
 	h.line(speed, "", "Тест использует временные настройки и отдельную папку сохранений.", 264)
@@ -396,28 +411,19 @@ func (h *hub) selectScene(scene benchmark.Scene) {
 	h.benchScene = scene
 	h.clearMeasurement()
 	h.refreshScene()
-	for _, key := range []string{"benchPlain", "benchShip", "benchBay", "benchStreet"} {
-		invalidateWin.Call(h.fields[key], 0, 1)
+	for _, item := range speedScenes {
+		invalidateWin.Call(h.fields[item.key], 0, 1)
 	}
 }
 
 func (h *hub) refreshScene() {
-	ship := h.benchScene == benchmark.EndarSpire
-	h.active[h.fields["benchPlain"]] = h.benchScene == benchmark.Dantooine
-	bay := h.benchScene == benchmark.Manaan
-	h.active[h.fields["benchBay"]] = bay
-	h.active[h.fields["benchShip"]] = ship
-	street := h.benchScene == benchmark.Taris
-	h.active[h.fields["benchStreet"]] = street
-	if street {
-		h.put("note", "Верхний город. Патруль и прохожие. Сюжетные события отключены.")
-		return
+	for _, item := range speedScenes {
+		selected := h.benchScene == item.scene
+		h.active[h.fields[item.key]] = selected
+		if selected {
+			h.put("note", item.note)
+		}
 	}
-	if bay {
-		h.put("note", "Набережная Ахто. Камера направлена на воду у стены.")
-		return
-	}
-	h.put("note", choose(ship, "Коридор с Траском и дымом. Сюжетные события отключены.", "Открытая равнина. Сравнивайте только замеры одной сцены."))
 }
 
 func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progress func(int, string)) (benchmark.Result, error) {

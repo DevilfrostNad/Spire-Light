@@ -38,6 +38,12 @@ func ReplacesBastilaSuit(name string) bool {
 	return replacesModel(name, "p_bastilabb", "01")
 }
 
+// ReplacesBlasterRifle matches variant 001. The model and diffuse texture
+// share the numbered resource name, unlike character outfits.
+func ReplacesBlasterRifle(name string) bool {
+	return replacesModel(name, "w_blstrrfl_001", "")
+}
+
 // ReplacesHawkPanel checks only the models and textures carrying the
 // illuminated screens. Other Ebon Hawk resources can load independently.
 func ReplacesHawkPanel(name string) bool {
@@ -77,7 +83,7 @@ func stockTexture(name string) bool {
 // StockOptions allows individual stock materials in the runtime profile.
 // The zero value suppresses all stock materials without affecting other add-ons.
 type StockOptions struct {
-	Head, Uniform, Armor, WarDroid, Hawk, Suit bool
+	Head, Uniform, Armor, WarDroid, Hawk, Suit, Rifle bool
 }
 
 func (s StockOptions) allows(id string) bool {
@@ -94,6 +100,8 @@ func (s StockOptions) allows(id string) bool {
 		return s.Hawk
 	case BastilaSuitID:
 		return s.Suit
+	case BlasterRifleID:
+		return s.Rifle
 	}
 	return true
 }
@@ -179,6 +187,9 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			}
 			if wanted.Suit && ReplacesBastilaSuit(name) {
 				wanted.Suit = false
+			}
+			if wanted.Rifle && ReplacesBlasterRifle(name) {
+				wanted.Rifle = false
 			}
 			if wanted == noStock {
 				return wanted, nil

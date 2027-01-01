@@ -85,6 +85,10 @@ func (s session) allowStockWarDroid() bool {
 	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesWarDroid)
 }
 
+func (s session) allowStockBlasterRifle() bool {
+	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesBlasterRifle)
+}
+
 func (s session) allowStockBastilaSuit() bool {
 	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesBastilaSuit)
 }
@@ -138,8 +142,10 @@ func (s session) carthPlan() portraitPlan {
 // Use the inventory already recorded by the launcher. No user files are
 // scanned on the UI thread. Run checks the selected resources before use.
 func (s session) portraitPlan() portraitPlan {
-	i := s.effective()
-	p := portraitPlan{geometry: i.Geometry, people: i.detail.People, materials: i.portraits}
+	// The comparison stages only Trask's assets. A mesh for another
+	// character can pause People in the game but won't enter this profile.
+	people := s.base.Enhanced && s.p.Detail.People
+	p := portraitPlan{geometry: s.base.Enhanced && s.p.Geometry && !people, people: people, materials: s.p.Portraits && s.canUsePortraits()}
 	dir, prefix, files := s.portraitSource()
 	for rel := range files {
 		name, ok := strings.CutPrefix(rel, prefix)
@@ -148,6 +154,9 @@ func (s session) portraitPlan() portraitPlan {
 		}
 		name = strings.ToLower(name)
 		ext := filepath.Ext(name)
+		if ext == ".mdl" {
+			p.geometry, p.people = false, false
+		}
 		if ext == ".txi" || ext == ".mdx" {
 			continue
 		}
@@ -253,6 +262,21 @@ func modelResult(reset, motion bool, files map[string]string) string {
 		if strings.HasPrefix(name, "Override/") && strings.HasSuffix(name, "_slp.tga") {
 			masks++
 		}
+	}
+	if models, textures := weaponCounts(files); models+textures > 0 {
+		summary := fmt.Sprintf("Оружие · модели %d", models)
+		if models == 0 {
+			summary = fmt.Sprintf("Оружие · только текстуры %d", textures)
+		} else if textures > 0 {
+			summary += fmt.Sprintf(", ещё текстур %d", textures)
+		}
+		if masks > 0 {
+			summary += fmt.Sprintf(" · маски %d", masks)
+		}
+		if motion && profiles > 0 {
+			summary += fmt.Sprintf(" · мимика %d", profiles)
+		}
+		return summary
 	}
 	summary := fmt.Sprintf("Набор подключён. Масок — %d.", masks)
 	if !motion {

@@ -64,15 +64,21 @@ func (h *hub) changeDetail(change func(*modelDetail)) {
 
 func (h *hub) refreshDetail() {
 	available := h.s.base.Enhanced
+	detail, geometry := h.s.effectiveDetail()
+	paused := available && detail != h.s.p.Detail
 	var enabled uintptr
 	if available && !h.busy {
 		enabled = 1
 	}
 	for _, row := range detailRows {
-		on := available && *row.field(&h.s.p.Detail)
+		on := *row.field(&detail)
+		status := choose(on, "Вкл.", "Выкл.")
+		if !on && available && *row.field(&h.s.p.Detail) {
+			status = "Пауза"
+		}
 		b := h.fields[row.key]
 		h.active[b] = on
-		h.put(row.key, row.title+"   ·   "+choose(on, "Вкл.", "Выкл."))
+		h.put(row.key, row.title+"   ·   "+status)
 		enableWin.Call(b, enabled)
 	}
 	enableWin.Call(h.fields["detailAll"], enabled)
@@ -83,11 +89,20 @@ func (h *hub) refreshDetail() {
 	hint := "В лёгком режиме материалы Lite, в остальных — Full."
 	if !available {
 		note = "Для детализации нужна сборка движка Spire Light."
-	} else if h.s.p.Detail.People {
+	} else if detail.People {
 		h.active[h.fields["mesh"]] = false
 		h.put("mesh", "Замещено")
 		note = "Режим «Персонажи и одежда» заменил сглаживание. Настройка сохранена."
 		hint = "Для сглаживания отключите «Персонажи и одежда»."
+	} else if h.s.p.Geometry && !geometry {
+		h.active[h.fields["mesh"]] = false
+		h.put("mesh", "Пауза")
+		hint = "Сглаживание на паузе из-за замены моделей."
+	} else if h.s.p.Detail.People {
+		hint = "Детализация персонажей на паузе из-за замены."
+	}
+	if paused {
+		note = "Детализация групп с заменёнными моделями на паузе. Выбор сохранён."
 	}
 	h.put("detailNote", note)
 	h.put("detailHint", hint)

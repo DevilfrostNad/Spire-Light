@@ -147,6 +147,23 @@ func TestGearIsolation(t *testing.T) {
 	}
 }
 
+func TestIsWeaponBase(t *testing.T) {
+	for _, name := range []string{"W_BlstrRfl_001.MDL", "w_blstrrfl_001.mdx", "w_hvrptbltr_002.tpc", "w_vbroswrd_006.tga"} {
+		if !IsWeaponBase(name) {
+			t.Error(name)
+		}
+	}
+	for _, name := range []string{
+		"w_blstrrfl_001.TXI", "W_BlstrRfl_001_RM.TGA", "w_blstrrfl_001_e.tpc",
+		"w_blstrrfl_001_n.tga", "w_blstrrfl_001_h.tga", "w_blstrrfl_006.mdl",
+		"w_lghtsbr_001.tga", "c_drdwar04.tga", "sub/w_blstrrfl_001.mdl",
+	} {
+		if IsWeaponBase(name) {
+			t.Error(name)
+		}
+	}
+}
+
 func TestGearSourceFolders(t *testing.T) {
 	for _, parent := range []string{"kotor ii", "k2 only", "swkotor2/override", "mods/the sith lords",
 		"tsl", "tslpatcher", "tslpatchdata", "tslrcm", "__macosx", "backup", "backup_001", ".old", "hidden.", "hidden "} {

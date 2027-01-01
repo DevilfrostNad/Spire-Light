@@ -42,6 +42,7 @@ const (
 	Manaan
 	Taris
 	Smoke // Local colour test, no timing result.
+	Cantina
 )
 
 const (
@@ -67,6 +68,8 @@ func (s Scene) Name() string {
 		return "Манаан"
 	case Taris:
 		return "Тарис"
+	case Cantina:
+		return "Кантина"
 	default:
 		return ""
 	}
@@ -82,8 +85,13 @@ func (s Scene) module() string {
 	if s == Taris {
 		return "tar_m02ac"
 	}
+	if s == Cantina {
+		return "tar_m02ae"
+	}
 	return "danm14aa"
 }
+
+func (s Scene) measuresPoses() bool { return s == Taris || s == Cantina }
 
 // Keep simulation running through the sample. The initial conversation
 // would override the corridor camera, so walk the module without scripts.
@@ -93,14 +101,17 @@ func (s Scene) arguments(profile, size string) []string {
 		return append(args, "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "15s yaw 0", "--headless", "--size", size, "--cmds", green.Script())
 	}
 	camera := "163.2 139.3 2.4 90 -5 40"
-	if s == Manaan {
+	switch s {
+	case Manaan:
 		camera = "7.5 -1.5 61.3 -125 -56 55"
-	}
-	if s == EndarSpire || s == Taris {
+	case EndarSpire:
 		camera = "21.35 20.25 0.08 13 -4 38"
-		if s == Taris {
-			camera = "188 101 1.65 180 -4 57"
-		}
+	case Taris:
+		camera = "188 101 1.65 180 -4 57"
+	case Cantina:
+		camera = "110 116.5 1.65 180 -5 75"
+	}
+	if s == EndarSpire || s.measuresPoses() {
 		args = append(args, "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0")
 	}
 	script := fmt.Sprintf("wait world; camera %s; dump ready; wait %ds; dump start; wait %ds; dump end; quit", camera, warmup, measure)

@@ -94,6 +94,25 @@ func TestPortraitSourceSelection(t *testing.T) {
 	}
 }
 
+func TestTraskComparisonPausesOnlyForStagedMeshes(t *testing.T) {
+	s := session{base: installation{Enhanced: true}}
+	s.p.Characters, s.p.LocalModels, s.p.Geometry = true, true, true
+	s.p.ModelFiles = map[string]string{"Override/p_carthh.mdl": "m", "Override/n_repsold01.tga": "t"}
+	for _, people := range []bool{false, true} {
+		s.p.Detail.People = people
+		if p := s.portraitPlan(); !p.uniform || p.geometry == people || p.people != people {
+			t.Fatal("unrelated replacement changed an isolated comparison", p)
+		}
+		for _, name := range []string{"Override/N_TraskH.mdl", "Override/n_repsold.mdl"} {
+			s.p.ModelFiles[name] = "m"
+			if p := s.portraitPlan(); p.geometry || p.people || !p.uniform {
+				t.Fatal("staged replacement would be smoothed", p)
+			}
+			delete(s.p.ModelFiles, name)
+		}
+	}
+}
+
 func TestCarthSourceSelection(t *testing.T) {
 	s := session{root: t.TempDir(), base: installation{Enhanced: true, Models: true, Files: map[string]string{}}}
 	s.p.Geometry, s.p.Detail.People, s.p.Portraits = true, true, true
@@ -513,6 +532,43 @@ func TestBastilaSuitSessionLayersAndReport(t *testing.T) {
 	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
 	check(on, true)
 	testOK(t, mods.SetEnabled(s.root, mods.BastilaSuitID, false))
+	check("", true)
+}
+
+func TestBlasterRifleSessionLayersAndReport(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	_, err := mods.AddBlasterRifle(s.root)
+	testOK(t, err)
+	_, err = mods.AddSithPlate(s.root)
+	testOK(t, err)
+	const on = "Отделка винтовки включена"
+	const paused = "Отделка винтовки на паузе. Нужна исходная бластерная винтовка 001"
+	const lighting = "Отделка винтовки на паузе. Нужны улучшенное освещение и PBR"
+	check := stockLayerCheck(t, &s, mods.BlasterRifleID, "Отделка винтовки", on)
+	checkStockPBRModes(t, &s, check, on, paused, lighting)
+
+	s.p.LocalModels, s.p.Characters = true, true
+	s.p.ModelFiles = map[string]string{"Override/w_blstrrfl_002.mdl": "another rifle"}
+	putTest(t, filepath.Join(s.root, localPack, "Override/w_blstrrfl_002.mdl"), "fixture")
+	check(on, true)
+	for _, name := range []string{"Override/W_BlstrRfl_001_N.TGA", "Override/w_blstrrfl_001_rm.tga"} {
+		s.p.ModelFiles = map[string]string{name: "replacement"}
+		putTest(t, filepath.Join(s.root, localPack, name), "fixture")
+		check(paused, true)
+	}
+	s.p.LocalModels, s.base.Models = false, true
+	s.base.Files = map[string]string{strings.TrimPrefix(modelDir, "App/") + "/Override/W_BlstrRfl_001.mdl": "model"}
+	putTest(t, filepath.Join(s.root, modelDir, "Override/W_BlstrRfl_001.mdl"), "fixture")
+	check(paused, true)
+	s.p.Characters = false
+	check(on, true)
+	replacement := importTextureReplacement(t, s.root, "W_BlstrRfl_001.tga")
+	check(paused, true)
+	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
+	check(on, true)
+	testOK(t, mods.SetEnabled(s.root, mods.BlasterRifleID, false))
 	check("", true)
 }
 

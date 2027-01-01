@@ -131,10 +131,7 @@ func (s session) effective() installation {
 	i.guardTransparency = s.layerGuard()
 	i.edges = s.edgeFilters()
 	i.motion = s.motionOptions()
-	if i.Enhanced {
-		i.detail = s.p.Detail
-	}
-	i.Geometry = s.p.Geometry && i.Enhanced && !i.detail.People
+	i.detail, i.Geometry = s.effectiveDetail()
 	i.portraits = s.p.Portraits && s.canUsePortraits()
 	return i
 }
@@ -290,6 +287,9 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 		case mods.WarDroidID:
 			title, original, active = "Покрытие боевого дроида", "Нужна исходная модель с текстурой 04", "включено для исходной модели K1 с текстурой 04."
 			available = stock.WarDroid
+		case mods.BlasterRifleID:
+			title, original, active = "Отделка винтовки", "Нужна исходная бластерная винтовка 001", "включена для исходного варианта 001."
+			available = stock.Rifle
 		case mods.BastilaSuitID:
 			title, original, active = "Отделка костюма Бастилы", "Нужен исходный костюм с текстурой 01", "включена для исходного костюма K1."
 			available = stock.Suit
@@ -322,6 +322,7 @@ func (s session) stockOptions(enabled map[string]bool) mods.StockOptions {
 		Uniform:  use(mods.RepublicTrimID) && s.allowStockUniform(),
 		Armor:    use(mods.SithPlateID) && s.allowStockArmor(),
 		WarDroid: use(mods.WarDroidID) && s.allowStockWarDroid(),
+		Rifle:    use(mods.BlasterRifleID) && s.allowStockBlasterRifle(),
 		Suit:     use(mods.BastilaSuitID) && s.allowStockBastilaSuit(),
 		Hawk:     use(mods.HawkID) && s.allowStockHawk(),
 	}

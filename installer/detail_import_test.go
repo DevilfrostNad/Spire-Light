@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -56,4 +58,66 @@ func TestReplacementGroups(t *testing.T) {
 	if d.flag() != "people,weapons" {
 		t.Fatal(d)
 	}
+}
+
+func TestEffectiveDetailFollowsActiveImport(t *testing.T) {
+	prefix := strings.TrimPrefix(modelDir, "App/") + "/Override/"
+	all := modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
+	s := session{
+		base: installation{Enhanced: true, Models: true, Files: map[string]string{
+			prefix + "P_BastilaBB.mdl":                "clothing",
+			prefix + "n_sithsoldier.mdl":              "armor",
+			"Mods/other/Override/w_blstrpstl_001.mdl": "unrelated",
+		}},
+		p: preferences{Geometry: true, Detail: all, ModelFiles: map[string]string{
+			"Override/P_CarthH.MDL":        "head",
+			"Override/C_DrdProt.mdl":       "droid",
+			"Override/w_blstrpstl_001.tga": "texture",
+		}},
+	}
+	check := func(want string, geometry bool) {
+		t.Helper()
+		requested, smoothing := s.p.Detail, s.p.Geometry
+		i := s.effective()
+		if i.detail.flag() != want || i.Geometry != geometry {
+			t.Fatalf("got %s, smoothing=%v, want %s, smoothing=%v", i.detail.flag(), i.Geometry, want, geometry)
+		}
+		env := i.environment(s.root)
+		mode := "off"
+		if geometry {
+			mode = "on"
+		}
+		if !slices.Contains(env, "KJK_SPIRE_DETAIL="+want) || !slices.Contains(env, "KJK_SPIRE_MODELS="+mode) {
+			t.Fatal("effective settings did not reach KJK")
+		}
+		if s.p.Detail != requested || s.p.Geometry != smoothing {
+			t.Fatal("launch changed saved detail preferences")
+		}
+	}
+	check(all.flag(), false)
+	s.p.Characters = true
+	check("weapons,droids", false)
+	s.p.LocalModels = true
+	check("armor,weapons", false)
+	s.p.Characters = false
+	check(all.flag(), false)
+	s.p.Detail = modelDetail{}
+	check("off", true)
+	s.p.Characters = true
+	check("off", false) // An imported head also blocks basic smoothing alone.
+	s.p.Detail = all
+	check("armor,weapons", false)
+	s.p.ModelFiles = map[string]string{
+		"Override/p_carthh01.tga": "texture", "Override/p_carthh01_slp.tga": "mask",
+		"models/p_carthh.toml": "motion", "Override/p_carthh.mdx": "sidecar",
+	}
+	check(all.flag(), false)
+	s.p.Detail.People = false
+	check("armor,weapons,droids", true)
+	s.p.ModelFiles["Override/w_blstrpstl_001.mdl"] = "weapon"
+	check("armor,droids", true)
+	s.p.LocalModels = false
+	check("weapons,droids", false)
+	s.p.Characters = false
+	check("armor,weapons,droids", true)
 }

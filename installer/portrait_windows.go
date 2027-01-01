@@ -94,31 +94,35 @@ func (h *hub) capturePortrait() {
 }
 
 func (h *hub) uniformPage() {
-	h.head(uniforms, "Одежда, броня и дроиды", "Улучшенный свет и PBR   ·   При замене модели или её текстуры отделка отключается")
-	h.txt(uniforms, "", "Форма Республики", 264, 139, 430, 25, 18, snow, true)
-	h.txt(uniforms, "", "Наплечники, пояс и наручи мужской формы.", 264, 163, 435, 25, 16, soft, false)
-	h.btn(uniforms, "republicTrim", "", 714, 142, 236, 43, "", func() {
+	h.head(uniforms, "Экипировка и дроиды", "Улучшенный свет и PBR   ·   Замена модели или текстуры отключает её отделку")
+	h.txt(uniforms, "", "Форма Республики", 264, 136, 430, 25, 18, snow, true)
+	h.txt(uniforms, "", "Наплечники, пояс и наручи мужской формы.", 264, 160, 435, 25, 16, soft, false)
+	h.btn(uniforms, "republicTrim", "", 714, 139, 236, 43, "", func() {
 		h.localPack(mods.RepublicTrimID, mods.AddRepublicTrim, "Готовим отделку формы…", "Отделка для исходной формы. Статус в отчёте о конфликтах.")
 	})
-	h.txt(uniforms, "", "Броня ситхов", 264, 193, 430, 25, 18, snow, true)
-	h.txt(uniforms, "", "Блики на пластинах и шлеме солдат, вариант 03.", 264, 217, 435, 25, 16, soft, false)
-	h.btn(uniforms, "sithPlate", "", 714, 196, 236, 43, "", func() {
+	h.txt(uniforms, "", "Броня ситхов", 264, 187, 430, 25, 18, snow, true)
+	h.txt(uniforms, "", "Блики на пластинах и шлеме солдат, вариант 03.", 264, 211, 435, 25, 16, soft, false)
+	h.btn(uniforms, "sithPlate", "", 714, 190, 236, 43, "", func() {
 		h.localPack(mods.SithPlateID, mods.AddSithPlate, "Готовим материал брони…", "Броня для варианта 03. Статус в отчёте о конфликтах.")
 	})
-	h.txt(uniforms, "", "Боевой дроид", 264, 247, 430, 25, 18, snow, true)
-	h.txt(uniforms, "", "Панели и шарниры стражей Дантуина, вариант 04.", 264, 271, 445, 25, 16, soft, false)
-	h.btn(uniforms, "warDroid", "", 714, 250, 236, 43, "", func() {
+	h.txt(uniforms, "", "Боевой дроид", 264, 238, 430, 25, 18, snow, true)
+	h.txt(uniforms, "", "Панели и шарниры стражей Дантуина, вариант 04.", 264, 262, 445, 25, 16, soft, false)
+	h.btn(uniforms, "warDroid", "", 714, 241, 236, 43, "", func() {
 		h.localPack(mods.WarDroidID, mods.AddWarDroid, "Готовим покрытие дроида…", "Покрытие для варианта 04. Статус в отчёте о конфликтах.")
 	})
-	h.txt(uniforms, "", "Костюм Бастилы", 264, 301, 430, 25, 18, snow, true)
-	h.txt(uniforms, "", "Рельеф ткани, кожаных вставок и отделка пояса.", 264, 325, 445, 25, 16, soft, false)
-	h.btn(uniforms, "bastilaSuit", "", 714, 304, 236, 43, "", func() {
+	h.txt(uniforms, "", "Костюм Бастилы", 264, 289, 430, 25, 18, snow, true)
+	h.txt(uniforms, "", "Рельеф ткани, кожаных вставок и отделка пояса.", 264, 313, 445, 25, 16, soft, false)
+	h.btn(uniforms, "bastilaSuit", "", 714, 292, 236, 43, "", func() {
 		h.localPack(mods.BastilaSuitID, mods.AddBastilaSuit, "Готовим отделку костюма…", "Отделка костюма Бастилы. Статус в отчёте о конфликтах.")
 	})
-	h.sub(uniforms, "Republic Soldier Fix    ·    JCarter426", 355)
-	h.txt(uniforms, "uniformStatus", "", 264, 382, 686, 30, 18, ice, true)
-	h.line(uniforms, "", "Мужская форма на Траске, женская на солдате. Мод можно оставить выключенным.", 415)
-	h.line(uniforms, "", "Сохранения и профиль не меняются. Три запуска KJK. Отчёт откроется в браузере.", 445)
+	h.txt(uniforms, "", "Бластерная винтовка", 264, 340, 430, 25, 18, snow, true)
+	h.txt(uniforms, "", "Рельеф корпуса и матовая рукоять, вариант 001.", 264, 364, 445, 25, 16, soft, false)
+	h.btn(uniforms, "blasterRifle", "", 714, 343, 236, 43, "", func() {
+		h.localPack(mods.BlasterRifleID, mods.AddBlasterRifle, "Готовим отделку винтовки…", "Отделка для варианта 001. Статус в отчёте о конфликтах.")
+	})
+	h.sub(uniforms, "Republic Soldier Fix    ·    JCarter426", 394)
+	h.txt(uniforms, "uniformStatus", "", 264, 419, 686, 28, 17, ice, true)
+	h.line(uniforms, "", "Сравнение формы на Траске и солдате. Профиль и сохранения не меняются.", 450)
 	h.btn(uniforms, "", "К каталогу", 264, 491, 172, 42, "", func() { h.show(catalog) })
 	h.btn(uniforms, "compareMale", "Мужская форма", 448, 491, 245, 42, "accent", func() { h.captureModel(compare.Trask, compare.MaleUniform) })
 	h.btn(uniforms, "compareFemale", "Женская форма", 705, 491, 245, 42, "accent", func() { h.captureModel(compare.Trask, compare.FemaleUniform) })

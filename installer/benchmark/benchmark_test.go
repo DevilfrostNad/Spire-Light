@@ -51,9 +51,14 @@ func fakePlayer(mode string) int {
 			return 42
 		}
 	}
-	if strings.HasPrefix(mode, "street") {
-		want = []string{"--profile", filepath.Join(root, "профиль 1.toml"), "play", "--stage", "tar_m02ac", "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0", "--headless", "--size", "2560x1440",
-			"--cmds", "wait world; camera 188 101 1.65 180 -4 57; dump ready; wait 5s; dump start; wait 8s; dump end; quit"}
+	area, issue, _ := strings.Cut(mode, "-")
+	if area == "street" || area == "cantina" {
+		stage, camera := "tar_m02ac", "188 101 1.65 180 -4 57"
+		if area == "cantina" {
+			stage, camera = "tar_m02ae", "110 116.5 1.65 180 -5 75"
+		}
+		want = []string{"--profile", filepath.Join(root, "профиль 1.toml"), "play", "--stage", stage, "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0", "--headless", "--size", "2560x1440",
+			"--cmds", "wait world; camera " + camera + "; dump ready; wait 5s; dump start; wait 8s; dump end; quit"}
 	}
 	if !slices.Equal(os.Args[1:], want) {
 		return 11
@@ -112,19 +117,25 @@ func fakePlayer(mode string) int {
 		return 16
 	}
 	first, last := before, after
-	if strings.HasPrefix(mode, "street") {
-		first = strings.Replace(first, "DANM14AA", "TAR_M02AC", 1)
-		last = strings.Replace(last, "danm14aa", "tar_m02ac", 1)
+	if area == "street" || area == "cantina" {
+		stage, other := "tar_m02ac", "tar_m02ae"
+		if area == "cantina" {
+			stage, other = other, stage
+		}
+		first = strings.Replace(first, "DANM14AA", strings.ToUpper(stage), 1)
+		last = strings.Replace(last, "danm14aa", stage, 1)
 		first = strings.Replace(first, `"sim":`, `"characters":{"pose_frames":110,"posed_sum":1020,"pose_ms_sum":330.5},"sim":`, 1)
 		last = strings.Replace(last, `"sim":`, `"characters":{"pose_frames":511,"posed_sum":5832,"pose_ms_sum":1132.5},"sim":`, 1)
-		switch mode {
-		case "street-wrong":
-			first = before
-		case "street-absent":
+		switch issue {
+		case "wrong":
+			first = strings.Replace(first, strings.ToUpper(stage), other, 1)
+		case "wrong-end":
+			last = strings.Replace(last, stage, other, 1)
+		case "absent":
 			last = strings.Replace(last, `"posed_sum":5832,`, "", 1)
-		case "street-short":
+		case "short":
 			last = strings.Replace(last, `"pose_frames":511`, `"pose_frames":510`, 1)
-		case "street-reset":
+		case "reset":
 			last = strings.Replace(last, `"pose_ms_sum":1132.5`, `"pose_ms_sum":130.5`, 1)
 		}
 	}
@@ -337,23 +348,41 @@ func TestAcademyProfile(t *testing.T) {
 	}
 }
 
+func TestSceneIDs(t *testing.T) {
+	for id, scene := range []Scene{Dantooine, EndarSpire, Manaan, Taris, Smoke, Cantina} {
+		if int(scene) != id {
+			t.Errorf("%s has ID %d, want %d", scene.Name(), scene, id)
+		}
+	}
+}
+
 func TestTaris(t *testing.T) {
-	for _, mode := range []string{"street", "street-wrong", "street-absent", "street-short", "street-reset"} {
+	checkPoseScene(t, Taris, "street", "Тарис")
+}
+
+func TestCantina(t *testing.T) {
+	checkPoseScene(t, Cantina, "cantina", "Кантина")
+}
+
+func checkPoseScene(t *testing.T, scene Scene, area, title string) {
+	t.Helper()
+	for _, issue := range []string{"", "-wrong", "-wrong-end", "-absent", "-short", "-reset"} {
+		mode := area + issue
 		t.Run(mode, func(t *testing.T) {
 			c := fixture(t, mode)
-			c.Scene = Taris
+			c.Scene = scene
 			r, err := Run(context.Background(), c, nil)
-			if mode == "street-wrong" {
-				if err == nil || r != (Result{}) {
-					t.Fatal("wrong module accepted")
+			if issue == "-wrong" || issue == "-wrong-end" {
+				if err == nil || !strings.Contains(err.Error(), "«"+title+"»") || r != (Result{}) {
+					t.Fatal("expected module mismatch", r, err)
 				}
 				return
 			}
-			if err != nil || r.Scene != Taris || r.FPS != 50 || !strings.HasPrefix(r.String(), "Тарис · ") {
+			if err != nil || r.Scene != scene || r.FPS != 50 || !strings.HasPrefix(r.String(), title+" · ") {
 				t.Fatal(r, err)
 			}
-			if mode == "street" {
-				if r.PoseMS != 2 || r.Posed != 12 || !strings.Contains(r.String(), "2,00 мс на кадр") {
+			if issue == "" {
+				if r.Frames != 401 || r.PoseMS != 2 || r.Posed != 12 || !strings.Contains(r.String(), "2,00 мс на кадр") || !strings.Contains(r.String(), "поз на кадр — 12,0") {
 					t.Fatal(r)
 				}
 			} else if r.PoseMS != 0 || r.Posed != 0 || !strings.Contains(r.String(), "не подтвердил расчёт поз") {
