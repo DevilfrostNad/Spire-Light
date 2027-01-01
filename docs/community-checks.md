@@ -90,7 +90,7 @@ python check_textures.py classic-beam profiles base beam off
 
 ## Интерьер Quanon
 
-В сборке из исходников выберите **Моды → Из папки…** и укажите распакованный каталог `Qs_EbonHawk_Int_Upscaled` из [основного архива Quanon 1.0.0](https://deadlystream.com/files/file/2073-quanons-ebon-hawk-interior-upscaled-textures/). SHA-256 файла `Qs_EbonHawk_Int_Upscaled.7z` в испытании — `ff00ffbec1076d2967bab7cf6c61e7d70bd6d72f11fe341074e8e6dfda002a7a`.
+В [Preview 2](preview-1.5-2.md) выберите **Моды → Из папки…** и укажите распакованный каталог `Qs_EbonHawk_Int_Upscaled` из [основного архива Quanon 1.0.0](https://deadlystream.com/files/file/2073-quanons-ebon-hawk-interior-upscaled-textures/). SHA-256 файла `Qs_EbonHawk_Int_Upscaled.7z` в испытании — `ff00ffbec1076d2967bab7cf6c61e7d70bd6d72f11fe341074e8e6dfda002a7a`.
 
 В папке должны быть 48 TGA, 32 TXI и исходный `Readme.txt`. На локальную копию понадобится 306 МиБ. Не добавляйте в неё файлы из `NormalMaps.7z` или замены неба. При активном наборе Quanon лаунчер пропускает [подсветку приборов](preview-1.5-2.md#приборы-эбенового-ястреба) из-за замены трёх экранов. Проверили возврат подсветки при отключении набора и повторный импорт в отдельной временной установке. Сами файлы распространяет автор.
 
