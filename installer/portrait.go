@@ -85,14 +85,31 @@ func (s session) allowStockWarDroid() bool {
 	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesWarDroid)
 }
 
+// Instrument emission works with both enhanced lighting modes, even
+// without PBR, character improvements or an extra shader directory.
+func (s session) canUseHawkPanels() bool {
+	return s.base.Enhanced && s.enhancedLight()
+}
+
+func (s session) allowStockHawk() bool {
+	return s.canUseHawkPanels() && s.stockModelAvailable(mods.ReplacesHawkPanel)
+}
+
 func (s session) stockModelAvailable(replaces func(string) bool) bool {
 	if s.p.K1R || (s.p.Russian && s.p.UseOverride) {
 		return false
 	}
-	_, prefix, files := s.portraitSource()
-	for rel := range files {
-		if name, ok := strings.CutPrefix(rel, prefix); ok && replaces(name) {
-			return false
+	// Check only active built-in packs, including the selected ship
+	// variant. Local packs record paths relative to their own folder.
+	for _, pack := range s.profilePacks() {
+		prefix, files := strings.TrimPrefix(pack.Path, "App/")+"/Override/", s.base.Files
+		if pack.Path == localPack {
+			prefix, files = "Override/", s.p.ModelFiles
+		}
+		for rel := range files {
+			if name, ok := strings.CutPrefix(rel, prefix); ok && replaces(name) {
+				return false
+			}
 		}
 	}
 	return true

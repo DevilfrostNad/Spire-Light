@@ -154,6 +154,7 @@ func (h *hub) refreshMods() {
 	h.put("valleyHaze", choose(h.packIndex(mods.ValleyID) >= 0, "К пакету Коррибана", "Добавить Коррибан"))
 	h.put("duneHaze", choose(h.packIndex(mods.DunesID) >= 0, "К пакету Татуина", "Добавить Татуин"))
 	h.put("walkwayLight", choose(h.packIndex(mods.WalkwayID) >= 0, "К свету на помосте", "Добавить помост"))
+	h.put("hawkPanels", choose(h.packIndex(mods.HawkID) >= 0, "К приборам", "Добавить приборы"))
 	h.put("shadeLight", choose(h.packIndex(mods.ShadeID) >= 0, "К свету в лесу", "Добавить лес"))
 	h.put("passagePack", choose(h.packIndex(mods.PassageID) >= 0, "К свету у лифта", "Добавить свет"))
 	allowed := func(k string, ok bool) {

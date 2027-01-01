@@ -32,12 +32,26 @@ func ReplacesWarDroid(name string) bool {
 	return replacesModel(name, "c_drdwar", "04")
 }
 
+// ReplacesHawkPanel checks only the models and textures carrying the
+// illuminated screens. Other Ebon Hawk resources can load independently.
+func ReplacesHawkPanel(name string) bool {
+	name = strings.ToLower(name)
+	if part, ok := strings.CutPrefix(name, "m12aa_01"); ok {
+		ext := filepath.Ext(part)
+		room := strings.TrimSuffix(part, ext)
+		return (ext == ".mdl" || ext == ".mdx") && len(room) == 1 && strings.Contains("bcdfghijkmnop", room)
+	}
+	return replacesTexture(name, "leh_scre01") || replacesTexture(name, "leh_scre02") ||
+		replacesTexture(name, "leh_scre03") || replacesTexture(name, "leh_panel01")
+}
+
 func replacesModel(name, model, variant string) bool {
 	name = strings.ToLower(name)
-	if name == model+".mdl" || name == model+".mdx" {
-		return true
-	}
-	if suffix, ok := strings.CutPrefix(name, model+variant); ok && stockTexture(name) {
+	return name == model+".mdl" || name == model+".mdx" || replacesTexture(name, model+variant)
+}
+
+func replacesTexture(name, base string) bool {
+	if suffix, ok := strings.CutPrefix(name, base); ok && stockTexture(name) {
 		switch strings.TrimSuffix(suffix, filepath.Ext(name)) {
 		case "", "_n", "_rm", "_h", "_e", "_slp", "_b", "_bump", "b", "n", "bump":
 			return true
@@ -55,9 +69,9 @@ func stockTexture(name string) bool {
 }
 
 // StockOptions allows individual stock materials in the runtime profile.
-// The zero value suppresses all four without affecting other add-ons.
+// The zero value suppresses all stock materials without affecting other add-ons.
 type StockOptions struct {
-	Head, Uniform, Armor, WarDroid bool
+	Head, Uniform, Armor, WarDroid, Hawk bool
 }
 
 func (s StockOptions) allows(id string) bool {
@@ -70,6 +84,8 @@ func (s StockOptions) allows(id string) bool {
 		return s.Armor
 	case WarDroidID:
 		return s.WarDroid
+	case HawkID:
+		return s.Hawk
 	}
 	return true
 }
@@ -77,30 +93,38 @@ func (s StockOptions) allows(id string) bool {
 // StockHeadAvailable checks other active add-ons even before the local
 // hair pack is installed. The launcher checks built-in layers separately.
 func StockHeadAvailable(root string, full bool) (bool, error) {
-	stock, err := queryStock(root, full, StockOptions{Head: true})
+	stock, err := StockAvailable(root, full, StockOptions{Head: true})
 	return stock.Head, err
 }
 
 // StockUniformAvailable checks the original male Republic uniform without
 // requiring the local trim pack to be installed.
 func StockUniformAvailable(root string, full bool) (bool, error) {
-	stock, err := queryStock(root, full, StockOptions{Uniform: true})
+	stock, err := StockAvailable(root, full, StockOptions{Uniform: true})
 	return stock.Uniform, err
 }
 
 // StockArmorAvailable also works before the local armor pack is installed.
 func StockArmorAvailable(root string, full bool) (bool, error) {
-	stock, err := queryStock(root, full, StockOptions{Armor: true})
+	stock, err := StockAvailable(root, full, StockOptions{Armor: true})
 	return stock.Armor, err
 }
 
 // StockWarDroidAvailable checks replacements even before pack installation.
 func StockWarDroidAvailable(root string, full bool) (bool, error) {
-	stock, err := queryStock(root, full, StockOptions{WarDroid: true})
+	stock, err := StockAvailable(root, full, StockOptions{WarDroid: true})
 	return stock.WarDroid, err
 }
 
-func queryStock(root string, full bool, wanted StockOptions) (StockOptions, error) {
+// StockHawkAvailable checks the original cockpit screens and panels.
+func StockHawkAvailable(root string, full bool) (bool, error) {
+	stock, err := StockAvailable(root, full, StockOptions{Hawk: true})
+	return stock.Hawk, err
+}
+
+// StockAvailable checks all requested materials against active add-ons in
+// one catalog read, regardless of which stock packs are installed.
+func StockAvailable(root string, full bool, wanted StockOptions) (StockOptions, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	dir, err := library(root, false)
@@ -141,6 +165,9 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			}
 			if wanted.WarDroid && ReplacesWarDroid(name) {
 				wanted.WarDroid = false
+			}
+			if wanted.Hawk && ReplacesHawkPanel(name) {
+				wanted.Hawk = false
 			}
 			if wanted == noStock {
 				return wanted, nil

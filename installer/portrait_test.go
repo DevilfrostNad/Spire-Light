@@ -406,6 +406,24 @@ func TestSithPlateWithStockAndCustomModels(t *testing.T) {
 	}
 }
 
+// Compare the runtime layer list and report while an independent material
+// is also enabled. A replacement must suppress only the matching layer.
+func stockLayerCheck(t *testing.T, s *session, id, title, on string) func(string, bool) {
+	t.Helper()
+	return func(status string, armor bool) {
+		t.Helper()
+		extra, err := s.addonLayers()
+		testOK(t, err)
+		report, err := s.overlapReport(context.Background())
+		testOK(t, err)
+		if strings.Contains(extra, id) != (status == on) ||
+			strings.Contains(extra, mods.SithPlateID) != armor || strings.Contains(report, "Броня ситхов включена") != armor ||
+			!strings.Contains(report, status) || (status == "" && strings.Contains(report, title)) {
+			t.Fatalf("want %q, armor=%v, got %s\n%s", status, armor, extra, report)
+		}
+	}
+}
+
 func TestWarDroidSessionLayersAndReport(t *testing.T) {
 	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
 		"display.lighting": "enhanced", "display.pbr": "true",
@@ -417,18 +435,7 @@ func TestWarDroidSessionLayersAndReport(t *testing.T) {
 	const on = "Покрытие боевого дроида включено"
 	const paused = "Покрытие боевого дроида на паузе. Нужна исходная модель с текстурой 04"
 	const lighting = "Покрытие боевого дроида на паузе. Нужны улучшенное освещение и PBR"
-	check := func(status string, armor bool) {
-		t.Helper()
-		extra, err := s.addonLayers()
-		testOK(t, err)
-		report, err := s.overlapReport(context.Background())
-		testOK(t, err)
-		if strings.Contains(extra, mods.WarDroidID) != (status == on) ||
-			strings.Contains(extra, mods.SithPlateID) != armor || !strings.Contains(report, status) ||
-			(status == "" && strings.Contains(report, "Покрытие боевого дроида")) {
-			t.Fatalf("want %q, armor=%v, got %s\n%s", status, armor, extra, report)
-		}
-	}
+	check := stockLayerCheck(t, &s, mods.WarDroidID, "Покрытие боевого дроида", on)
 	check(on, true) // Portraits are optional for material maps.
 	s.p.K1R = true
 	check(paused, false)
@@ -459,10 +466,20 @@ func TestWarDroidSessionLayersAndReport(t *testing.T) {
 	check(on, true)
 
 	// A separate add-on is checked by mods, outside the character inventory.
+	replacement := importTextureReplacement(t, s.root, "C_DrdWar04.tga")
+	check(paused, true)
+	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
+	check(on, true)
+	testOK(t, mods.SetEnabled(s.root, mods.WarDroidID, false))
+	check("", true)
+}
+
+func importTextureReplacement(t *testing.T, root, texture string) mods.Entry {
+	t.Helper()
 	dir := t.TempDir()
 	putTest(t, filepath.Join(dir, "mod.toml"), `[mod]
-id="droid-replacement"
-name="Droid Replacement"
+id="texture-replacement"
+name="Texture Replacement"
 version="1.0.0"
 game="k1"
 engine_api="0.4"
@@ -471,13 +488,69 @@ tier=1
 assets=true
 `)
 	pixel := []byte{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0, 16, 32, 64}
-	putTest(t, filepath.Join(dir, "Override/C_DrdWar04.tga"), string(pixel))
-	replacement, err := mods.Import(s.root, dir)
+	putTest(t, filepath.Join(dir, "Override", texture), string(pixel))
+	replacement, err := mods.Import(root, dir)
 	testOK(t, err)
+	return replacement
+}
+
+func TestHawkSessionLayersAndReport(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "false",
+	}}
+	_, err := mods.AddHawkPanels(s.root)
+	testOK(t, err)
+	_, err = mods.AddSithPlate(s.root)
+	testOK(t, err)
+	const on = "Подсветка приборов включена"
+	const paused = "Подсветка приборов на паузе. Нужны исходные экраны и панели"
+	const lighting = "Подсветка приборов на паузе. Нужно улучшенное освещение."
+	check := stockLayerCheck(t, &s, mods.HawkID, "Подсветка приборов", on)
+	check(on, false)
+	s.settings["display.lighting"] = "classic"
+	check(lighting, false)
+	s.settings["display.lighting"] = "baked"
+	check(on, false)
+	s.base.Enhanced = false
+	check(lighting, false)
+	s.base.Enhanced = true
+	s.p.K1R = true
+	check(paused, false)
+	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
+	check(paused, false)
+	s.p.UseOverride = false
+	check(on, false)
+	s.setPBR(true)
+	check(on, true)
+	if got := s.stockOptions(map[string]bool{mods.HawkID: true}); got != (mods.StockOptions{Hawk: true}) {
+		t.Fatalf("queried disabled materials: %+v", got)
+	}
+
+	// Only the selected ship variant and active character inventory count.
+	s.base.Files = map[string]string{
+		"Mods/spire-light-full/Override/LEH_scre01_e.tga":   "replacement",
+		"Variants/spire-light-lite/Override/LEH_scre04.tga": "unrelated",
+	}
+	for rel := range s.base.Files {
+		putTest(t, filepath.Join(s.root, "App", rel), "fixture")
+	}
+	s.p.Ship, s.p.Preset = true, "balanced"
+	check(paused, true)
+	s.p.Preset = "lite"
+	check(on, true)
+	s.p.LocalModels, s.p.Characters = true, true
+	for _, name := range []string{"Override/LEH_panel01.TPC", "Override/LEH_scre02_rm.tga"} {
+		s.p.ModelFiles = map[string]string{name: "replacement"}
+		putTest(t, filepath.Join(s.root, localPack, name), "fixture")
+		check(paused, true)
+	}
+	s.p.Characters = false
+	check(on, true)
+	replacement := importTextureReplacement(t, s.root, "LEH_scre03.tga")
 	check(paused, true)
 	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
 	check(on, true)
-	testOK(t, mods.SetEnabled(s.root, mods.WarDroidID, false))
+	testOK(t, mods.SetEnabled(s.root, mods.HawkID, false))
 	check("", true)
 }
 

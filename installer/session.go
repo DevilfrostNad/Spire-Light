@@ -257,28 +257,43 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	enabled := make(map[string]bool, len(items))
+	for _, item := range items {
+		enabled[item.ID] = item.Enabled
+	}
+	// Check all eligible materials in one pass over active add-ons.
+	stock := s.stockOptions(enabled)
+	if stock != (mods.StockOptions{}) {
+		stock, err = mods.StockAvailable(s.root, full, stock)
+		if err != nil {
+			return "", err
+		}
+	}
 	for _, item := range items {
 		if !item.Enabled {
 			continue
 		}
 		var title, original, active string
-		var allowed func() bool
-		var available func(string, bool) (bool, error)
+		var available bool
 		ready, needs := s.canUsePortraits(), "Нужны улучшенное освещение и PBR."
 		switch item.ID {
 		case mods.CarthHairID:
 			ready, needs = s.effective().portraits, "Включите «Кожа, глаза и волосы», Enhanced и PBR."
 			title, original, active = "Маска Карта", "Она рассчитана на исходную голову", "включена для исходной головы K1."
-			allowed, available = s.allowStockCarth, mods.StockHeadAvailable
+			available = stock.Head
 		case mods.SithPlateID:
 			title, original, active = "Броня ситхов", "Нужна исходная модель с текстурой 03", "включена для исходного варианта 03."
-			allowed, available = s.allowStockArmor, mods.StockArmorAvailable
+			available = stock.Armor
 		case mods.RepublicTrimID:
 			title, original, active = "Отделка формы", "Нужна исходная мужская форма", "включена для исходной модели K1."
-			allowed, available = s.allowStockUniform, mods.StockUniformAvailable
+			available = stock.Uniform
 		case mods.WarDroidID:
 			title, original, active = "Покрытие боевого дроида", "Нужна исходная модель с текстурой 04", "включено для исходной модели K1 с текстурой 04."
-			allowed, available = s.allowStockWarDroid, mods.StockWarDroidAvailable
+			available = stock.WarDroid
+		case mods.HawkID:
+			ready, needs = s.canUseHawkPanels(), "Нужно улучшенное освещение."
+			title, original, active = "Подсветка приборов", "Нужны исходные экраны и панели", "включена для исходных приборов «Эбенового ястреба»."
+			available = stock.Hawk
 		default:
 			continue
 		}
@@ -286,11 +301,7 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 			report += "\n" + title + " на паузе. " + needs
 			continue
 		}
-		stock, err := available(s.root, full)
-		if err != nil {
-			return "", err
-		}
-		if !stock || !allowed() {
+		if !available {
 			report += "\n" + title + " на паузе. " + original + " без K1R и внешнего Override."
 		} else {
 			report += "\n" + title + " " + active
@@ -299,11 +310,21 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 	return report, nil
 }
 
+// The report already knows which add-ons are enabled. At launch, let
+// LayersWithStock filter the current catalog under its own lock.
+func (s session) stockOptions(enabled map[string]bool) mods.StockOptions {
+	use := func(id string) bool { return enabled == nil || enabled[id] }
+	return mods.StockOptions{
+		Head:     use(mods.CarthHairID) && s.allowStockCarth(),
+		Uniform:  use(mods.RepublicTrimID) && s.allowStockUniform(),
+		Armor:    use(mods.SithPlateID) && s.allowStockArmor(),
+		WarDroid: use(mods.WarDroidID) && s.allowStockWarDroid(),
+		Hawk:     use(mods.HawkID) && s.allowStockHawk(),
+	}
+}
+
 func (s session) addonLayers() (string, error) {
-	return mods.LayersWithStock(s.root, s.p.Ship && s.p.Preset != "lite", mods.StockOptions{
-		Head: s.allowStockCarth(), Uniform: s.allowStockUniform(),
-		Armor: s.allowStockArmor(), WarDroid: s.allowStockWarDroid(),
-	})
+	return mods.LayersWithStock(s.root, s.p.Ship && s.p.Preset != "lite", s.stockOptions(nil))
 }
 
 func (s session) layers(extra string) (string, error) {

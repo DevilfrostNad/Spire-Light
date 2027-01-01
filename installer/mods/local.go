@@ -33,6 +33,10 @@ func AddPassageLight(root string) (Entry, error) {
 // All names here are fixed by the launcher. Ordinary import checks apply,
 // including the check for an existing manual installation of the same ID.
 func importLocalPack(root string, manifest []byte, sub, name string, body []byte) (Entry, error) {
+	return importLocalFiles(root, manifest, sub, map[string][]byte{name: body})
+}
+
+func importLocalFiles(root string, manifest []byte, sub string, files map[string][]byte) (Entry, error) {
 	dir, err := os.MkdirTemp("", "spire-local-pack-")
 	if err != nil {
 		return Entry{}, err
@@ -44,8 +48,10 @@ func importLocalPack(root string, manifest []byte, sub, name string, body []byte
 	if err := os.WriteFile(filepath.Join(dir, "mod.toml"), manifest, 0600); err != nil {
 		return Entry{}, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, sub, name), body, 0600); err != nil {
-		return Entry{}, err
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, sub, name), body, 0600); err != nil {
+			return Entry{}, err
+		}
 	}
 	return Import(root, dir)
 }
