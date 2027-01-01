@@ -90,7 +90,10 @@ func TestPFHC01SourceLinks(t *testing.T) {
 	}
 	_, err := StockAvailable(root, true, StockOptions{PFHC01: true})
 	rejected(t, err)
-	// No extra source scan for unrelated materials.
+	// A source folder can also replace a companion. Skip the scan only
+	// when there are no stock materials to protect.
 	_, err = StockAvailable(root, true, StockOptions{Head: true})
+	rejected(t, err)
+	_, err = StockAvailable(root, true, StockOptions{})
 	check(t, err)
 }

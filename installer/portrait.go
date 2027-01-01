@@ -128,7 +128,7 @@ func (s session) stockModelAvailable(replaces func(string) bool) bool {
 			if !ok {
 				continue
 			}
-			// Match mods.overrideNames without folding the pack path.
+			// Match the Override directory without folding the pack path.
 			dir, name, ok := strings.Cut(path, "/")
 			if ok && strings.EqualFold(dir, "Override") && replaces(name) {
 				return false

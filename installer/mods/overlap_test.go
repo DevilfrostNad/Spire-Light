@@ -60,6 +60,34 @@ func TestOverlapResourcesAndOrder(t *testing.T) {
 	report(0)
 }
 
+func TestOverlapCompiledAssets(t *testing.T) {
+	root := t.TempDir()
+	packs := []Pack{{"base", "User/Characters"}}
+	for _, name := range []string{"actor.mdl", "actor.mdx", "skin.TGA", "skin.txi", "other.tpc"} {
+		write(t, filepath.Join(root, packs[0].Path, "Override", name), pixel)
+	}
+	_, err := Import(root, archive(t, map[string]string{
+		"mod.toml": manifest("source-art"), "models/Actor.glb": "mesh",
+		"models/actor.kjkmdl.toml": "shape", "Textures/Skin.PNG": "skin",
+		"Textures/other.txi": "ignored",
+	}))
+	check(t, err)
+	report, err := OverlapReport(context.Background(), root, true, packs)
+	check(t, err)
+	for _, want := range []string{"Override — 2.", "base / actor.mdl  →  source-art / models/Actor.glb",
+		"base / skin.TGA  →  source-art / Textures/Skin.PNG"} {
+		if !strings.Contains(report, want) {
+			t.Fatal("expected", want, report)
+		}
+	}
+	check(t, SetEnabled(root, "source-art", false))
+	report, err = OverlapReport(context.Background(), root, true, packs)
+	check(t, err)
+	if !strings.Contains(report, "Override — 0.") || strings.Contains(report, "source-art") {
+		t.Fatal(report)
+	}
+}
+
 func TestOverlapLimitsAndPreset(t *testing.T) {
 	root := t.TempDir()
 	src := folder(t, "sl-panels")

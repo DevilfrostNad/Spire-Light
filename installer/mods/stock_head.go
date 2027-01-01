@@ -1,8 +1,6 @@
 package mods
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -43,50 +41,6 @@ func convertedTexture(name string) string {
 		return stem + ".tpc"
 	}
 	return name
-}
-
-// Called only after overrideNames has checked the add-on root. KJK can
-// replace meshes with a GLB, or build a model from a shapes sidecar alone.
-// A TXI in textures/ needs a PNG there. A loose Override TXI is separate.
-func (s *StockOptions) checkSources(folder string) error {
-	children, err := os.ReadDir(folder)
-	if err != nil {
-		return err
-	}
-	for _, child := range children {
-		dir := strings.ToLower(child.Name())
-		if dir != "models" && dir != "textures" {
-			continue
-		}
-		info, err := child.Info()
-		if err != nil {
-			return err
-		}
-		if linked(info) || !info.IsDir() {
-			return fmt.Errorf("Проверьте папку %s в %s.", dir, folder)
-		}
-		files, err := os.ReadDir(filepath.Join(folder, child.Name()))
-		if err != nil {
-			return err
-		}
-		for _, file := range files {
-			name := strings.ToLower(file.Name())
-			if dir == "textures" && !strings.HasSuffix(name, ".png") ||
-				dir == "models" && !strings.HasSuffix(name, ".glb") && !strings.HasSuffix(name, ".kjkmdl.toml") {
-				continue
-			}
-			if s.PFHC01 && ReplacesPFHC01(name) {
-				s.PFHC01 = false
-			}
-			if s.Forge && ReplacesForgePanel(name) {
-				s.Forge = false
-			}
-			if !s.PFHC01 && !s.Forge {
-				return nil
-			}
-		}
-	}
-	return nil
 }
 
 // ReplacesRepublicUniform matches the male K1 uniform, including companion
@@ -260,11 +214,12 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			continue
 		}
 		folder := filepath.Join(dir, item.ID)
-		names, err := overrideNames(folder)
+		names, err := scanResources(folder, true)
 		if err != nil {
 			return StockOptions{}, err
 		}
-		for _, name := range names {
+		for _, resource := range names {
+			name := resource.target
 			if wanted.Head && ReplacesCarthHead(name) {
 				wanted.Head = false
 			}
@@ -291,14 +246,6 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			}
 			if wanted.Forge && ReplacesForgePanel(name) {
 				wanted.Forge = false
-			}
-			if wanted == noStock {
-				return wanted, nil
-			}
-		}
-		if wanted.PFHC01 || wanted.Forge {
-			if err := wanted.checkSources(folder); err != nil {
-				return StockOptions{}, err
 			}
 			if wanted == noStock {
 				return wanted, nil

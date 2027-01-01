@@ -19,19 +19,44 @@ func overrideKey(name string) string {
 }
 
 func overrides(folder string) (map[string]string, error) {
-	names, err := overrideNames(folder)
+	names, err := scanResources(folder, false)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]string{}
 	for _, name := range names {
-		out[overrideKey(name)] = name
+		out[overrideKey(name.target)] = name.source
 	}
 	return out, nil
 }
 
-func overrideNames(folder string) ([]string, error) {
-	var out []string
+// Keep the name players see alongside the K1 resource it can replace.
+// GLB mesh replacements and GLB/sidecar models both target the same MDL.
+// A TXI in textures/ has no effect without its PNG.
+type resourceName struct{ source, target string }
+
+func sourceTarget(dir, name string) string {
+	name = strings.ToLower(name)
+	switch dir {
+	case "textures":
+		if stem, ok := strings.CutSuffix(name, ".png"); ok && stem != "" {
+			return stem + ".tpc"
+		}
+	case "models":
+		for _, ext := range []string{".glb", ".kjkmdl.toml"} {
+			if stem, ok := strings.CutSuffix(name, ext); ok && stem != "" {
+				return stem + ".mdl"
+			}
+		}
+	}
+	return ""
+}
+
+// Check each directory once. The existing Nexus and globalcat checks are
+// limited to loose Override files. Only stock guards and the report also
+// consider the models and textures KJK brings in at launch.
+func scanResources(folder string, includeSources bool) ([]resourceName, error) {
+	var out []resourceName
 	st, err := os.Lstat(folder)
 	if err != nil {
 		return nil, err
@@ -44,7 +69,8 @@ func overrideNames(folder string) ([]string, error) {
 		return nil, err
 	}
 	for _, child := range children {
-		if !strings.EqualFold(child.Name(), "override") {
+		dir := strings.ToLower(child.Name())
+		if dir != "override" && (!includeSources || dir != "models" && dir != "textures") {
 			continue
 		}
 		info, err := child.Info()
@@ -52,14 +78,18 @@ func overrideNames(folder string) ([]string, error) {
 			return nil, err
 		}
 		if linked(info) || !info.IsDir() {
-			return nil, fmt.Errorf("Проверьте Override в %s.", folder)
+			return nil, fmt.Errorf("Проверьте папку %s в %s.", child.Name(), folder)
 		}
 		files, err := os.ReadDir(filepath.Join(folder, child.Name()))
 		if err != nil {
 			return nil, err
 		}
 		for _, f := range files {
-			out = append(out, f.Name())
+			if dir == "override" {
+				out = append(out, resourceName{f.Name(), f.Name()})
+			} else if target := sourceTarget(dir, f.Name()); target != "" && !f.IsDir() {
+				out = append(out, resourceName{child.Name() + "/" + f.Name(), target})
+			}
 		}
 	}
 	return out, nil

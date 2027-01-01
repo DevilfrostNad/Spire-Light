@@ -59,7 +59,7 @@ func OverlapReport(ctx context.Context, root string, full bool, builtins []Pack)
 		if err := report.looks.read(ctx, root, p); err != nil {
 			return "", err
 		}
-		names, err := overrideNames(folder)
+		names, err := scanResources(folder, true)
 		if err != nil {
 			return "", err
 		}
@@ -109,8 +109,8 @@ func (r *overlaps) example(format string, args ...any) {
 	}
 }
 
-func (r *overlaps) override(id, name string) {
-	key := resourceKey(name)
+func (r *overlaps) override(id string, resource resourceName) {
+	name, key := resource.source, resourceKey(resource.target)
 	if table, ok := strings.CutSuffix(key, ".2da"); ok {
 		r.table(table, id, false)
 	}
@@ -183,5 +183,5 @@ func (r *overlaps) summary(packs int, records recordScan) string {
 		}
 		header += "\n\nСтрелка показывает порядок пакетов. Для сравнения временно отключите один из них."
 	}
-	return header + r.looks.summary() + "\n\nВ Override сверены имена файлов, в records — простые правки ячеек 2DA без сравнения значений. Файлы игры, перевод и K1R не проверялись."
+	return header + r.looks.summary() + "\n\nСверены имена в Override и замены из models и textures. В records учтены простые правки ячеек 2DA без сравнения значений. Файлы игры, перевод и K1R не проверялись."
 }
