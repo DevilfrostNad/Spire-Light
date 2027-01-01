@@ -1,5 +1,6 @@
 """Render K1 chain saves on a trusted installed player with verified Spire Light layers."""
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -7,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 from check_loads import DETAIL, MODES, SLOTS, WarmingUp, check, local, script
@@ -112,21 +114,25 @@ def prepare(install, chain, out, expected, ja=None, *, container_sounds=False):
 
 
 def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, room_only=False,
-            guarded=False, container_sounds=False):
+            guarded=False, container_sounds=False, cache=None):
     player, game, tsl, ja, profile, settings = paths
     require(slot in SLOTS and mode in MODES, "Unexpected test case.")
     require(size in ("1280x720", "1920x1080") and all(k.startswith("display.") for k in display or {}),
             "Unsupported display settings.")
     require(not guarded or (display is None and not room_only), "Use one campaign test at a time.")
     root.mkdir()
-    for folder in ("home", "store", "saves/" + slot):
+    for folder in ("home", "saves/" + slot):
         (root / folder).mkdir(parents=True)
+    store = root / "store" if cache is None else cache / mode
+    store.mkdir(exist_ok=cache is not None)
+    require(not store.is_symlink() and store.resolve(strict=True) == store.absolute(),
+            "Use a local KJK cache without links.")
     for name in ("save.kjkv", "meta.json", "story.json", "screen.png"):
         if name in ("save.kjkv", "meta.json") or (saves / slot / name).exists():
             (root / "saves" / slot / name).write_bytes(local(saves, slot + "/" + name))
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("KJK_")}
     env.update(KJK_KOTOR1=str(game), KJK_KOTOR2=str(tsl), KJK_HOME=str(root / "home"),
-               KJK_SETTINGS=str(root / "settings.json"), KJK_STORE=str(root / "store"),
+               KJK_SETTINGS=str(root / "settings.json"), KJK_STORE=str(store),
                KJK_SAVES=str(root / "saves"), KJK_SPIRE_DETAIL=DETAIL, KJK_SPIRE_MODELS="off",
                KJK_SPIRE_GRASS="full", KJK_SPIRE_PORTRAITS="on", KJK_LEGACY_BLEND_MERGE="0",
                KJK_MOVIES="0", KJK_MUTE="1", KJK_UNCAPPED="1", KJK_NO_SPLASH="1", RUST_LOG="info")
@@ -149,6 +155,8 @@ def capture(paths, saves, root, slot, mode, *, size="1280x720", display=None, ro
     args = ["--profile", str(profile), "--load", slot, "--headless", "--size", size,
             "--cmds", script(slot, tone=display is not None)]
     run = dict(args=args, detail=DETAIL, mode=mode, portraits="on")
+    if cache is not None:
+        run["shared_cache"] = True
     (root / "run.json").write_text(json.dumps(run), encoding="utf-8")
     with (root / "console.txt").open("xb") as log:
         subprocess.run([player, *args], env=env, cwd=root, stdin=subprocess.DEVNULL, stdout=log,
@@ -191,6 +199,8 @@ def main():
     variant.add_argument("--guarded", action="store_true", help="use TAA and four checked shaders")
     variant.add_argument("--tone", action="store_true", help="compare the Undercity lighting instead")
     parser.add_argument("--retry-warmup", action="store_true", help="repeat a slot once if shaders are still compiling")
+    parser.add_argument("--shared-cache", action="store_true",
+                        help="reuse a temporary store per combat mode for this batch only")
     args = parser.parse_args()
     require(not (args.tone and args.retry_warmup), "Use a fresh tone series for lighting comparisons.")
     require(not args.out.is_symlink(), "Use a new folder.")
@@ -198,10 +208,18 @@ def main():
     if args.tone or args.guarded:
         shader_sources(args.guarded)
     paths = prepare(args.install.resolve(), chain, out, args.sha256, args.ja, container_sounds=args.container_sounds)
+    # Only the fresh batch owns these stores. Captures, settings and saves
+    # never enter the temporary directory, including on a failed warm-up.
+    with (tempfile.TemporaryDirectory(dir=out, prefix="kjk-cache-")
+          if args.shared_cache else nullcontext()) as temp:
+        render_series(paths, chain, out, args, Path(temp) if temp else None)
+
+
+def render_series(paths, chain, out, args, cache):
     options = dict(guarded=args.guarded, container_sounds=args.container_sounds)
     if args.tone:
         for name, size, display in tone_cases():
-            row = capture(paths, chain / "saves", out / name, "k1-03", "classic",
+            row = capture(paths, chain / "saves", out / name, "k1-03", "classic", cache=cache,
                           size=size, display=display, room_only=name.startswith("stage-toneguard"), **options)
             print(json.dumps(dict(row, variant=name, **options)), flush=True)
         return
@@ -209,13 +227,13 @@ def main():
         for mode in MODES:
             root = out / f"stage-base-{mode}-{slot[-2:]}"
             try:
-                row = capture(paths, chain / "saves", root, slot, mode, **options)
+                row = capture(paths, chain / "saves", root, slot, mode, cache=cache, **options)
             except WarmingUp as exc:
                 if not args.retry_warmup:
                     raise
                 print(f"{root.name}: {exc}. Retrying once.", file=sys.stderr, flush=True)
                 row = capture(paths, chain / "saves", out / ("retry-" + root.name),
-                              slot, mode, **options)
+                              slot, mode, cache=cache, **options)
                 row["retried"] = True
             print(json.dumps(dict(row, **options)), flush=True)
 

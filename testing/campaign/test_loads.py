@@ -33,6 +33,72 @@ def dump(mode, tick):
 
 
 class Loads(unittest.TestCase):
+    def test_batch_store(self):
+        with tempfile.TemporaryDirectory() as temp:
+            top = Path(temp).resolve()
+            saves = top / "saves"
+            paths = [top / name for name in ("player", "K1", "K2", "JA", "profile")] + [{}]
+            for slot in ("k1-01", "k1-02"):
+                (saves / slot).mkdir(parents=True)
+                for name in ("save.kjkv", "meta.json"):
+                    (saves / slot / name).write_bytes(b"fixture")
+            live = top / "unrelated-store"
+            live.mkdir()
+            (live / "keep").touch()
+            calls = []
+
+            def player(cmd, *, cwd, env, **kwargs):
+                mode = "ja" if "KJK_JA" in env else "classic"
+                slot = cmd[cmd.index("--load") + 1]
+                store = Path(env["KJK_STORE"])
+                self.assertTrue(store.is_dir())
+                self.assertTrue(store.is_relative_to(cwd.parent))
+                self.assertNotEqual(store, live)
+                for key in ("KJK_HOME", "KJK_SAVES", "KJK_SETTINGS"):
+                    self.assertTrue(Path(env[key]).is_relative_to(cwd))
+                calls.append((cwd, store, mode))
+                (store / "cached").touch()
+                log = cwd / "home/logs/first"
+                log.mkdir(parents=True)
+                (log / "kjk.log").write_text("The profile has 2 mods.")
+                for name in ("manifest.json", "loaded.json", "settled.json", "scene.png"):
+                    (log / name).write_bytes(b"fixture")
+                self.assertTrue((cwd / "saves" / slot / "save.kjkv").exists())
+
+            def batch(name, shared, fail=False):
+                calls.clear()
+                out = top / name
+                out.mkdir()
+                args = ["render_loads", "--out", str(out), "--install", str(top),
+                        "--chain", str(top), "--sha256", "fixture", "--retry-warmup"]
+                if shared:
+                    args.append("--shared-cache")
+                results = [ValueError("broken")] if fail else [c.WarmingUp("warm"), {}, {}, {}, {}]
+                with patch("sys.argv", args), patch.object(render, "prepare", return_value=paths), \
+                        patch.dict(render.os.environ, {"KJK_STORE": str(live)}), \
+                        patch.object(render, "SLOTS", {"k1-01", "k1-02"}), \
+                        patch.object(render.subprocess, "run", side_effect=player), \
+                        patch.object(render, "check", side_effect=results), patch("builtins.print"):
+                    if fail:
+                        self.assertRaisesRegex(ValueError, "broken", render.main)
+                    else:
+                        render.main()
+                self.assertEqual(len(calls), 1 if fail else 5)
+                for cwd, store, mode in calls:
+                    self.assertEqual(store.exists(), not shared)
+                    if shared:
+                        self.assertEqual(store.name, mode)
+                    self.assertEqual(json.loads((cwd / "run.json").read_bytes()).get("shared_cache", False), shared)
+                    self.assertTrue((cwd / "scene.png").exists())
+                    self.assertTrue(list((cwd / "saves").glob("*/save.kjkv")))
+                self.assertFalse(list(out.glob("kjk-cache-*")))
+                self.assertTrue((live / "keep").exists())
+                return len({store for _, store, _ in calls})
+
+            self.assertEqual(batch("isolated", False), 5)
+            self.assertEqual(batch("shared", True), 2)
+            self.assertEqual(batch("failed", True, fail=True), 1)
+
     def test_installed_profile(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp).resolve()
