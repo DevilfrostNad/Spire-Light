@@ -150,6 +150,55 @@ class CharacterTest(unittest.TestCase):
         self.assertEqual(report["spire_portraits"], "on")
         self.assertEqual(self.proc.call_count, 2)
 
+    def test_launcher_profile_variants(self):
+        (self.pack / "models").mkdir()
+        for stem, source in (("n_traskh", "trask"), ("p_carthh", "carth")):
+            for ext in (".mdl", ".mdx"):
+                path = self.folder / (stem + ext)
+                path.write_bytes(b"fixture")
+                self.items.append(dict(name=path.name, source=source, sha256=w.digest(path)))
+        models = self.items.copy()
+
+        def update(trask, carth):
+            self.items = models.copy()
+            for stem, source, data in (("n_traskh", "trask", trask), ("p_carthh", "carth", carth)):
+                name = f"models/{stem}.toml"
+                path = self.pack / name
+                path.write_bytes(data)
+                self.items.append(dict(name=name, source=source, generated=True, size=len(data),
+                                       sha256=w.digest(path)))
+            self.save()
+
+        speech = b"# Spire Light\n[speech]\ncoarticulation = true\n"
+        eyelids = b"# Spire Light\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n"
+        for data in (speech, eyelids, w.FACIAL_SETTINGS):
+            update(data, data)
+            w.manifest(self.pack)
+        for key, value in (("source", "trask"), ("size", 1), ("generated", False)):
+            with self.subTest(key=key):
+                update(speech, speech)
+                self.items[-1][key] = value
+                self.save()
+                with self.assertRaises(ValueError):
+                    w.manifest(self.pack)
+        changed = eyelids.replace(b"1.08", b"1.09")
+        for pair in ((speech, eyelids), (w.FACIAL_SETTINGS, speech), (changed, changed)):
+            with self.subTest(pair=pair):
+                update(*pair)
+                with self.assertRaisesRegex(ValueError, "профиль"):
+                    w.manifest(self.pack)
+        update(eyelids, eyelids)
+        path = self.pack / self.items[-1]["name"]
+        path.write_bytes(changed)
+        with self.assertRaises(ValueError):
+            w.manifest(self.pack)
+        path.unlink()
+        self.items.pop()
+        self.save()
+        with self.assertRaisesRegex(ValueError, "состав"):
+            w.manifest(self.pack)
+        self.proc.assert_not_called()
+
     def test_bad_mask_relationships(self):
         original = self.items
         def asset(name, source="redrob"):

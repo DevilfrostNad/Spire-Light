@@ -59,22 +59,22 @@ const (
 
 type hub struct {
 	*ui
-	s                    session
-	fields               map[string]uintptr
-	nav                  map[uintptr]int
-	active               map[uintptr]bool
-	queue                chan func()
-	cancelButton, launch uintptr
-	cancel               context.CancelFunc
-	stop                 context.CancelFunc
-	avatar               []byte
-	bw, bh               int
-	items                []mods.Entry
-	cursor               int
-	versions             updateReport
-	checking             bool
-	faceMotion           bool
-	benchScene           benchmark.Scene
+	s                      session
+	fields                 map[string]uintptr
+	nav                    map[uintptr]int
+	active                 map[uintptr]bool
+	queue                  chan func()
+	cancelButton, launch   uintptr
+	cancel                 context.CancelFunc
+	stop                   context.CancelFunc
+	avatar                 []byte
+	bw, bh                 int
+	items                  []mods.Entry
+	cursor                 int
+	versions               updateReport
+	checking               bool
+	modelSpeech, modelLids bool
+	benchScene             benchmark.Scene
 }
 
 func newHub(s session, demo bool) *hub {

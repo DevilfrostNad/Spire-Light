@@ -1,0 +1,12 @@
+[mod]
+id = "sl-kashyyyk-shade"
+name = "Spire Light - Kashyyyk - Upper Shadowlands"
+version = "0.1.0"
+game = "k1"
+engine_api = "0.4"
+tier = 1
+redistributable = false
+authors = ["Spire Light"]
+
+[capabilities]
+assets = true

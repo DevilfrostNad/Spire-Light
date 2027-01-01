@@ -135,7 +135,9 @@ func Build(inputs map[string]string, out string, progress func(string)) error {
 
 // Options controls locally generated additions to a character pack.
 type Options struct {
-	FacialAnimation bool
+	FacialAnimation bool // Legacy option enabling both speech and eyelids.
+	Speech          bool
+	Eyelids         bool
 }
 
 // BuildWithOptions accepts the same inputs as Build. Facial settings are
@@ -201,12 +203,13 @@ func assemble(inputs map[string]string, out string, progress func(string), jcVer
 	if err != nil {
 		return err
 	}
+	settings := opts.facialSettings()
 	var profiles []asset
-	if opts.FacialAnimation {
-		profiles = selected.facialProfiles()
+	if settings != "" {
+		profiles = selected.facialProfiles(settings)
 		progress(fmt.Sprintf("Профилей мимики для выбранных моделей — %d.", len(profiles)))
 	}
-	total := int64(len(profiles) * len(facialSettings))
+	total := int64(len(profiles) * len(settings))
 	models := 0
 	for name, e := range selected {
 		total += e.size
@@ -253,7 +256,7 @@ func assemble(inputs map[string]string, out string, progress func(string), jcVer
 			return err
 		}
 		for _, profile := range profiles {
-			if err := os.WriteFile(filepath.Join(pack, profile.Name), []byte(facialSettings), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(pack, profile.Name), []byte(settings), 0600); err != nil {
 				return err
 			}
 		}

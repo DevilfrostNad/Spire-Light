@@ -1,8 +1,9 @@
+import json
 from pathlib import Path
 import tempfile
 import unittest
 
-from compare_routes import comparison, locate
+from compare_routes import comparison, locate, records
 from run_chain import HYBRID_COUNTS
 
 
@@ -14,6 +15,85 @@ def route():
 
 
 class CompareRoutes(unittest.TestCase):
+    def test_runaway_replacement_and_order(self):
+        a, b = route(), route()
+        a["runaways"] = ["private event A"] * 5 + ["private event B"]
+        b["runaways"] = ["private event A"] * 4 + ["private event B"] * 2
+        report = comparison({"tar": a}, {"tar": b})
+        row = report["details"]["tar"]
+        self.assertEqual(row["diagnostics"], {})
+        self.assertEqual(report["runaway_routes_compared"], 1)
+        for result in (row, report):
+            self.assertEqual((result["runaways_added"], result["runaways_removed"]), (1, 1))
+        self.assertNotIn("private", json.dumps(report))
+        b["runaways"] = list(reversed(a["runaways"]))
+        report = comparison({"tar": a}, {"tar": b})
+        self.assertEqual((report["runaways_added"], report["runaways_removed"]), (0, 0))
+
+    def test_runaways_do_not_cancel_across_routes(self):
+        a, b = route(), route()
+        a["runaways"] = ["hidden"] * 6
+        report = comparison({"a": a, "b": b}, {"a": b, "b": a})
+        self.assertEqual((report["runaways_added"], report["runaways_removed"]), (6, 6))
+        self.assertEqual(report["details"]["a"]["runaways_removed"], 6)
+        self.assertEqual(report["details"]["b"]["runaways_added"], 6)
+        self.assertNotIn("hidden", str(report))
+
+    def test_absent_runaways_are_unknown(self):
+        legacy, current = route(), route()
+        del legacy["runaways"]
+        current["runaways"] = ["private event"]
+        for first, second in ((legacy, current), (current, legacy), (legacy, legacy)):
+            report = comparison({"a": first}, {"a": second})
+            self.assertEqual(report["runaway_routes_compared"], 0)
+            self.assertNotIn("runaways", report["details"]["a"]["diagnostics"])
+            for result in (report, report["details"]["a"]):
+                self.assertIsNone(result["runaways_added"])
+                self.assertIsNone(result["runaways_removed"])
+        mixed = comparison({"a": legacy, "b": route()}, {"a": current, "b": current})
+        self.assertEqual(mixed["runaway_routes_compared"], 1)
+        self.assertEqual((mixed["runaways_added"], mixed["runaways_removed"]), (1, 0))
+        self.assertNotIn("runaways", legacy)
+
+    def test_invalid_runaway_content_stays_private(self):
+        for value in (None, "secret", [dict(secret=True)], [1], ["  "]):
+            with self.subTest(value=value), self.assertRaises(ValueError) as err:
+                comparison({"a": route()}, {"a": dict(route(), runaways=value)})
+            self.assertNotIn("secret", str(err.exception))
+
+    def test_legacy_chain_still_checks_totals_and_coverage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            runs = root / "kjk-artifacts/runs"
+            chain = runs / "chain"
+            chain.mkdir(parents=True)
+            row = route()
+            del row["runaways"]
+            row["hybrid"].update(fights=2, fights_action=1, fights_classic=1, action_steps=1,
+                                 classic_steps=1, mode_switches=1, mid_fight_switches=1)
+            names = [f"route_{i}" for i in range(29)]
+            for i, name in enumerate(names):
+                run = f"20260304-103010-{i}"
+                (runs / run).mkdir()
+                (runs / run / "facts.json").write_text(json.dumps(row), encoding="utf-8")
+                (chain / (name + ".log")).write_text(
+                    f"facts: kjk-artifacts/runs/{run}/facts.json\n", encoding="utf-8")
+            data = dict(game="k1", verb="chain", hybrid={k: 29 * v for k, v in row["hybrid"].items()},
+                        routes=[dict(route=n, ended="met", cached=False) for n in names])
+            summary = chain / "facts.json"
+            summary.write_text(json.dumps(data), encoding="utf-8")
+            rows = records(root)
+            self.assertEqual(len(rows), 29)
+            self.assertEqual(comparison(rows, rows)["runaway_routes_compared"], 0)
+            data["hybrid"]["classic_steps"] += 1
+            summary.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "totals differ"):
+                records(root)
+            (runs / "extra").mkdir()
+            (runs / "extra/facts.json").write_text("{}", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "one chain"):
+                records(root)
+
     def test_same_total_different_outcome(self):
         a, b = route(), route()
         a["runaways"] = ["local event"]

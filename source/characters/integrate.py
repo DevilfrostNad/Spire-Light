@@ -82,8 +82,13 @@ CREDITS = "CREDITS.txt"
 MAP_SUFFIXES = ("_n", "_rm", "_e", "_h", "_slp")
 MASK_TEXTURE = re.compile(r"(?:n_traskh|p_carthh01|p_bastilah04|p[fm]h[abc]0[1-5](?:d[1-3]?)?)")
 HEADS = ("n_traskh", "p_bastilah", "p_carthh")
-# The only generated KJK sidecar accepted by --verify and --install.
 FACIAL_SETTINGS = b"# Spire Light\n[speech]\ncoarticulation = true\n\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n"
+# Only the launcher's exact presets are safe to load, never arbitrary TOML.
+FACIAL_PRESETS = {hashlib.sha256(data).hexdigest(): data for data in (
+    FACIAL_SETTINGS,
+    b"# Spire Light\n[speech]\ncoarticulation = true\n",
+    b"# Spire Light\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n",
+)}
 
 
 def gear_pattern(root, model="", texture=""):
@@ -506,22 +511,26 @@ def build(sources, out, dry_run=False, progress=print):
 
 def verify_profiles(folder, profiles, selected):
     require(folder.is_dir() and not link(folder), "Нет папки профилей мимики.")
+    checksum = profiles[0].get("sha256") if profiles else None
+    require(isinstance(checksum, str) and checksum in FACIAL_PRESETS, "Неверный профиль мимики.")
+    settings = FACIAL_PRESETS[checksum]
     expected = {}
     for stem in HEADS:
         mdl = selected.get(stem + ".mdl")
         if mdl:  # choose has already checked the MDX and its owner.
             name = f"models/{stem}.toml"
             expected[name] = dict(name=name, source=mdl.source, family=mdl.family, generated=True,
-                                  size=len(FACIAL_SETTINGS), sha256=hashlib.sha256(FACIAL_SETTINGS).hexdigest())
+                                  size=len(settings), sha256=checksum)
     require(expected and len(expected) == len(profiles)
             and {"models/" + p.name for p in folder.iterdir()} == set(expected),
             "Неверный состав профилей мимики.")
     for row in profiles:
         name = row.get("name")
-        require(isinstance(name, str) and expected.pop(name, None) == row, "Неверный профиль мимики.")
+        require(isinstance(name, str) and type(row.get("size")) is int and expected.pop(name, None) == row,
+                "Неверный профиль мимики.")
         file = folder.parent / name
-        require(not link(file) and file.is_file() and file.stat().st_size == len(FACIAL_SETTINGS)
-                and file.read_bytes() == FACIAL_SETTINGS, f"Профиль мимики изменился. {name}")
+        require(not link(file) and file.is_file() and file.stat().st_size == len(settings)
+                and file.read_bytes() == settings, f"Профиль мимики изменился. {name}")
 
 
 def verify(out, progress=print):

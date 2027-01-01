@@ -464,6 +464,32 @@ class Pack(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "состав"):
             app.verify(self.dest)
 
+    def test_launcher_profile_variants(self):
+        self.build("trask", "carth")
+        self.add_profiles()
+        report = self.dest / app.REPORT
+        doc = json.loads(report.read_text(encoding="utf-8"))
+        rows = [r for r in doc["files"] if r.get("generated")]
+        self.assertEqual(len(rows), 2)
+
+        def update(*profiles):
+            for row, data in zip(rows, profiles, strict=True):
+                (self.dest / row["name"]).write_bytes(data)
+                row.update(size=len(data), sha256=hashlib.sha256(data).hexdigest())
+            report.write_text(json.dumps(doc), encoding="utf-8")
+
+        speech = b"# Spire Light\n[speech]\ncoarticulation = true\n"
+        eyelids = b"# Spire Light\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n"
+        for data in (speech, eyelids, app.FACIAL_SETTINGS):
+            update(data, data)
+            app.verify(self.dest)
+        changed = eyelids.replace(b"1.08", b"1.09")
+        for pair in ((speech, eyelids), (app.FACIAL_SETTINGS, speech), (changed, changed)):
+            with self.subTest(pair=pair):
+                update(*pair)
+                with self.assertRaisesRegex(ValueError, "профиль"):
+                    app.verify(self.dest)
+
     def test_extra_or_changed_resource(self):
         self.build("jc")
         f = self.override / "spare.2da"

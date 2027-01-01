@@ -47,8 +47,10 @@ func (h *hub) portraitPage() {
 }
 
 func (h *hub) refreshPortrait() {
-	h.active[h.fields["faceMotion"]] = h.faceMotion
-	h.put("modelNote", choose(h.faceMotion, "Вкл.   ·   Для моделей Траска, Карта и Бастилы", "Выкл.   ·   Нажмите для плавной речи и движения век"))
+	h.active[h.fields["modelSpeech"]] = h.modelSpeech
+	h.active[h.fields["modelLids"]] = h.modelLids
+	h.put("modelSpeech", "Речь  ·  "+choose(h.modelSpeech, "Вкл.", "Выкл."))
+	h.put("modelLids", "Веки  ·  "+choose(h.modelLids, "Вкл.", "Выкл."))
 	if h.page != portraits {
 		return
 	}

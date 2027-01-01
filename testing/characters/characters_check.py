@@ -25,6 +25,13 @@ MODES = ("off", "on")
 SWITCH = "KJK_SPIRE_MODELS"
 PORTRAITS = "KJK_SPIRE_PORTRAITS"
 FACIAL_SETTINGS = b"# Spire Light\n[speech]\ncoarticulation = true\n\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n"
+# Only the launcher's exact presets are safe to load, never arbitrary TOML.
+FACIAL_PRESETS = {hashlib.sha256(data).hexdigest(): data for data in (
+    FACIAL_SETTINGS,
+    b"# Spire Light\n[speech]\ncoarticulation = true\n",
+    b"# Spire Light\n[eyelids]\ngain = 1.08\nmax_turn = 30.0\n",
+)}
+PROFILE_HEADS = ("n_traskh", "p_carthh", "p_bastilah")
 SETTINGS = {
     "display.grass": "true",
     "display.mode": "window", "display.size": "1280x720", "display.vsync": "false",
@@ -94,8 +101,14 @@ def verify_files(root, files):
     require(actual == set(files), "Состав ресурсов не совпадает с манифестом.")
     for name, row in files.items():
         path = root / resource_path(name)
-        require(ordinary(path) > 0 and digest(path) == row["sha256"],
-                f"Неверная контрольная сумма или пустой файл {name}.")
+        size = ordinary(path)
+        if name.startswith("models/"):
+            settings = FACIAL_PRESETS.get(row["sha256"])
+            require(settings is not None and size == len(settings) and path.read_bytes() == settings,
+                    f"Неверный профиль мимики {name}.")
+        else:
+            require(size > 0 and digest(path) == row["sha256"],
+                    f"Неверная контрольная сумма или пустой файл {name}.")
 
 
 def manifest(pack):
@@ -108,18 +121,32 @@ def manifest(pack):
             and isinstance(doc.get("files"), list) and doc["files"],
             "Нужен непустой манифест Spire Light версии 1.")
     files = {}
+    profiles = set()
+    profile_hash = None
     for entry in doc["files"]:
         require(isinstance(entry, dict) and all(isinstance(entry.get(k), str) and entry[k]
                                                for k in ("name", "sha256", "source")),
                 "В манифесте не хватает полей файла.")
         name = entry["name"]
-        profile = (re.fullmatch(r"models/(?:n_traskh|p_carthh|p_bastilah)[.]toml", name)
-                   and entry.get("generated") is True
-                   and entry["sha256"] == hashlib.sha256(FACIAL_SETTINGS).hexdigest())
-        require((profile or re.fullmatch(r"[a-z0-9_]+[.](?:mdl|mdx|tga|tpc|txi)", name))
-                and name not in files and re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]),
+        if entry.get("generated") is True:
+            checksum = entry["sha256"]
+            require(name in {f"models/{stem}.toml" for stem in PROFILE_HEADS}
+                    and checksum in FACIAL_PRESETS and profile_hash in (None, checksum),
+                    f"Неверный профиль мимики {name}.")
+            if "size" in entry:
+                require(type(entry["size"]) is int and entry["size"] == len(FACIAL_PRESETS[checksum]),
+                        f"Неверный размер профиля {name}.")
+            profiles.add(name)
+            profile_hash = checksum
+        else:
+            require(re.fullmatch(r"[a-z0-9_]+[.](?:mdl|mdx|tga|tpc|txi)", name),
+                    f"Недопустимый ресурс {name}.")
+        require(name not in files and re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]),
                 f"Недопустимый ресурс, повтор или неверный SHA-256 в манифесте. {name}")
         files[name] = {k: entry[k] for k in ("source", "sha256")}
+    if profiles:
+        require(profiles == {f"models/{stem}.toml" for stem in PROFILE_HEADS if stem + ".mdl" in files},
+                "Неверный состав профилей мимики.")
     for name, row in files.items():
         stem, ext = name.rsplit(".", 1)
         if stem.endswith("_slp"):

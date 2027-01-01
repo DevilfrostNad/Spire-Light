@@ -77,11 +77,15 @@ func (h *hub) modPages() {
 		})
 		h.btn(models, "", "×", 905, y, 45, 38, "", func() { h.selectInput(src.Key, "") })
 	}
-	h.btn(models, "faceMotion", "Мимика при сборке", 264, 444, 199, 36, "", func() {
-		h.faceMotion = !h.faceMotion
+	h.btn(models, "modelSpeech", "", 264, 444, 158, 36, "", func() {
+		h.modelSpeech = !h.modelSpeech
 		h.refresh()
 	})
-	h.txt(models, "modelNote", "", 474, 444, 476, 36, 15, soft, false)
+	h.btn(models, "modelLids", "", 432, 444, 148, 36, "", func() {
+		h.modelLids = !h.modelLids
+		h.refresh()
+	})
+	h.txt(models, "", "При сборке   ·   Траск, Карт и Бастила", 592, 444, 358, 36, 15, soft, false)
 	h.btn(models, "", "Назад", 264, 490, 89, 42, "", func() { h.show(addons) })
 	h.btn(models, "", "Редактор масок", 363, 490, 161, 42, "", h.openMaskEditor)
 	h.btn(models, "resetModels", "Удалить свой набор", 534, 490, 190, 42, "warn", func() { h.assemble(true) })
@@ -109,7 +113,7 @@ func (h *hub) assemble(reset bool) {
 	} else if h.s.p.LocalModels && !alert(h.hwnd, "Заменить текущий набор всеми выбранными источниками?", 0x124) {
 		return
 	}
-	opts := characters.Options{FacialAnimation: h.faceMotion}
+	opts := characters.Options{Speech: h.modelSpeech, Eyelids: h.modelLids}
 	h.work("Проверяем модели…", false, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
 		before := s.p.Detail
 		err := s.buildModels(inputs, opts, func(t string) { report(50, t) })
@@ -118,9 +122,9 @@ func (h *hub) assemble(reset bool) {
 			for k := range h.inputs {
 				h.selectInput(k, "")
 			}
-			h.faceMotion = false
+			h.modelSpeech, h.modelLids = false, false
 			h.show(addons)
-			h.message(modelResult(reset, opts.FacialAnimation, s.p.ModelFiles))
+			h.message(modelResult(reset, opts.Speech || opts.Eyelids, s.p.ModelFiles))
 			if before != s.p.Detail {
 				alert(h.hwnd, "Для групп с новыми моделями детализация выключена, чтобы сглаживание не применялось повторно. Вернуть её можно в разделе «Графика → Детализация моделей».", 0x40)
 			}
@@ -147,6 +151,8 @@ func (h *hub) refreshMods() {
 	h.put("containerPack", choose(h.packIndex(mods.ContainerID) >= 0, "К пакету звуков", "Добавить звуки K1"))
 	h.put("valleyHaze", choose(h.packIndex(mods.ValleyID) >= 0, "К пакету Коррибана", "Добавить Коррибан"))
 	h.put("duneHaze", choose(h.packIndex(mods.DunesID) >= 0, "К пакету Татуина", "Добавить Татуин"))
+	h.put("walkwayLight", choose(h.packIndex(mods.WalkwayID) >= 0, "К свету на помосте", "Добавить помост"))
+	h.put("shadeLight", choose(h.packIndex(mods.ShadeID) >= 0, "К свету в лесу", "Добавить лес"))
 	h.put("passagePack", choose(h.packIndex(mods.PassageID) >= 0, "К свету у лифта", "Добавить свет"))
 	allowed := func(k string, ok bool) {
 		var x uintptr

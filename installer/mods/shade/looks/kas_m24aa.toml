@@ -1,0 +1,20 @@
+[fog_grid]
+density = 0.008
+gain = 0.87
+core = 0.48
+reach = 1.15
+anisotropy = 0.28
+far = 40.0
+history = 0.78
+
+[sky_haze]
+start = 7.5
+source = 19.0
+source_fade = 18.0
+density = 0.018
+most = 0.32
+dim = 0.85
+gain = 0.85
+blur = 0.085
+ceiling = 0.8
+history = 0.72

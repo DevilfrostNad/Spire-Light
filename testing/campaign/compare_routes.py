@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import re
 
-from run_chain import combat_counts, counts, read_reports, require, validate
+from run_chain import combat_counts, counts, require, validate
 
 
 REPORT = re.compile(rb"(?m)^facts: kjk-artifacts[\\/]runs[\\/](\d{8}-\d{6}-\d+)[\\/]facts\.json\r?$")
@@ -23,17 +23,44 @@ def locate(log, runs, *, log_root=None):
     return report
 
 
+def route_counts(row):
+    """Keep absent legacy events unknown without relaxing new-run validation."""
+    if isinstance(row, dict) and "runaways" not in row:
+        totals = counts(dict(row, runaways=[]))
+        del totals["runaways"]
+        return totals
+    totals = counts(row)
+    require(all(isinstance(event, str) and event.strip() for event in row["runaways"]),
+            "Invalid runaway event.")
+    return totals
+
+
 def records(root):
     runs = (root / "kjk-artifacts/runs").resolve(strict=True)
-    chain, _ = read_reports(runs)
     logs = list(runs.glob("*/*.log"))
     names = {path.stem for path in logs}
     require(len(logs) == 29 and all(re.fullmatch(r"[a-z0-9_]+", n) for n in names),
             "Expected one local log for each of the 29 routes.")
-    validate(chain, names, root / "saves", True)
     paths = {f.stem: locate(f, runs) for f in logs}
     require(len({p.resolve() for p in paths.values()}) == 29, "A route report was reused.")
-    return {name: json.loads(paths[name].read_bytes()) for name in sorted(paths)}
+    # The only report outside the 29 logged routes must be their chain.
+    # Older captures can omit runaways; retain all other chain checks.
+    remaining = set(runs.glob("*/facts.json")) - set(paths.values())
+    require(len(remaining) == 1, "Expected one chain report.")
+    chain_path = remaining.pop()
+    require(chain_path.resolve(strict=True).is_relative_to(runs) and chain_path.is_file()
+            and chain_path.stat().st_size <= 64 << 20, "Unsafe chain report.")
+    chain = json.loads(chain_path.read_bytes())
+    require(isinstance(chain, dict), "Invalid chain report.")
+    validate(chain, names, root / "saves", True)
+    rows = {name: json.loads(paths[name].read_bytes()) for name in sorted(paths)}
+    totals = Counter()
+    for row in rows.values():
+        route_counts(row)
+        totals.update(combat_counts(row.get("hybrid")))
+    require(combat_counts(chain["hybrid"]) == dict(totals),
+            "Hybrid totals differ from the per-route reports.")
+    return rows
 
 
 def changed_keys(a, b):
@@ -70,7 +97,7 @@ def timing(left, right):
 
 
 def compare(a, b):
-    left, right = counts(a), counts(b)
+    left, right = route_counts(a), route_counts(b)
     l_combat, r_combat = combat_counts(a["hybrid"]), combat_counts(b["hybrid"])
     for row in (a, b):
         require(type(row["ms"]) is int and row["ms"] >= 0
@@ -81,25 +108,36 @@ def compare(a, b):
     # distinguish a pure change in order from an added or omitted goal.
     x, y = ([g["goal"] for g in row["goals"]] for row in (a, b))
     before, after = Counter(x), Counter(y)
+    # Compare exact event multiplicities locally. Do not expose messages,
+    # script names, offsets or any identifiers derived from the messages.
+    added = removed = None
+    if "runaways" in left and "runaways" in right:
+        old, new = Counter(a["runaways"]), Counter(b["runaways"])
+        added, removed = (new - old).total(), (old - new).total()
     absent = object()
     fields = {key: a["party"].get(key, absent) != b["party"].get(key, absent) for key in PARTY_FIELDS}
     return dict(same_goals=x == y, same_party=a["party"] == b["party"],
                 timing=timing(a["goals"], b["goals"]),
                 goals_added=(after - before).total(), goals_removed=(before - after).total(),
+                runaways_added=added, runaways_removed=removed,
                 goals_reordered=before == after and x != y, party_changes=fields,
                 same_fights=a["fights"] == b["fights"], simulation_delta_ms=b["ms"] - a["ms"],
                 changed={k: changed_keys(a[k], b[k]) for k in ("flags", "globals", "missing", "gaps")},
-                diagnostics={k: [left[k], right[k]] for k in left if left[k] != right[k]},
+                diagnostics={k: [left[k], right[k]] for k in left if k in right and left[k] != right[k]},
                 combat={k: [l_combat[k], r_combat[k]] for k in l_combat if l_combat[k] != r_combat[k]})
 
 
 def comparison(before, after):
     require(before.keys() == after.keys(), "Different route sets.")
     results = {name: compare(before[name], after[name]) for name in sorted(before)}
+    covered = [r for r in results.values() if r["runaways_added"] is not None]
     return {"routes": len(results),
             "different_goals": sum(not r["same_goals"] for r in results.values()),
             "goals_added": sum(r["goals_added"] for r in results.values()),
             "goals_removed": sum(r["goals_removed"] for r in results.values()),
+            "runaway_routes_compared": len(covered),
+            "runaways_added": sum(r["runaways_added"] for r in covered) if covered else None,
+            "runaways_removed": sum(r["runaways_removed"] for r in covered) if covered else None,
             "different_party": sum(not r["same_party"] for r in results.values()),
             "party_changes": {key: sum(r["party_changes"][key] for r in results.values())
                               for key in PARTY_FIELDS},
