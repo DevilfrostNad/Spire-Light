@@ -361,6 +361,8 @@ EXE без цифровой подписи. Чтобы проверить ска
 
 ## Сборка для разработчиков
 
+Для проверки готового [Preview 2](../docs/preview-1.5-2.md#проверка-сборки) доступны EXE и SHA256SUMS. В [GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/workflows/installer-release.yml) выбери **Run workflow** на `main` с выключенным `publish`. В разделе **Artifacts** появится `spire-light-preview2-windows-x64`. Для такой сборки достаточно прав на чтение содержимого репозитория и артефактов в задаче сборки. Публикация релиза остаётся отдельной ручной операцией.
+
 Из папки `installer` в Windows x64 с Python 3.11+ и Go 1.27.5 выполни команды в PowerShell. Для кандидата **1.5.0-preview.2** используй [сборку движка 1.3.0-dev.13](engine/README.md#проверка-архива-dev13) с соответствующей контрольной суммой. В [сценарии Windows](../.github/workflows/installer-release.yml) закреплены номер задания GitHub Actions и SHA-256 проверенного архива. После истечения срока хранения артефакта потребуется новая сборка и проверка её контрольной суммы. Архив [1.2.0](https://github.com/DevilfrostNad/Spire-Light/releases/tag/spire-engine-1.2.0) относится к Preview 1 и не поддерживает защиту прозрачных слоёв.
 
 ```powershell
@@ -379,7 +381,7 @@ python -B supplements/package.py --out out
 
 ## Проверка готовой сборки на установленной игре
 
-Выполняй отдельно от обычной сборки в каталоге `installer` после подготовки ресурсов с проверенным архивом [1.3.0-dev.2–dev.11](engine/README.md). Для [TestPackagedK1](playtest_windows_test.go) нужны установленные на этом ПК игры и SHA-256 файла `kjk.exe` из проверенного архива. Подставь локальные пути. Если Jedi Academy отсутствует, пропусти строку с `SPIRE_TEST_JA`. Тогда пройдёт только Classic.
+Выполняй отдельно от обычной сборки в каталоге `installer` после подготовки ресурсов с проверенным архивом [1.3.0-dev.2–dev.13](engine/README.md). Для [TestPackagedK1](playtest_windows_test.go) нужны установленные на этом ПК игры и SHA-256 файла `kjk.exe` из проверенного архива. Подставь локальные пути. Если Jedi Academy отсутствует, пропусти строку с `SPIRE_TEST_JA`. Тогда пройдёт только Classic.
 
 ```powershell
 $env:SPIRE_TEST_K1 = 'D:\Games\swkotor'
