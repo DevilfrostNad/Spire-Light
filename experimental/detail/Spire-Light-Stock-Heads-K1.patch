@@ -1,0 +1,119 @@
+diff --git a/crates/game/src/play.rs b/crates/game/src/play.rs
+--- a/crates/game/src/play.rs
++++ b/crates/game/src/play.rs
+@@ -1868,7 +1868,7 @@
+         });
+         absent = viewer::hang_headgear(cache, resolver, &mut models, 1, wear.headgear.as_deref())?;
+     }
+-    viewer::spire_detail(resolver.game, &mut models, loose.as_deref());
++    viewer::spire_detail(resolver, Some(head_name), &mut models, loose.as_deref());
+     let (textures, mut missing) = viewer::textures(resolver, models.iter());
+     missing.extend(absent.map(|name| format!("{name}.mdl")));
+     Ok(Dressed {
+diff --git a/crates/game/src/viewer.rs b/crates/game/src/viewer.rs
+--- a/crates/game/src/viewer.rs
++++ b/crates/game/src/viewer.rs
+@@ -49,7 +49,8 @@
+ /// Both wardrobe paths arrive here, including characters spawned during play.
+ /// The body comes first, then its optional head and headgear, never a weapon.
+ pub(crate) fn spire_detail(
+-    game: Game,
++    resolver: &Resolver,
++    head_name: Option<&str>,
+     actor: &mut [Placed],
+     loose: Option<&crate::loose_parts::Model>,
+ ) {
+@@ -57,7 +58,7 @@
+ 
+     static MODE: LazyLock<Mode> =
+         LazyLock::new(|| Mode::parse(std::env::var("KJK_SPIRE_MODELS").as_deref().unwrap_or("")));
+-    if game != Game::Kotor1 {
++    if resolver.game != Game::Kotor1 {
+         return;
+     }
+     let Some((placed, rest)) = actor.split_first_mut() else {
+@@ -72,9 +73,23 @@
+     if let Some(head) = rest.first_mut().filter(|model| model.envmap.is_some()) {
+         let head = &mut head.ir;
+         if spire_models::people_enabled() {
+-            // loose_wear inserts one root between the body and the head.
+-            let first = body.nodes.len() + 1;
+-            spire_refine(head, DetailKind::Head, |_, node| locked(first + node));
++            // Resolve the requested resource, not the name inside the MDL.
++            // A replacement may carry a different internal name. This gate
++            // only affects the head, never its body or another actor.
++            if spire_models::stock_heads_only() && !head_name.is_some_and(|name| {
++                let origin = |kind| {
++                    resolver.find(name, kind).map(|file| {
++                        (file.layer.rank, file.layer.name.as_str())
++                    })
++                };
++                spire_models::stock_head_pair(origin(ResType::MDL), origin(ResType::MDX))
++            }) {
++                bevy::log::info!("Spire Light preserved head {} source=external-or-unknown", head.name);
++            } else {
++                // loose_wear inserts one root between the body and the head.
++                let first = body.nodes.len() + 1;
++                spire_refine(head, DetailKind::Head, |_, node| locked(first + node));
++            }
+         } else if *MODE != Mode::Off && asset_ja::rig::is_humanoid(body) {
+             let counts = spire_models::apply(*MODE, body, head, |on_head, mesh, combined| {
+                 if on_head {
+@@ -6459,7 +6474,8 @@
+         }
+         if !look.hologram {
+             spire_detail(
+-                resolver.game,
++                resolver,
++                look.head.as_deref(),
+                 &mut models[body_index..],
+                 clips.loose.as_deref(),
+             );
+diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
+--- a/crates/game/src/viewer/spire_models.rs
++++ b/crates/game/src/viewer/spire_models.rs
+@@ -321,6 +321,7 @@
+ #[derive(Default)]
+ struct Detail {
+     people: bool,
++    stock_heads: bool,
+     armor: bool,
+     weapons: bool,
+     droids: bool,
+@@ -331,7 +332,10 @@
+         let mut d = Self::default();
+         for token in value.split(',') {
+             let item = match token {
+-                "people" => &mut d.people,
++                "people" | "people-stock-heads" => {
++                    d.stock_heads = token == "people-stock-heads";
++                    &mut d.people
++                }
+                 "armor" => &mut d.armor,
+                 "weapons" => &mut d.weapons,
+                 "droids" => &mut d.droids,
+@@ -352,6 +356,24 @@
+ 
+ pub(crate) fn people_enabled() -> bool {
+     DETAIL.people
++}
++
++pub(crate) fn stock_heads_only() -> bool {
++    DETAIL.stock_heads
++}
++
++// The two character creation RIMs also supply original player heads.
++// Never infer provenance from the mesh density, filename or texture.
++pub(crate) fn stock_head_pair(
++    mdl: Option<(vfs::resolver::Rank, &str)>,
++    mdx: Option<(vfs::resolver::Rank, &str)>,
++) -> bool {
++    use vfs::resolver::Rank::{Key, Rim};
++    matches!(
++        (mdl, mdx),
++        (Some((Key, "chitin.key")), Some((Key, "chitin.key")))
++            | (Some((Rim, "rims/chargen.rim")), Some((Rim, "rims/chargendx.rim")))
++    )
+ }
+ 
+ pub(crate) fn enabled(kind: DetailKind) -> bool {

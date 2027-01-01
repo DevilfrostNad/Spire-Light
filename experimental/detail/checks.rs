@@ -71,6 +71,25 @@ fn main() {
         return;
     }
     let mask: u8 = std::env::args().nth(1).unwrap().parse().unwrap();
+    #[cfg(feature = "stock-heads")]
+    {
+        use spire_models::{stock_head_pair, stock_heads_only};
+        use vfs::resolver::Rank::{Directory, Key, Rim};
+        assert_eq!(stock_heads_only(), mask & 16 != 0);
+        let key = Some((Key, "chitin.key"));
+        let mdl = Some((Rim, "rims/chargen.rim"));
+        let mdx = Some((Rim, "rims/chargendx.rim"));
+        let loose = Some((Directory, "mod/example/override"));
+        assert!(stock_head_pair(key, key));
+        assert!(stock_head_pair(mdl, mdx));
+        for (model, mesh) in [
+            (key, loose), (loose, key), (loose, loose), (None, key), (mdl, None),
+            (key, mdx), (mdl, key), (mdx, mdl), (Some((Directory, "chitin.key")), key),
+            (Some((Key, "other.key")), key), (mdl, Some((Rim, "other.rim"))),
+        ] {
+            assert!(!stock_head_pair(model, mesh));
+        }
+    }
     let people = mask & 1 != 0;
     let armor = mask & 2 != 0;
     let weapons = mask & 4 != 0;

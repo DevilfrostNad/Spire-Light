@@ -42,7 +42,7 @@ def viewer(parts, metal):
     (HERE / "Spire-Light-Detail.html").write_bytes(page.encode())
 
 
-def rust(root, demo=False):
+def rust(root, demo=False, stock_heads=False):
     # Reuse the existing model lab's synthetic MeshIr and SkinIr constructors.
     fixture = (HERE.parent / "models/check_models.rs").read_text(encoding="utf-8")
     program = fixture[:fixture.index("fn main()")]
@@ -55,6 +55,8 @@ def rust(root, demo=False):
 name = "detail_check"
 version = "0.1.0"
 edition = "2024"
+[features]
+stock-heads = []
 [dependencies]
 glam = "=0.33.11"
 serde_json = "=1.0.157"
@@ -87,12 +89,19 @@ serde_json = "=1.0.157"
                   for mask in range(16)]
         values.extend((value, 0) for value in (None, "", "on", "People", "armor,people,armor",
                                               "armor,off", "weapons,unknown", "droids,"))
+        if stock_heads:
+            values += [(value.replace("people", "people-stock-heads"), mask | 16)
+                       for value, mask in values[:16] if mask & 1]
+            values.extend((value, 0) for value in ("people,people-stock-heads", "people-stock-heads,people",
+                                                  "people-stock-heads,people-stock-heads",
+                                                  "people-stock-heads,bad"))
         for value, expected in values:
             env.pop("KJK_SPIRE_DETAIL", None)
             if value is not None:
                 env["KJK_SPIRE_DETAIL"] = value
             subprocess.run(["cargo", "run", "--offline", "--quiet", "--manifest-path",
-                            str(project / "Cargo.toml"), "--", str(expected)],
+                            str(project / "Cargo.toml"), *(["--features", "stock-heads"] if stock_heads else []),
+                            "--", str(expected)],
                            cwd=root, env=env, check=True)
         models = HERE.parent / "models"
         source = runpy.run_path(str(models / "bust.py"))["parts"]
@@ -121,5 +130,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Patched KJK checkout")
     parser.add_argument("--demo", action="store_true", help="Build the offline synthetic viewer")
+    parser.add_argument("--stock-heads", action="store_true", help="Check dev.14 head origins and combinations")
     args = parser.parse_args()
-    rust(args.source.resolve(), args.demo)
+    rust(args.source.resolve(), args.demo, args.stock_heads)

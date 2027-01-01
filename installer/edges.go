@@ -23,6 +23,8 @@ const (
 	pairVersion       = "1.3.0-dev.11"
 	tapVersion        = "1.3.0-dev.12"
 	arrowsVersion     = "1.3.0-dev.13"
+	stockHeadsVersion = "1.3.0-dev.14"
+	stockHeadsPatch   = "eb14dd0278fe6ed15b4d2b64ecf4d8142513a4fe066019ab2aefdd3380b9ef7d"
 	arrowsPatch       = "24c6fca313865da8dd8dc57e6265d2c0733c4d1432539e74671ea2dad63ca3ed"
 	tapPatch          = "8bec8e0c850ab9753746cd7c2b2a140b0fdd45c612eafea7e06b44d874766d48"
 	pairPatch         = "a8f218ac665a2bf17f34fc8c17ede592f28ee85468d20cadc52bc9ec43affe7a"
@@ -78,7 +80,7 @@ func guardedPlayer(version string) bool {
 }
 
 func tapPlayer(version string) bool {
-	return version == tapVersion || version == arrowsVersion
+	return version == tapVersion || version == arrowsVersion || version == stockHeadsVersion
 }
 
 // Check the complete patch set for each version, including during capability
@@ -102,6 +104,9 @@ func playerSchema(data []byte, sha string, allowExperiments bool) string {
 		want["edges_sha256"] = edgePatch
 	case edgeVersion:
 		want["edges_sha256"] = edgePatch
+	case stockHeadsVersion:
+		want["stock_heads_sha256"] = stockHeadsPatch
+		fallthrough
 	case arrowsVersion:
 		want["arrows_sha256"] = arrowsPatch
 		fallthrough
