@@ -94,7 +94,7 @@ func (h *hub) capturePortrait() {
 }
 
 func (h *hub) uniformPage() {
-	h.head(uniforms, "Форма и броня", "Материалы для исходных моделей    /    Сравнение формы JCarter426")
+	h.head(uniforms, "Форма, броня и дроиды", "Исходные модели K1    /    Улучшенное освещение и PBR")
 	h.txt(uniforms, "", "Форма Республики", 264, 145, 430, 26, 18, snow, true)
 	h.txt(uniforms, "", "Наплечники, пояс и наручи мужской формы.", 264, 171, 435, 26, 16, soft, false)
 	h.btn(uniforms, "republicTrim", "", 714, 148, 236, 43, "", func() {
@@ -105,13 +105,16 @@ func (h *hub) uniformPage() {
 	h.btn(uniforms, "sithPlate", "", 714, 208, 236, 43, "", func() {
 		h.localPack(mods.SithPlateID, mods.AddSithPlate, "Готовим материал брони…", "Броня для варианта 03. Статус в отчёте о конфликтах.")
 	})
-	h.line(uniforms, "", "Нужны улучшенное освещение и PBR. При замене модели её отделка отключается.", 263)
-	h.sub(uniforms, "Republic Soldier Fix    ·    JCarter426", 302)
-	h.txt(uniforms, "uniformStatus", "", 264, 330, 686, 30, 18, ice, true)
-	h.line(uniforms, "", "Траск Ульго   ·   Мужская форма с исправлениями наложения текстуры.", 361)
-	h.line(uniforms, "", "Солдат Республики   ·   Женская модель и текстура из одного комплекта.", 389)
-	h.line(uniforms, "", "Сравнение работает и с выключенным модом. Сохранения и профиль не меняются.", 417)
-	h.line(uniforms, "", "KJK запустится трижды. Отчёт из User\\Comparisons откроется в браузере.", 445)
+	h.txt(uniforms, "", "Боевой дроид", 264, 265, 430, 26, 18, snow, true)
+	h.txt(uniforms, "", "Панели и шарниры стражей Дантуина, вариант 04.", 264, 291, 445, 26, 16, soft, false)
+	h.btn(uniforms, "warDroid", "", 714, 268, 236, 43, "", func() {
+		h.localPack(mods.WarDroidID, mods.AddWarDroid, "Готовим покрытие дроида…", "Покрытие для варианта 04. Статус в отчёте о конфликтах.")
+	})
+	h.line(uniforms, "", "При замене модели или её текстуры отделка для неё отключается.", 321)
+	h.sub(uniforms, "Republic Soldier Fix    ·    JCarter426", 355)
+	h.txt(uniforms, "uniformStatus", "", 264, 382, 686, 30, 18, ice, true)
+	h.line(uniforms, "", "Мужская форма на Траске, женская на солдате. Мод можно оставить выключенным.", 415)
+	h.line(uniforms, "", "Сохранения и профиль не меняются. Три запуска KJK. Отчёт откроется в браузере.", 445)
 	h.btn(uniforms, "", "К каталогу", 264, 491, 172, 42, "", func() { h.show(catalog) })
 	h.btn(uniforms, "compareMale", "Мужская форма", 448, 491, 245, 42, "accent", func() { h.captureModel(compare.Trask, compare.MaleUniform) })
 	h.btn(uniforms, "compareFemale", "Женская форма", 705, 491, 245, 42, "accent", func() { h.captureModel(compare.Trask, compare.FemaleUniform) })

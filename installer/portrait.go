@@ -81,6 +81,10 @@ func (s session) allowStockArmor() bool {
 	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesSithArmor)
 }
 
+func (s session) allowStockWarDroid() bool {
+	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesWarDroid)
+}
+
 func (s session) stockModelAvailable(replaces func(string) bool) bool {
 	if s.p.K1R || (s.p.Russian && s.p.UseOverride) {
 		return false

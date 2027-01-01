@@ -35,22 +35,22 @@ func TestStockArmorIndependent(t *testing.T) {
 		t.Fatal("armor blocked by itself or another texture variant", err)
 	}
 	index := filepath.Join(root, "User", "Addons", indexName)
-	assertLayers := func(allow, want stockMaterials) string {
+	assertLayers := func(allow, want StockOptions) string {
 		t.Helper()
 		before, err := os.ReadFile(index)
 		check(t, err)
-		profile, err := LayersWithStockArmor(root, true, allow.head, allow.uniform, allow.armor)
+		profile, err := LayersWithStockArmor(root, true, allow.Head, allow.Uniform, allow.Armor)
 		check(t, err)
 		for id, present := range map[string]bool{
-			CarthHairID: want.head, RepublicTrimID: want.uniform, SithPlateID: want.armor,
+			CarthHairID: want.Head, RepublicTrimID: want.Uniform, SithPlateID: want.Armor,
 			"plate-one": true, "plate-two": true,
 		} {
 			if strings.Contains(profile, "../Addons/"+id+"\"") != present {
 				t.Fatalf("want %s present=%v, got %s", id, present, profile)
 			}
 		}
-		if allow.armor {
-			legacy, err := LayersWithStockMaterials(root, true, allow.head, allow.uniform)
+		if allow.Armor {
+			legacy, err := LayersWithStockMaterials(root, true, allow.Head, allow.Uniform)
 			check(t, err)
 			if legacy != profile {
 				t.Fatal("inconsistent stock armor default")
@@ -59,9 +59,9 @@ func TestStockArmorIndependent(t *testing.T) {
 		unchanged(t, index, before)
 		return profile
 	}
-	all := stockMaterials{head: true, uniform: true, armor: true}
-	withoutArmor := stockMaterials{head: true, uniform: true}
-	onlyArmor := stockMaterials{armor: true}
+	all := StockOptions{Head: true, Uniform: true, Armor: true}
+	withoutArmor := StockOptions{Head: true, Uniform: true}
+	onlyArmor := StockOptions{Armor: true}
 	original := assertLayers(all, all)
 	assertLayers(withoutArmor, withoutArmor)
 	assertLayers(onlyArmor, onlyArmor)
@@ -77,7 +77,7 @@ func TestStockArmorIndependent(t *testing.T) {
 	addHeadFixture(t, root, "uniform", "N_RepSold.MDX")
 	assertLayers(all, onlyArmor)
 	check(t, SetEnabled(root, SithPlateID, false))
-	assertLayers(all, stockMaterials{})
+	assertLayers(all, StockOptions{})
 }
 
 func TestStockArmorActivePreset(t *testing.T) {

@@ -406,6 +406,81 @@ func TestSithPlateWithStockAndCustomModels(t *testing.T) {
 	}
 }
 
+func TestWarDroidSessionLayersAndReport(t *testing.T) {
+	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
+		"display.lighting": "enhanced", "display.pbr": "true",
+	}}
+	_, err := mods.AddWarDroid(s.root)
+	testOK(t, err)
+	_, err = mods.AddSithPlate(s.root)
+	testOK(t, err)
+	const on = "Покрытие боевого дроида включено"
+	const paused = "Покрытие боевого дроида на паузе. Нужна исходная модель с текстурой 04"
+	const lighting = "Покрытие боевого дроида на паузе. Нужны улучшенное освещение и PBR"
+	check := func(status string, armor bool) {
+		t.Helper()
+		extra, err := s.addonLayers()
+		testOK(t, err)
+		report, err := s.overlapReport(context.Background())
+		testOK(t, err)
+		if strings.Contains(extra, mods.WarDroidID) != (status == on) ||
+			strings.Contains(extra, mods.SithPlateID) != armor || !strings.Contains(report, status) ||
+			(status == "" && strings.Contains(report, "Покрытие боевого дроида")) {
+			t.Fatalf("want %q, armor=%v, got %s\n%s", status, armor, extra, report)
+		}
+	}
+	check(on, true) // Portraits are optional for material maps.
+	s.p.K1R = true
+	check(paused, false)
+	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
+	check(paused, false)
+	s.p.UseOverride = false
+	check(on, true)
+	s.settings["display.lighting"] = "classic"
+	check(lighting, false)
+	s.settings["display.lighting"] = "baked"
+	s.setPBR(false)
+	check(lighting, false)
+	s.setPBR(true)
+	s.base.Enhanced = false
+	check(lighting, false)
+	s.base.Enhanced = true
+	check(on, true)
+
+	s.p.LocalModels, s.p.Characters = true, true
+	s.p.ModelFiles = map[string]string{"Override/C_DrdWar04_RM.TGA": "replacement"}
+	putTest(t, filepath.Join(s.root, localPack, "Override/C_DrdWar04_RM.TGA"), "fixture")
+	check(paused, true)
+	s.p.LocalModels, s.base.Models = false, true
+	s.base.Files = map[string]string{strings.TrimPrefix(modelDir, "App/") + "/Override/C_DrdWar.mdx": "model"}
+	putTest(t, filepath.Join(s.root, modelDir, "Override/C_DrdWar.mdx"), "fixture")
+	check(paused, true)
+	s.p.Characters = false
+	check(on, true)
+
+	// A separate add-on is checked by mods, outside the character inventory.
+	dir := t.TempDir()
+	putTest(t, filepath.Join(dir, "mod.toml"), `[mod]
+id="droid-replacement"
+name="Droid Replacement"
+version="1.0.0"
+game="k1"
+engine_api="0.4"
+tier=1
+[capabilities]
+assets=true
+`)
+	pixel := []byte{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 24, 0, 16, 32, 64}
+	putTest(t, filepath.Join(dir, "Override/C_DrdWar04.tga"), string(pixel))
+	replacement, err := mods.Import(s.root, dir)
+	testOK(t, err)
+	check(paused, true)
+	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))
+	check(on, true)
+	testOK(t, mods.SetEnabled(s.root, mods.WarDroidID, false))
+	check("", true)
+}
+
 func TestCarthHairConflictReport(t *testing.T) {
 	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
 		"display.lighting": "enhanced", "display.pbr": "true",

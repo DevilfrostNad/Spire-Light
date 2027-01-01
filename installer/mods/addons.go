@@ -331,9 +331,15 @@ func LayersWithStockMaterials(root string, full, allowHead, allowUniform bool) (
 	return LayersWithStockArmor(root, full, allowHead, allowUniform, true)
 }
 
-// LayersWithStockArmor leaves the stored order and enabled flags untouched.
-// Check replacements only for stock layers that would actually load.
 func LayersWithStockArmor(root string, full, allowHead, allowUniform, allowArmor bool) (string, error) {
+	return LayersWithStock(root, full, StockOptions{
+		Head: allowHead, Uniform: allowUniform, Armor: allowArmor, WarDroid: true,
+	})
+}
+
+// LayersWithStock leaves the stored order and enabled flags untouched.
+// Check replacements only for stock layers that would actually load.
+func LayersWithStock(root string, full bool, allowed StockOptions) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	dir, err := library(root, false)
@@ -348,18 +354,18 @@ func LayersWithStockArmor(root string, full, allowHead, allowUniform, allowArmor
 		n := c.find(id)
 		return n >= 0 && c.Items[n].active(full)
 	}
-	stock, err := c.stockAvailable(dir, full, stockMaterials{
-		head:    allowHead && active(CarthHairID),
-		uniform: allowUniform && active(RepublicTrimID),
-		armor:   allowArmor && active(SithPlateID),
+	stock, err := c.stockAvailable(dir, full, StockOptions{
+		Head:     allowed.Head && active(CarthHairID),
+		Uniform:  allowed.Uniform && active(RepublicTrimID),
+		Armor:    allowed.Armor && active(SithPlateID),
+		WarDroid: allowed.WarDroid && active(WarDroidID),
 	})
 	if err != nil {
 		return "", err
 	}
 	var b strings.Builder
 	for _, item := range c.Items {
-		if !item.active(full) || (item.ID == CarthHairID && !stock.head) ||
-			(item.ID == RepublicTrimID && !stock.uniform) || (item.ID == SithPlateID && !stock.armor) {
+		if !item.active(full) || !stock.allows(item.ID) {
 			continue
 		}
 		if err = verify(dir, item); err != nil {

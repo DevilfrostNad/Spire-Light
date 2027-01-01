@@ -261,52 +261,49 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 		if !item.Enabled {
 			continue
 		}
+		var title, original, active string
+		var allowed func() bool
+		var available func(string, bool) (bool, error)
+		ready, needs := s.canUsePortraits(), "Нужны улучшенное освещение и PBR."
 		switch item.ID {
 		case mods.CarthHairID:
-			if !s.effective().portraits {
-				report += "\nМаска Карта на паузе. Включите «Кожа, глаза и волосы», Enhanced и PBR."
-				continue
-			}
-			stock, err := mods.StockHeadAvailable(s.root, full)
-			if err != nil {
-				return "", err
-			}
-			if !stock || !s.allowStockCarth() {
-				report += "\nМаска Карта на паузе. Она рассчитана на исходную голову без K1R и внешнего Override."
-			} else {
-				report += "\nМаска Карта включена для исходной головы K1."
-			}
+			ready, needs = s.effective().portraits, "Включите «Кожа, глаза и волосы», Enhanced и PBR."
+			title, original, active = "Маска Карта", "Она рассчитана на исходную голову", "включена для исходной головы K1."
+			allowed, available = s.allowStockCarth, mods.StockHeadAvailable
 		case mods.SithPlateID:
-			if !s.canUsePortraits() {
-				report += "\nБроня ситхов на паузе. Нужны улучшенное освещение и PBR."
-				continue
-			}
-			stock, err := mods.StockArmorAvailable(s.root, full)
-			if err != nil {
-				return "", err
-			}
-			if !stock || !s.allowStockArmor() {
-				report += "\nБроня ситхов на паузе. Нужна исходная модель с текстурой 03 без K1R и внешнего Override."
-			} else {
-				report += "\nБроня ситхов включена для исходного варианта 03."
-			}
+			title, original, active = "Броня ситхов", "Нужна исходная модель с текстурой 03", "включена для исходного варианта 03."
+			allowed, available = s.allowStockArmor, mods.StockArmorAvailable
 		case mods.RepublicTrimID:
-			if !s.canUsePortraits() {
-				report += "\nОтделка формы на паузе. Нужны улучшенное освещение и PBR."
-				continue
-			}
-			stock, err := mods.StockUniformAvailable(s.root, full)
-			if err != nil {
-				return "", err
-			}
-			if !stock || !s.allowStockUniform() {
-				report += "\nОтделка формы на паузе. Нужна исходная мужская форма без K1R и внешнего Override."
-			} else {
-				report += "\nОтделка формы включена для исходной модели K1."
-			}
+			title, original, active = "Отделка формы", "Нужна исходная мужская форма", "включена для исходной модели K1."
+			allowed, available = s.allowStockUniform, mods.StockUniformAvailable
+		case mods.WarDroidID:
+			title, original, active = "Покрытие боевого дроида", "Нужна исходная модель с текстурой 04", "включено для исходной модели K1 с текстурой 04."
+			allowed, available = s.allowStockWarDroid, mods.StockWarDroidAvailable
+		default:
+			continue
+		}
+		if !ready {
+			report += "\n" + title + " на паузе. " + needs
+			continue
+		}
+		stock, err := available(s.root, full)
+		if err != nil {
+			return "", err
+		}
+		if !stock || !allowed() {
+			report += "\n" + title + " на паузе. " + original + " без K1R и внешнего Override."
+		} else {
+			report += "\n" + title + " " + active
 		}
 	}
 	return report, nil
+}
+
+func (s session) addonLayers() (string, error) {
+	return mods.LayersWithStock(s.root, s.p.Ship && s.p.Preset != "lite", mods.StockOptions{
+		Head: s.allowStockCarth(), Uniform: s.allowStockUniform(),
+		Armor: s.allowStockArmor(), WarDroid: s.allowStockWarDroid(),
+	})
 }
 
 func (s session) layers(extra string) (string, error) {
@@ -412,8 +409,7 @@ func (s session) withCheckedProfile(ctx context.Context, use func(path, body str
 		s.selectAcademy(path, false)
 		s.settings["game.saber_rules"] = mode
 	}
-	extra, err := mods.LayersWithStockArmor(s.root, s.p.Ship && s.p.Preset != "lite",
-		s.allowStockCarth(), s.allowStockUniform(), s.allowStockArmor())
+	extra, err := s.addonLayers()
 	if err != nil {
 		return err
 	}
