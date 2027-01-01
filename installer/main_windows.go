@@ -208,14 +208,26 @@ func (u *ui) notify(e event) {
 	postMsg.Call(u.hwnd, wmEvent, 0, 0)
 }
 
-func (u *ui) receiving(active bool) {
-	u.busy = active
-	// A lost wake-up must not strand the final result and leave Close disabled.
-	if active {
+// A background version lookup can overlap a job and outlive it. Both
+// share the result queue, but only the job should disable controls.
+func (u *ui) waitingForResult() bool {
+	return u.busy || u.hub != nil && u.hub.checking
+}
+
+func (u *ui) syncWorkTimer() {
+	if u.hwnd == 0 {
+		return
+	}
+	if u.waitingForResult() {
 		user32.NewProc("SetTimer").Call(u.hwnd, workTimer, 250, 0)
 	} else {
 		user32.NewProc("KillTimer").Call(u.hwnd, workTimer)
 	}
+}
+
+func (u *ui) receiving(active bool) {
+	u.busy = active
+	u.syncWorkTimer()
 	var on uintptr = 1
 	if active {
 		on = 0

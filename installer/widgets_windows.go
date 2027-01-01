@@ -327,7 +327,7 @@ func dispatch(hwnd, msg, wp, lp uintptr) uintptr {
 			u.drainEvents()
 			return 0
 		case wmTimer:
-			if wp == workTimer && u.busy {
+			if wp == workTimer && u.waitingForResult() {
 				u.drainEvents()
 				return 0
 			}

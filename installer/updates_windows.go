@@ -201,11 +201,16 @@ func (h *hub) refreshUpdates() {
 		h.put("updateLine", r.summary(p))
 	}
 }
+func (h *hub) setChecking(active bool) {
+	h.checking = active
+	h.syncWorkTimer()
+}
+
 func (h *hub) lookup(automatic bool) {
 	if h.checking || h.demo || h.busy {
 		return
 	}
-	h.checking = true
+	h.setChecking(true)
 	h.put("updateLine", "Проверяем версии…")
 	ctx, stop := context.WithCancel(context.Background())
 	h.stop = stop
@@ -214,7 +219,7 @@ func (h *hub) lookup(automatic bool) {
 		defer stop()
 		r := checkAll(ctx, s)
 		h.async(func() {
-			h.checking = false
+			h.setChecking(false)
 			if h.busy {
 				h.put("updateLine", "Повторите проверку после текущей операции")
 				return

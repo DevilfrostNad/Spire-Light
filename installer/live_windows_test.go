@@ -50,6 +50,15 @@ func TestLiveBenchmarkLoop(t *testing.T) {
 	h.page = speed
 	h.window()
 	visible(h.hwnd, false)
+	// Exercise a real metadata lookup alongside the first scene only
+	// when requested. A manual lookup cannot install anything.
+	lookup := os.Getenv("SPIRE_LIVE_LOOKUP") == "1"
+	if lookup {
+		h.lookup(false)
+		if !h.checking || h.busy {
+			t.Fatal("version check did not start in the background")
+		}
+	}
 	const runs = 12
 	completed := 0
 	var run func()
@@ -115,6 +124,16 @@ func TestLiveBenchmarkLoop(t *testing.T) {
 		testOK(t, err)
 		if !bytes.Equal(body, old) || (old == nil) != (body == nil) {
 			t.Errorf("changed session file: %s", key)
+		}
+	}
+	if h.stop != nil {
+		h.stop()
+	}
+	if lookup {
+		if h.checking {
+			t.Error("version check still pending after the benchmark loop")
+		} else {
+			t.Log("version lookup completed")
 		}
 	}
 	if completed != runs {
