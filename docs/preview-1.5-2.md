@@ -6,20 +6,22 @@
 
 ## Проверка сборки
 
-[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53157402261/artifacts/18409670057) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53157402261) · [Исходники 4768456](https://github.com/DevilfrostNad/Spire-Light/tree/4768456668ec2d5aafc63ce8f0552c1615f595b4)
+[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53159342609/artifacts/18409992134) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53159342609) · [Исходники 27ab22a](https://github.com/DevilfrostNad/Spire-Light/tree/27ab22ad21a099c6dc070b4c5f269653ccbd7be8)
 
 Для скачивания войди в GitHub. Архив Actions хранится ограниченное время. Внутри только EXE и `SHA256SUMS`. После распаковки открой PowerShell в папке с файлами.
 
 ```powershell
 $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
 $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($sha -cne '4b83ceb70dc32295866876934b85bc2c66ceca9f9e3da0139fa321685b72a8b3' -or
+if ($sha -cne 'c4b3a625b475abe5ae4ca8c532511fd72a156d5ca3f0765b5b99b3ac7c3244e3' -or
     (Get-Content -Raw -LiteralPath SHA256SUMS).TrimEnd() -cne "$sha  $file") {
     throw 'Контрольные суммы не совпали'
 }
 ```
 
 Этот EXE совпал с локальной сборкой по SHA-256. В Windows прошли установка, перезапуск, удаление и тест сеанса Steam с заменой движка. В лаунчере проверили раздельный выбор света на волосах и лицах, настройку речи и век, добавление и отключение брони, покрытия дроидов, подсветки приборов, рельефа костюма Бастилы, отделки винтовки, материала PFHC01, подсветки Кузницы и обоих пакетов Кашиика. Лаунчер проверяет состав [интерьера Quanon](community-checks.md#интерьер-quanon) и [обоих вариантов Brunette PFHC01](community-checks.md#вариант-extradark) перед импортом. Сами моды в EXE не входят.
+
+В тестовой копии лаунчера из исходников `27ab22a` в меню **Моды → До и после** проверили переход к PMHB05, отключение и повторное включение. С 17 активными пакетами создали солдата через меню игры. В Classic прошли первую беседу с Траском, переключились в Jedi Academy и вернулись в Classic по F7. Сохранились, вернулись в главное меню и загрузили новую точку. До и после загрузки движок подтвердил материал волос PMHB05 и отдельный материал глаз.
 
 В отдельном профиле из исходников `0dfebf0` проверили загрузку командного отсека, беседу и вступление Траска в отряд. В профиле включены 17 пакетов. В игру загрузились 16, поскольку [ExtraDark](community-checks.md#вариант-extradark) приостановил встроенный материал PFHC01. Через F7 переключились из Jedi Academy в Classic и обратно, сверили интерфейс и журнал движка.
 
