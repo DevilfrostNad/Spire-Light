@@ -26,6 +26,11 @@ func ReplacesPMHB05(name string) bool {
 	return replacesPlayerHead(name, "pmhb05")
 }
 
+// ReplacesPFHA01 covers the original head and all alignment textures.
+func ReplacesPFHA01(name string) bool {
+	return replacesPlayerHead(name, "pfha01")
+}
+
 func replacesPlayerHead(name, head string) bool {
 	name = strings.ToLower(name)
 	suffix, ok := strings.CutPrefix(name, head)
@@ -131,7 +136,7 @@ func stockTexture(name string) bool {
 // StockOptions allows individual stock materials in the runtime profile.
 // The zero value suppresses all stock materials without affecting other add-ons.
 type StockOptions struct {
-	Head, Uniform, Armor, WarDroid, Hawk, Suit, Rifle, PFHC01, PMHB05, Forge bool
+	Head, Uniform, Armor, WarDroid, Hawk, Suit, Rifle, PFHC01, PMHB05, PFHA01, Forge bool
 }
 
 func (s StockOptions) allows(id string) bool {
@@ -154,6 +159,8 @@ func (s StockOptions) allows(id string) bool {
 		return s.PFHC01
 	case PMHB05ID:
 		return s.PMHB05
+	case PFHA01ID:
+		return s.PFHA01
 	case ForgeID:
 		return s.Forge
 	}
@@ -258,6 +265,9 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			}
 			if wanted.PMHB05 && ReplacesPMHB05(name) {
 				wanted.PMHB05 = false
+			}
+			if wanted.PFHA01 && ReplacesPFHA01(name) {
+				wanted.PFHA01 = false
 			}
 			if wanted.Forge && ReplacesForgePanel(name) {
 				wanted.Forge = false

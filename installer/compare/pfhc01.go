@@ -10,8 +10,8 @@ import (
 	"spirelight/mods"
 )
 
-// Keep the staged body, head, labels and map generator together. Both
-// materials compare the stock player model against its own neutral maps.
+// Keep the staged body, head, labels and map generator together. Each
+// comparison uses the stock player model and its own neutral maps.
 type playerHead struct {
 	body, head, title string
 	maps              func() ([]byte, []byte)
@@ -23,6 +23,9 @@ func (s Subject) playerHead() (playerHead, bool) {
 		return playerHead{"pfbal", "pfhc01", "Героиня PFHC01", mods.PFHC01Maps}, true
 	case PMHB05:
 		return playerHead{"pmbbl", "pmhb05", "Герой PMHB05", mods.PMHB05Maps}, true
+	case PFHA01:
+		// K1 soldier portrait po_pfha1, distinct from the female uniform preview.
+		return playerHead{"pfbal", "pfha01", "Героиня PFHA01", mods.PFHA01Maps}, true
 	default:
 		return playerHead{}, false
 	}

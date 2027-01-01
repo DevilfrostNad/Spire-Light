@@ -14,6 +14,7 @@ const (
 	Carth
 	PFHC01
 	PMHB05
+	PFHA01
 )
 
 func (cfg Config) portraitModels() (body, head string) {

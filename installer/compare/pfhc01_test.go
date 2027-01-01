@@ -21,6 +21,10 @@ func TestPMHB05Comparison(t *testing.T) {
 	checkPlayerComparison(t, PMHB05, "pmbbl", "pmhb05", mods.PMHB05Maps)
 }
 
+func TestPFHA01Comparison(t *testing.T) {
+	checkPlayerComparison(t, PFHA01, "pfbal", "pfha01", mods.PFHA01Maps)
+}
+
 func checkPlayerComparison(t *testing.T, subject Subject, body, head string, maps func() ([]byte, []byte)) {
 	t.Helper()
 	cfg := fixture(t, "pack")
@@ -68,6 +72,10 @@ func TestPMHB05MaterialEvidence(t *testing.T) {
 	checkPlayerEvidence(t, PMHB05, "pmhb05", "pfhc01")
 }
 
+func TestPFHA01MaterialEvidence(t *testing.T) {
+	checkPlayerEvidence(t, PFHA01, "pfha01", "pfhc01")
+}
+
 func checkPlayerEvidence(t *testing.T, subject Subject, head, other string) {
 	t.Helper()
 	player, ok := subject.playerHead()
@@ -109,6 +117,10 @@ func TestPMHB05Page(t *testing.T) {
 	checkPlayerPage(t, PMHB05, "Герой PMHB05", "PFHC01")
 }
 
+func TestPFHA01Page(t *testing.T) {
+	checkPlayerPage(t, PFHA01, "Героиня PFHA01", "PFHC01")
+}
+
 func checkPlayerPage(t *testing.T, subject Subject, title, otherHead string) {
 	t.Helper()
 	cfg := Config{Subject: subject, Portraits: true}
@@ -139,6 +151,10 @@ func TestPMHB05InvalidOptions(t *testing.T) {
 	checkPlayerOptions(t, PMHB05, "PMHB05")
 }
 
+func TestPFHA01InvalidOptions(t *testing.T) {
+	checkPlayerOptions(t, PFHA01, "PFHA01")
+}
+
 func checkPlayerOptions(t *testing.T, subject Subject, code string) {
 	t.Helper()
 	for _, cfg := range []Config{
@@ -161,6 +177,10 @@ func TestPFHC01Cancellation(t *testing.T) {
 
 func TestPMHB05Cancellation(t *testing.T) {
 	checkPlayerCancellation(t, PMHB05)
+}
+
+func TestPFHA01Cancellation(t *testing.T) {
+	checkPlayerCancellation(t, PFHA01)
 }
 
 func checkPlayerCancellation(t *testing.T, subject Subject) {
@@ -187,6 +207,10 @@ func TestPlayerPortraitRun(t *testing.T) {
 	}{
 		{PFHC01, "pfhc01", "PFHC01", ""},
 		{PMHB05, "pmhb05", "PMHB05", ""},
+		{PFHA01, "pfha01", "PFHA01", ""},
+		{PFHA01, "pfha01OtherMask", "PFHA01", "материалы головы и глаз PFHA01"},
+		{PFHA01, "pfha01OtherEyes", "PFHA01", "материалы головы и глаз PFHA01"},
+		{PFHA01, "pfha01WrongBody", "PFHA01", "сцену"},
 		{PMHB05, "pmhb05OtherMask", "PMHB05", "материалы головы и глаз PMHB05"},
 		{PFHC01, "pfhc01OtherEyes", "PFHC01", "материалы головы и глаз PFHC01"},
 		{PMHB05, "pmhb05WrongBody", "PMHB05", "сцену"},

@@ -31,6 +31,13 @@ func TestLivePMHB05Portrait(t *testing.T) {
 	livePlayerHead(t, compare.PMHB05, "PMHB05-", "Герой PMHB05")
 }
 
+func TestLivePFHA01Portrait(t *testing.T) {
+	if os.Getenv("SPIRE_LIVE_PFHA01") != "1" {
+		t.Skip("set SPIRE_LIVE_PFHA01=1 and SPIRE_LIVE_ROOT to a test installation")
+	}
+	livePlayerHead(t, compare.PFHA01, "PFHA01-", "Героиня PFHA01")
+}
+
 func livePlayerHead(t *testing.T, subject compare.Subject, prefix, title string) {
 	t.Helper()
 	root := os.Getenv("SPIRE_LIVE_ROOT")

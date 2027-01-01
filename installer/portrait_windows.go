@@ -10,37 +10,43 @@ import (
 	"spirelight/mods"
 )
 
+var playerMaterials = [...]struct {
+	key, name, label, id string
+	subject              compare.Subject
+	add                  func(string) (mods.Entry, error)
+}{
+	{"pfhc01", "PFHC01", "Пряди и кожа", mods.PFHC01ID, compare.PFHC01, mods.AddPFHC01},
+	{"pmhb05", "PMHB05", "Стрижка и кожа", mods.PMHB05ID, compare.PMHB05, mods.AddPMHB05},
+	{"pfha01", "PFHA01", "Чёлка и кожа", mods.PFHA01ID, compare.PFHA01, mods.AddPFHA01},
+}
+
 func (h *hub) portraitPage() {
 	h.head(portraits, "Портреты   /   До и после", "Эндар Спайр    ·    Одна камера и те же настройки освещения")
 	h.sub(portraits, "До   ·   Исходные модели KOTOR I в KJK", 143)
 	h.txt(portraits, "", "Основная установка игры без Override, K1R и других дополнений.", 264, 169, 686, 26, 16, soft, false)
-	h.txt(portraits, "portraitPlan", "", 264, 203, 686, 30, 17, ice, true)
-	h.txt(portraits, "portraitMaps", "", 264, 231, 686, 25, 15, soft, false)
-	h.txt(portraits, "carthPlan", "", 264, 272, 485, 29, 16, snow, false)
-	h.btn(portraits, "runCarth", "Сравнить Карта", 762, 263, 188, 43, "", func() {
+	h.txt(portraits, "portraitPlan", "", 264, 196, 686, 26, 17, ice, true)
+	h.txt(portraits, "portraitMaps", "", 264, 221, 686, 24, 15, soft, false)
+	h.txt(portraits, "carthPlan", "", 264, 252, 485, 28, 16, snow, false)
+	h.btn(portraits, "runCarth", "Сравнить Карта", 762, 248, 188, 36, "", func() {
 		h.captureModel(compare.Carth, compare.NoUniform)
 	})
-	h.btn(portraits, "carthHair", "", 264, 314, 220, 40, "", func() {
+	h.btn(portraits, "carthHair", "", 264, 290, 220, 36, "", func() {
 		h.localPack(mods.CarthHairID, mods.AddCarthHair, "Добавляем маску волос…", "Маска только для исходной головы. Включите материалы портретов.")
 	})
-	h.btn(portraits, "maskFill", "", 494, 314, 240, 40, "", func() {
+	h.btn(portraits, "maskFill", "", 494, 290, 240, 36, "", func() {
 		h.change(func(s *session) { s.p.MaskFill = !s.p.MaskFill })
 	})
-	h.txt(portraits, "maskStatus", "", 746, 319, 204, 27, 15, soft, false)
-	h.btn(portraits, "pfhc01", "", 264, 363, 220, 40, "", func() {
-		h.localPack(mods.PFHC01ID, mods.AddPFHC01, "Готовим материал PFHC01…", "Материал для исходной головы PFHC01. Статус в отчёте о конфликтах.")
-	})
-	h.txt(portraits, "", "PFHC01   ·   Пряди и кожа", 494, 369, 251, 26, 16, snow, false)
-	h.btn(portraits, "runPFHC01", "Сравнить PFHC01", 762, 363, 188, 40, "", func() {
-		h.captureModel(compare.PFHC01, compare.NoUniform)
-	})
-	h.btn(portraits, "pmhb05", "", 264, 412, 220, 40, "", func() {
-		h.localPack(mods.PMHB05ID, mods.AddPMHB05, "Готовим материал PMHB05…", "Материал для исходной головы PMHB05. Статус в отчёте о конфликтах.")
-	})
-	h.txt(portraits, "", "PMHB05   ·   Стрижка и кожа", 494, 418, 251, 26, 16, snow, false)
-	h.btn(portraits, "runPMHB05", "Сравнить PMHB05", 762, 412, 188, 40, "", func() {
-		h.captureModel(compare.PMHB05, compare.NoUniform)
-	})
+	h.txt(portraits, "maskStatus", "", 746, 295, 204, 27, 15, soft, false)
+	for j, m := range playerMaterials {
+		y := 332 + 41*j
+		h.btn(portraits, m.key, "", 264, y, 220, 36, "", func() {
+			h.localPack(m.id, m.add, "Готовим материал "+m.name+"…", "Материал для исходной головы "+m.name+". Статус в отчёте о конфликтах.")
+		})
+		h.txt(portraits, "", m.name+"   ·   "+m.label, 494, y+5, 251, 26, 16, snow, false)
+		h.btn(portraits, "run"+m.name, "Сравнить "+m.name, 762, y, 188, 36, "", func() {
+			h.captureModel(m.subject, compare.NoUniform)
+		})
+	}
 	h.txt(portraits, "", "Три запуска без сохранений. Отчёт откроется в браузере из User\\Comparisons.", 264, 457, 686, 24, 15, soft, false)
 	h.btn(portraits, "", "К выбору моделей", 264, 490, 172, 43, "", func() { h.show(models) })
 	h.btn(portraits, "", "К графике", 446, 490, 122, 43, "", func() { h.show(video) })
@@ -98,8 +104,9 @@ func (h *hub) refreshPortrait() {
 	if h.s.base.Enhanced {
 		playerHead = 1
 	}
-	enableWin.Call(h.fields["runPFHC01"], playerHead)
-	enableWin.Call(h.fields["runPMHB05"], playerHead)
+	for _, m := range playerMaterials {
+		enableWin.Call(h.fields["run"+m.name], playerHead)
+	}
 	var carth uintptr
 	if h.s.carthPlan().available() {
 		carth = 1

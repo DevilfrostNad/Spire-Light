@@ -23,6 +23,31 @@ func TestReplacesCarthHead(t *testing.T) {
 	}
 }
 
+func TestReplacesPFHA01(t *testing.T) {
+	for _, stage := range []string{"", "D1", "d2", "D3", "d"} {
+		for _, suffix := range []string{".TGA", ".tpc", ".TxI", ".PNG", "_SLP.tga", "_n.PNG", "_rm.tpc", "_e.txi", "bump.tga"} {
+			name := "PfHa01" + stage + suffix
+			if !ReplacesPFHA01(name) || ReplacesPFHC01(name) || ReplacesPMHB05(name) {
+				t.Errorf("incorrect player head conflict for %s", name)
+			}
+		}
+		if ReplacesPFHA01("po_pfha1" + stage + ".tga") {
+			t.Errorf("portrait at stage %q blocked the head", stage)
+		}
+	}
+	for _, name := range []string{"PFHA01.MDL", "pfha01.mdx", "PfHa01.glb", "pfha01.KJKMDL.TOML"} {
+		if !ReplacesPFHA01(name) {
+			t.Errorf("missing model conflict for %s", name)
+		}
+	}
+	for _, name := range []string{"pfhc01d.tpc", "pmhb05_slp.tga", "pfha02.mdl", "pmha01.glb", "pfha01d4.tga",
+		"pfha01d1.mdx", "pfha01d.glb", "pfha01.toml", "pfha01_backup.png", "pfha01_n.tga.bak", "Override/PFHA01.tga"} {
+		if ReplacesPFHA01(name) {
+			t.Errorf("unrelated resource blocked PFHA01: %s", name)
+		}
+	}
+}
+
 func addHeadFixture(t *testing.T, root, id, name string) {
 	t.Helper()
 	_, err := Import(root, archive(t, map[string]string{

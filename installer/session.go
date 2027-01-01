@@ -278,12 +278,14 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 			ready, needs = s.effective().portraits, "Включите «Кожа, глаза и волосы», Enhanced и PBR."
 			title, original, active = "Маска Карта", "Она рассчитана на исходную голову", "включена для исходной головы K1."
 			available = stock.Head
-		case mods.PFHC01ID, mods.PMHB05ID:
+		case mods.PFHC01ID, mods.PMHB05ID, mods.PFHA01ID:
 			ready, needs = s.effective().portraits, "Включите «Кожа, глаза и волосы», Enhanced и PBR."
 			title, original, active = "Материал PFHC01", "Нужны исходная голова и все варианты её текстуры", "включён для исходной головы K1."
 			available = stock.PFHC01
 			if item.ID == mods.PMHB05ID {
 				title, available = "Материал PMHB05", stock.PMHB05
+			} else if item.ID == mods.PFHA01ID {
+				title, available = "Материал PFHA01", stock.PFHA01
 			}
 		case mods.SithPlateID:
 			title, original, active = "Броня ситхов", "Нужна исходная модель с текстурой 03", "включена для исходного варианта 03."
@@ -333,6 +335,7 @@ func (s session) stockOptions(enabled map[string]bool) mods.StockOptions {
 		Head:     use(mods.CarthHairID) && s.allowStockCarth(),
 		PFHC01:   use(mods.PFHC01ID) && s.allowStockPFHC01(),
 		PMHB05:   use(mods.PMHB05ID) && s.allowStockPMHB05(),
+		PFHA01:   use(mods.PFHA01ID) && s.allowStockPFHA01(),
 		Uniform:  use(mods.RepublicTrimID) && s.allowStockUniform(),
 		Armor:    use(mods.SithPlateID) && s.allowStockArmor(),
 		WarDroid: use(mods.WarDroidID) && s.allowStockWarDroid(),

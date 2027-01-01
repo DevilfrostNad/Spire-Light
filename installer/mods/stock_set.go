@@ -16,6 +16,7 @@ type stockMaterial struct {
 var stockMaterials = [...]stockMaterial{
 	{PFHC01ID, AddPFHC01},
 	{PMHB05ID, AddPMHB05},
+	{PFHA01ID, AddPFHA01},
 	{CarthHairID, AddCarthHair},
 	{RepublicTrimID, AddRepublicTrim},
 	{SithPlateID, AddSithPlate},

@@ -39,10 +39,10 @@ func TestStockPlanForActiveGraphics(t *testing.T) {
 	s.settings["display.pbr"] = "true"
 	check(7, "Кожа, глаза и волосы")
 	s.p.Portraits = true
-	check(10, "Герой PMHB05")
+	check(11, "Героиня PFHA01")
 	s.p.Characters, s.p.LocalModels = true, true
 	s.p.ModelFiles = map[string]string{"models/PMHB05.glb": "mod", "textures/PFHC01d1.png": "mod"}
-	plan := check(8, "заменены")
+	plan := check(9, "заменены")
 	if slices.Contains(plan.ids, mods.PMHB05ID) || slices.Contains(plan.ids, mods.PFHC01ID) {
 		t.Fatal(plan)
 	}
@@ -51,7 +51,7 @@ func TestStockPlanForActiveGraphics(t *testing.T) {
 	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
 	check(0, "Override")
 	s.p.UseOverride = false
-	check(8, "заменены")
+	check(9, "заменены")
 	rows, err := mods.List(s.root)
 	testOK(t, err)
 	if len(rows) > 0 {
@@ -84,7 +84,7 @@ func TestStockPlanOnlyInstallsPreviewedMaterials(t *testing.T) {
 	}
 	plan, err = s.planStock(ctx)
 	testOK(t, err)
-	if len(plan.ids) != 8 || slices.Contains(plan.ids, mods.ForgeID) {
+	if len(plan.ids) != 9 || slices.Contains(plan.ids, mods.ForgeID) {
 		t.Fatal(plan)
 	}
 	s.p.K1R = true
@@ -97,12 +97,12 @@ func TestStockPlanOnlyInstallsPreviewedMaterials(t *testing.T) {
 	replacement := importTextureReplacement(t, s.root, "pmhb05d2.tga")
 	added, err = s.addStock(ctx, plan)
 	testOK(t, err)
-	if len(added) != 7 {
+	if len(added) != 8 {
 		t.Fatal(added)
 	}
 	layers, err := s.addonLayers()
 	testOK(t, err)
-	if strings.Contains(layers, mods.PMHB05ID) || strings.Contains(layers, mods.ForgeID) || !strings.Contains(layers, mods.PFHC01ID) {
+	if strings.Contains(layers, mods.PMHB05ID) || strings.Contains(layers, mods.ForgeID) || !strings.Contains(layers, mods.PFHC01ID) || !strings.Contains(layers, mods.PFHA01ID) {
 		t.Fatal(layers)
 	}
 	testOK(t, mods.SetEnabled(s.root, replacement.ID, false))

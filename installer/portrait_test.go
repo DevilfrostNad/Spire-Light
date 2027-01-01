@@ -406,7 +406,7 @@ func TestPFHC01SessionLayersAndReport(t *testing.T) {
 	check("", true)
 }
 
-func TestTwoPlayerMaterials(t *testing.T) {
+func TestIndependentPlayerMaterials(t *testing.T) {
 	s := session{root: t.TempDir(), base: installation{Enhanced: true}, settings: map[string]string{
 		"display.lighting": "enhanced", "display.pbr": "true",
 	}}
@@ -414,35 +414,50 @@ func TestTwoPlayerMaterials(t *testing.T) {
 	testOK(t, err)
 	_, err = mods.AddPMHB05(s.root)
 	testOK(t, err)
-	check := func(male, female bool) {
+	_, err = mods.AddPFHA01(s.root)
+	testOK(t, err)
+	check := func(male, female, fringe bool) {
 		t.Helper()
 		layers, err := s.addonLayers()
 		testOK(t, err)
 		status, err := s.overlapReport(context.Background())
 		testOK(t, err)
 		if strings.Contains(layers, mods.PMHB05ID) != male || strings.Contains(layers, mods.PFHC01ID) != female ||
+			strings.Contains(layers, mods.PFHA01ID) != fringe ||
+			strings.Contains(status, "Материал PFHA01 включён") != fringe ||
 			strings.Contains(status, "Материал PMHB05 включён") != male ||
 			strings.Contains(status, "Материал PFHC01 включён") != female {
-			t.Fatalf("materials %v %v, got %s\n%s", male, female, layers, status)
+			t.Fatalf("materials %v %v %v, got %s\n%s", male, female, fringe, layers, status)
 		}
 	}
-	check(false, false)
+	check(false, false, false)
 	s.p.Portraits = true
-	check(true, true)
+	check(true, true, true)
 	s.p.K1R = true
-	check(false, false)
+	check(false, false, false)
 	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
-	check(false, false)
+	check(false, false, false)
 	s.p.UseOverride = false
-	check(true, true)
-	item := importTextureReplacement(t, s.root, "pmhb05d3.tga")
-	check(false, true)
+	check(true, true, true)
+	item := importTextureReplacement(t, s.root, "PFHA01D2.tga")
+	check(true, true, false)
+	testOK(t, mods.Remove(s.root, item.ID))
+	check(true, true, true)
+	s.p.Characters, s.p.LocalModels = true, true
+	s.p.ModelFiles = map[string]string{"models/PFHA01.glb": "mod"}
+	putTest(t, filepath.Join(s.root, localPack, "models/PFHA01.glb"), "fixture")
+	check(true, true, false)
+	s.p.Characters, s.p.LocalModels = false, false
+	item = importTextureReplacement(t, s.root, "pmhb05d3.tga")
+	check(false, true, true)
 	testOK(t, mods.SetEnabled(s.root, item.ID, false))
-	check(true, true)
+	check(true, true, true)
 	testOK(t, mods.SetEnabled(s.root, mods.PFHC01ID, false))
-	check(true, false)
+	check(true, false, true)
 	testOK(t, mods.SetEnabled(s.root, mods.PMHB05ID, false))
-	check(false, false)
+	check(false, false, true)
+	testOK(t, mods.SetEnabled(s.root, mods.PFHA01ID, false))
+	check(false, false, false)
 }
 
 func TestRepublicTrimWithStockAndCustomModels(t *testing.T) {

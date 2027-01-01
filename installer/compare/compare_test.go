@@ -47,7 +47,7 @@ func fake(mode string) int {
 		script = "wait world; tick 375; anim 3; wait 1500ms; wait 60f; dump start; quit"
 	}
 	carth := strings.HasPrefix(mode, "carth")
-	player := strings.HasPrefix(mode, "pfhc01") || strings.HasPrefix(mode, "pmhb05")
+	player := strings.HasPrefix(mode, "pfhc01") || strings.HasPrefix(mode, "pmhb05") || strings.HasPrefix(mode, "pfha01")
 	body, head, names := "n_repsold", "n_traskh", portraitNames
 	if carth {
 		body, head, names = "p_carthbb", "p_carthh", []string{"p_carthh.mdl", "p_carthh.mdx", "p_carthh01.tga"}
@@ -55,6 +55,8 @@ func fake(mode string) int {
 		body, head = "pfbal", "pfhc01"
 		if strings.HasPrefix(mode, "pmhb05") {
 			body, head = "pmbbl", "pmhb05"
+		} else if strings.HasPrefix(mode, "pfha01") {
+			head = "pfha01"
 		}
 		names = []string{head + "_slp.tga", head + "_n.tga"}
 	}
@@ -159,11 +161,11 @@ func fake(mode string) int {
 		surface, eye, material := head, head, "skin"
 		if after {
 			material = "mask"
-			if mode == "pmhb05OtherMask" {
+			if strings.HasSuffix(mode, "OtherMask") {
 				surface = "pfhc01"
 			}
 		}
-		if !after && !calibration && mode == "pfhc01OtherEyes" {
+		if !after && !calibration && strings.HasSuffix(mode, "OtherEyes") {
 			eye = "pmhb05"
 		}
 		log += fmt.Sprintf("Spire Light portrait %s/head material=%s\n", surface, material)
@@ -180,7 +182,7 @@ func fake(mode string) int {
 	"rtwp":{"mode":"kjk.kotor.classic_rtwp","me":{"rig":"OdysseyNative"}},
 	"characters":{"roster":[{"id":0,"who":"player 0","alive":true,"legs":"BOTH_STAND1","torso":"BOTH_STAND1","head_pitch":0,"head_yaw":0,"legs_yaw":90}]},
 	"pipelines":{"total":25,"failed":0,"waiting":0},"lighting":{"active":32}}}`
-	if (carth || player) && !(after && (mode == "carthWrongBody" || mode == "pmhb05WrongBody")) {
+	if (carth || player) && !(after && strings.HasSuffix(mode, "WrongBody")) {
 		state = strings.Replace(state, "play n_repsold", "play "+body, 1)
 	}
 	if after {
@@ -314,7 +316,7 @@ func TestFemaleUniform(t *testing.T) {
 			t.Fatal(f.Name())
 		}
 	}
-	if c.Uniform.head() != "pfha01" || c.Uniform.body() != "n_repsold_f" || MaleUniform.body() != "n_repsold" || MaleUniform.head() != "n_traskh" {
+	if body, head := c.portraitModels(); head != "pfha01" || body != "n_repsold_f" || MaleUniform.body() != "n_repsold" || MaleUniform.head() != "n_traskh" {
 		t.Fatal("unexpected soldier model")
 	}
 	for _, u := range []Uniform{MaleUniform, FemaleUniform} {
@@ -324,7 +326,7 @@ func TestFemaleUniform(t *testing.T) {
 		}
 	}
 	page := string(c.page(shot{}, shot{}, true))
-	if !strings.Contains(page, "женская форма") || strings.Contains(page, "Траск") || strings.Contains(page, "{{") {
+	if !strings.Contains(page, "женская форма") || strings.Contains(page, "Героиня PFHA01") || strings.Contains(page, "Траск") || strings.Contains(page, "{{") {
 		t.Fatal("wrong report")
 	}
 	// A model without its texture cannot stand in for the female kit.

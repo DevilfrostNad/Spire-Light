@@ -81,6 +81,10 @@ func (s session) allowStockPMHB05() bool {
 	return s.effective().portraits && s.stockModelAvailable(mods.ReplacesPMHB05)
 }
 
+func (s session) allowStockPFHA01() bool {
+	return s.effective().portraits && s.stockModelAvailable(mods.ReplacesPFHA01)
+}
+
 // The uniform has a real roughness map, independent of the face presets.
 func (s session) allowStockUniform() bool {
 	return s.canUsePortraits() && s.stockModelAvailable(mods.ReplacesRepublicUniform)
@@ -233,7 +237,7 @@ func (s session) runPortrait(ctx context.Context, subject compare.Subject, unifo
 		return "", err
 	}
 	var p portraitPlan
-	if subject == compare.PFHC01 || subject == compare.PMHB05 {
+	if subject == compare.PFHC01 || subject == compare.PMHB05 || subject == compare.PFHA01 {
 		if !s.base.Enhanced {
 			return "", fmt.Errorf("Для сравнения голов героя нужен движок Spire Light с поддержкой материалов.")
 		}

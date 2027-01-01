@@ -13,10 +13,10 @@ import (
 func TestStockSetOrderAndRepeat(t *testing.T) {
 	root := t.TempDir()
 	all := StockOptions{
-		PFHC01: true, PMHB05: true, Head: true, Uniform: true, Armor: true,
+		PFHC01: true, PMHB05: true, PFHA01: true, Head: true, Uniform: true, Armor: true,
 		WarDroid: true, Suit: true, Rifle: true, Hawk: true, Forge: true,
 	}
-	want := []string{PFHC01ID, PMHB05ID, CarthHairID, RepublicTrimID, SithPlateID,
+	want := []string{PFHC01ID, PMHB05ID, PFHA01ID, CarthHairID, RepublicTrimID, SithPlateID,
 		WarDroidID, BastilaSuitID, BlasterRifleID, HawkID, ForgeID}
 	if got := StockSet(all); !slices.Equal(got, want) || len(StockSet(StockOptions{})) != 0 {
 		t.Fatal(got)
@@ -76,6 +76,71 @@ func TestStockSetRespectsSelectionAndOrder(t *testing.T) {
 		check(t, err)
 		if !slices.Equal(got, want) {
 			t.Fatal("changed existing order or enabled state", got)
+		}
+	}
+}
+
+func TestStockSetPFHA01Isolation(t *testing.T) {
+	root := t.TempDir()
+	addHeadFixture(t, root, PFHC01ID, "pfhc01_slp.tga")
+	addHeadFixture(t, root, PMHB05ID, "pmhb05_slp.tga")
+	_, err := Import(root, archive(t, map[string]string{
+		"mod.toml": manifest("neighbors"), "models/PFHA02.glb": "other head",
+		"textures/po_pfha1d2.png": "portrait", "textures/pfha01.txi": "mipmap 1",
+	}))
+	check(t, err)
+	_, err = Import(root, archive(t, map[string]string{
+		"mod.toml": manifest("skin"), "Textures/PFHA01D2_n.PNG": "normal",
+	}))
+	check(t, err)
+	all := StockOptions{PFHC01: true, PMHB05: true, PFHA01: true}
+	others := StockOptions{PFHC01: true, PMHB05: true}
+	assert := func(want StockOptions) string {
+		t.Helper()
+		got, err := StockAvailable(root, true, all)
+		check(t, err)
+		layers, err := Layers(root)
+		check(t, err)
+		if got != want || strings.Contains(layers, PFHA01ID) != want.PFHA01 ||
+			!strings.Contains(layers, PFHC01ID) || !strings.Contains(layers, PMHB05ID) {
+			t.Fatalf("want %+v, got %+v and %s", want, got, layers)
+		}
+		return layers
+	}
+	added, err := AddStockSet(context.Background(), root, true, all)
+	check(t, err)
+	if len(added) != 0 {
+		t.Fatal("installed a conflicting head", added)
+	}
+	assert(others)
+	check(t, SetEnabled(root, "skin", false))
+	added, err = AddStockSet(context.Background(), root, true, all)
+	check(t, err)
+	if len(added) != 1 || added[0].ID != PFHA01ID {
+		t.Fatal(added)
+	}
+	original := assert(all)
+	layers, err := LayersWithStock(root, true, others)
+	check(t, err)
+	if strings.Contains(layers, PFHA01ID) || !strings.Contains(layers, PFHC01ID) || !strings.Contains(layers, PMHB05ID) {
+		t.Fatal("independent selection lost", layers)
+	}
+	for _, replacement := range []struct{ id, resource, body string }{
+		{"mesh", "MoDeLs/PFHA01.GLB", "fixture"},
+		{"shape", "models/pfha01.kjkmdl.toml", "# fixture"},
+		{"head", "Override/PFHA01.mdx", "fixture"},
+		{"mask", "Override/PFHA01D_slp.tga", string(pixel)},
+	} {
+		_, err := Import(root, archive(t, map[string]string{
+			"mod.toml": manifest(replacement.id), replacement.resource: replacement.body,
+		}))
+		check(t, err)
+		if !strings.Contains(assert(others), "../Addons/"+replacement.id+"\"") {
+			t.Fatal("replacement missing", replacement.id)
+		}
+		check(t, SetEnabled(root, replacement.id, false))
+		if got := assert(all); got != original {
+			t.Fatal("head layer order changed", got)
 		}
 	}
 }
