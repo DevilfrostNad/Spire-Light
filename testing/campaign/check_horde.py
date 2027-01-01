@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 
@@ -116,6 +117,38 @@ def script_delta(entry, stop, full):
     return {k: after.get(k, 0) - before.get(k, 0) for k in SPAWN_SCRIPTS}
 
 
+def hit_spans(full, short, start, end):
+    """Report KJK hit groups that started during the goal, including their later extent."""
+    def stamp(seconds):
+        require(type(seconds) in (float, int) and 0 <= seconds < 2**64 / 1000 and math.isfinite(seconds),
+                "Invalid dark finale time.")
+        # KJK stores f32 seconds. Allow for rounding at both conversions
+        # (absolute milliseconds to float, then division by 1000).
+        ms = round(seconds * 125) * 8
+        tolerance = max(0.001, ms * 2**-23)
+        require(tolerance < 4 and abs(ms - seconds * 1000) <= tolerance,
+                "Hit time is ambiguous or off the simulation clock.")
+        return ms
+
+    require(len(short["fights"]) <= len(full["fights"]), "Unmatched hit groups.")
+    out = []
+    previous = None
+    for ref, cut in zip(full["fights"], short["fights"]):
+        first = stamp(cut["at_s"])
+        if first < start:
+            continue
+        last = first + stamp(cut["kjk"]["seconds"])
+        full_last = first + stamp(ref["kjk"]["seconds"])
+        require(first == stamp(ref["at_s"]) and first <= end and last <= end + 8
+                and (previous is None or first > previous + 10_000),
+                "Inconsistent KJK hit group.")
+        require(ref == cut or full_last > end and last < full_last,
+                "A completed hit group changed.")
+        out.append(dict(first_ms=first - start, last_ms=last - start, full_last_ms=full_last - start))
+        previous = full_last
+    return out
+
+
 def prefix_check(origin, full, events, prefix, policy, start, entry=None):
     """Optionally isolate activity between the command-deck save and first interaction."""
     short, partial, attempts = checked_cut(origin, full, events, prefix, policy, start, 11)
@@ -131,6 +164,7 @@ def prefix_check(origin, full, events, prefix, policy, start, entry=None):
             "Expected the first command-deck interaction immediately after the save.")
     result["interval"] = dict(start_ms=first, duration_ms=goal["ended_ms"] - first,
                               horde_at_entry=value(begin), calls=script_delta(begin, short, full),
+                              hits=hit_spans(full, short, first, goal["ended_ms"]),
                               medpac=interval(events, first, goal["ended_ms"]))
     return result
 

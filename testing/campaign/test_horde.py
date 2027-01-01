@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from check_horde import POINTS, inspect, prefix_check, script_delta, value, write_summary
+from check_horde import POINTS, hit_spans, inspect, prefix_check, script_delta, value, write_summary
 
 
 class HordeTest(unittest.TestCase):
@@ -79,6 +79,22 @@ class HordeTest(unittest.TestCase):
             self.assertRaises(ValueError, prefix_check, *args)
         with patch("check_horde.replay", return_value=(short, events, [])):
             self.assertRaisesRegex(ValueError, "request history", prefix_check, *args)
+
+    def test_command_deck_hit_timing(self):
+        def row(at, span):
+            return dict(at_s=at, kjk=dict(seconds=span))
+        initial = row(12629.328125, 37.144001)
+        short = dict(fights=[initial, row(12683.3515625, 37.112)])
+        full = dict(fights=[initial, row(12683.3515625, 59.632)])
+        self.assertEqual(hit_spans(full, short, 12592816, 12721832), [
+            dict(first_ms=36512, last_ms=73656, full_last_ms=73656),
+            dict(first_ms=90536, last_ms=127648, full_last_ms=150168)])
+        for bad in (row(12683.3515625, 40), row(12683.355, 1), row(12683.3515625, -1),
+                    row(False, 1), row(12683.3515625, float("nan"))):
+            self.assertRaises(ValueError, hit_spans, full, dict(fights=[initial, bad]), 12592816, 12721832)
+        changed = dict(fights=[row(12629.328125, 37.136)])
+        self.assertRaisesRegex(ValueError, "completed hit group", hit_spans, full, changed,
+                              12592816, 12721832)
 
     def test_write_history_distinguishes_assignments_from_changes(self):
         report = dict(stop_ms=520, horde=1, interval=dict(
