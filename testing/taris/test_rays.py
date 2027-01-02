@@ -56,6 +56,43 @@ class BeamChecks(unittest.TestCase):
             with patch.object(rays, "read_run", side_effect=[("git", 1), ("git", 2), ("git", 1)]):
                 self.assertRaises(ValueError, rays.compare, Path(td), paths, "classic")
 
+    def test_combat_menu(self):
+        for power, (slot, model, tex) in rays.MENU_POWERS.items():
+            f = scene((0, model, tex))
+            battle = f["rtwp"]
+            battle.update(paused=False, me=dict(fp=301), ui=dict(hovered_hud_tag="BTN_TARGET1"),
+                          round=dict(active_slot=slot))
+            f["characters"]["roster"][7]["hp"] = 30
+            for key, tick in rays.MENU_TICKS.items():
+                f["sim"]["tick"] = tick
+                rays.menu_sample(f, key, power)
+            f["sim"]["tick"] = 220
+            battle["round"]["active_slot"] = None
+            self.assertRaises(ValueError, rays.menu_sample, f, "hit", power)
+            battle["round"]["active_slot"] = slot
+            f["script_fx"]["live"][0]["sprays"][0][-1] = 0
+            self.assertRaises(ValueError, rays.menu_sample, f, "hit", power)
+            f["sim"]["tick"] = 136
+            battle["ui"]["hovered_hud_tag"] = None
+            self.assertRaises(ValueError, rays.menu_sample, f, "hover", power)
+
+    def test_camera_rounding(self):
+        a = dict(camera_at=[3809.0, 3392.0, 126.95942687988281], view=[0, 90, 0])
+        b = dict(a, camera_at=[3809.0, 3392.0, 126.95941925048828])
+        self.assertTrue(rays.same_camera(a, b))
+        self.assertFalse(rays.same_camera(a, dict(b, view=[0, 91, 0])))
+        self.assertFalse(rays.same_camera(a, dict(b, camera_at=[3809.0, 3392.0, 126.95])))
+        self.assertFalse(rays.same_camera(a, dict(b, camera_at=[])))
+
+    def test_report_marks_nondeterministic_menu(self):
+        with tempfile.TemporaryDirectory() as td:
+            paths = [Path(td) / name for name in rays.NAMES]
+            runs = [("git", "gpu", [(str(i), {"view": [0]}, 301, 30)] * 6) for i in range(3)]
+            with patch.object(rays, "read_run", side_effect=runs), patch.object(rays, "frame"), \
+                    patch.object(rays, "colors", return_value=(0, 0)), patch.object(rays, "changes", return_value=0):
+                result = rays.compare(Path(td), paths, "lightning")
+                self.assertFalse(result["menu"]["same_hashes"])
+
     def test_color_boundaries(self):
         try:
             from PIL import Image
