@@ -6,20 +6,20 @@
 
 ## Проверка сборки
 
-[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53289949504/artifacts/18462548284) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53289949504) · [Исходники 4cf4423](https://github.com/DevilfrostNad/Spire-Light/tree/4cf4423003f1d091abf32307ea052cd6693ee187)
+[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53294382478/artifacts/18464191811) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53294382478) · [Исходники dda1481](https://github.com/DevilfrostNad/Spire-Light/tree/dda148152ad422342b57bfdf1cd62f1a0e697a96)
 
 Для скачивания войди в GitHub. Архив Actions хранится ограниченное время. Внутри только EXE и `SHA256SUMS`. После распаковки открой PowerShell в папке с файлами.
 
 ```powershell
 $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
 $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($sha -cne '890335374c495a5493a8785d2460e6ca179688193005afe39094b0be02e2d192' -or
+if ($sha -cne '2e4bc3ecb8c6e53ca6d228230ddf06a99f6ae161849d1d4e5521220f84752b00' -or
     (Get-Content -Raw -LiteralPath SHA256SUMS).TrimEnd() -cne "$sha  $file") {
     throw 'Контрольные суммы не совпали'
 }
 ```
 
-Новый EXE совпал с локальной сборкой по SHA-256. Для [мантий джедаев](community-checks.md#мантии-джедаев) выбери **Моды → Выбрать модели… → Броня, оружие, дроиды**. В окне **Проверить конфликты** теперь отдельно указаны пакеты на паузе.
+Новый EXE совпал с локальной сборкой по SHA-256. В установщике и лаунчере появилась отдельная строка [Жители планет](community-checks.md#жители-планет). В Windows проверили выбор папки и отмену. В обоих случаях галочка сглаживания сохранилась. Для [мантий джедаев](community-checks.md#мантии-джедаев) выбери **Моды → Выбрать модели… → Броня, оружие, дроиды**. В окне **Проверить конфликты** теперь отдельно указаны пакеты на паузе.
 
 В dev.14 при замене только головы сохраняется детализация штатных моделей одежды и других лиц. Если набор меняет одежду, лаунчер приостановит группу **Персонажи и одежда** до отключения набора. Выбор сохраняется. [Восемь проверок с Картом v2 и без него](../installer/engine/README.md#проверка-архива-dev14) охватывают оба режима боя. Для [четырёх новых спутников](community-checks.md#спутники-и-форма-redrob41) открой **Моды → Выбрать модели… → Герой и экипаж**.
 
