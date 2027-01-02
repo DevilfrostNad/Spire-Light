@@ -487,13 +487,24 @@ func TestSetupEXE(t *testing.T) {
 		button("Включить")
 		click("До и после")
 	}
-	for _, name := range []string{"Карта", "Траска"} {
-		click("Добавить маску " + name)
+	for _, pack := range []struct{ add, open string }{
+		{"Добавить волосы Карта", "К волосам Карта"},
+		{"Добавить маску Траска", "К маске Траска"},
+	} {
+		click(pack.add)
 		click("Отключить")
 		click("До и после")
-		click("К маске " + name)
+		click(pack.open)
 		button("Включить")
 		click("До и после")
+	}
+	// Disabling Carth's material must keep both maps for the next launch.
+	for _, name := range []string{"p_carthh01_slp.tga", "p_carthh01_n.tga"} {
+		file, err := os.Stat(filepath.Join(s.root, "User", "Addons", "sl-carth-hair", "Override", name))
+		testOK(t, err)
+		if !file.Mode().IsRegular() || file.Size() <= 18 {
+			t.Fatalf("missing material pixels in %s", name)
+		}
 	}
 	click("Свет по маскам  ·  Выкл.")
 	click("Свет по маскам  ·  На паузе")
