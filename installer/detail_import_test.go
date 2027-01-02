@@ -154,6 +154,51 @@ func TestSelectivePeopleDetail(t *testing.T) {
 	check(all.flag())
 }
 
+func detailClothingInputs(t *testing.T) map[string]string {
+	t.Helper()
+	src := portraitInputs(t)
+	for _, ext := range []string{".mdl", ".mdx"} {
+		original := readTest(t, filepath.Join(src["redrob"], "N_TraskH"+ext))
+		putTest(t, filepath.Join(src["redrob"], "N_RepSold"+ext), original)
+	}
+	return src
+}
+
+func TestStockPeopleLegacyImport(t *testing.T) {
+	setup, o := testInstaller(t)
+	putDetailEngine(t, setup, arrowsVersion)
+	o.Inputs = detailClothingInputs(t)
+	record := installTest(t, setup, o)
+	s, err := loadSession(setup.root, record)
+	testOK(t, err)
+	if !s.p.Characters || s.p.Detail.People || s.effective().Geometry {
+		t.Fatal("first import enabled detail or smoothed a replacement")
+	}
+	s.p.Detail = modelDetail{Armor: true}
+	testOK(t, s.store(""))
+	putDetailEngine(t, setup, stockPeopleVersion)
+	testOK(t, setup.upgrade(record))
+	record, err = readRecord(setup.root)
+	testOK(t, err)
+	s, err = loadSession(setup.root, record)
+	testOK(t, err)
+	if i := s.effective(); s.p.Detail.People || i.detail.flag() != "armor" || i.Geometry {
+		t.Fatal("upgrade enabled smoothing or detail for a legacy import")
+	}
+	s.p.Detail.People = true
+	testOK(t, s.store(""))
+	if s.effective().detail.flag() != "people-stock-only,armor" {
+		t.Fatal("legacy import was not protected after opting in")
+	}
+	manifest := filepath.Join(setup.root, "App", "Engine", "SPIRE-ENGINE.json")
+	putTest(t, manifest, readTest(t, manifest)+"\n")
+	s, err = loadSession(setup.root, record)
+	testOK(t, err)
+	if i := s.effective(); !s.p.Detail.People || i.detail.flag() != "armor" || i.Geometry {
+		t.Fatal("unverified engine enabled a selective pass or lost the preference")
+	}
+}
+
 func TestStockPeoplePreferenceRoundTrip(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
@@ -175,11 +220,7 @@ func TestStockPeoplePreferenceRoundTrip(t *testing.T) {
 			want := modelDetail{People: true, Armor: true}
 			s.p.Detail = want
 			testOK(t, s.store(""))
-			src := portraitInputs(t)
-			for _, ext := range []string{".mdl", ".mdx"} {
-				original := readTest(t, filepath.Join(src["redrob"], "N_TraskH"+ext))
-				putTest(t, filepath.Join(src["redrob"], "N_RepSold"+ext), original)
-			}
+			src := detailClothingInputs(t)
 			if tc.local {
 				testOK(t, s.changeModels(src, nil))
 			} else {
