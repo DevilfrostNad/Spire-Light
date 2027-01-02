@@ -4,16 +4,18 @@
 
 Для одиночной кампании первой KOTOR нужны обе установленные KOTOR. Для режима боя Jedi Academy потребуется также своя копия Jedi Academy. Классический бой доступен отдельно. Пакеты с моделями, перевод и K1R необязательны.
 
+В этой сборке в разделе «Эффекты» доступен режим [«Полутона» для тёмных помещений](field-tests.md#полутона-и-материалы). Силу затенения и бликов можно менять отдельно в разделе «Свет и вода». На экране теста FPS [сравнение трёх профилей](../installer/benchmark/README.md#подбор-для-60-fps) предлагает настройки для выбранной сцены. Изменения применяются после подтверждения. Эксперименты с ограничением вспышек, каталогом анимаций и ИИ в этот EXE не входят.
+
 ## Проверка сборки
 
-[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53332292189/artifacts/18479706334) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53332292189) · [Исходники f1f4919](https://github.com/DevilfrostNad/Spire-Light/tree/f1f4919e31f6abddcef4429fcb78907917330d79)
+[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53336757036/artifacts/18480349806) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53336757036) · [Исходники 72ced1e](https://github.com/DevilfrostNad/Spire-Light/tree/72ced1e922885aec28756330a7ed7a62f608fd66)
 
 Для скачивания войди в GitHub. Архив Actions хранится ограниченное время. Внутри только EXE и `SHA256SUMS`. После распаковки открой PowerShell в папке с файлами.
 
 ```powershell
 $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
 $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($sha -cne 'bb36352216ea23fcfe17dc25c03156f7939742879b9dfbd4156402a48ab25714' -or
+if ($sha -cne '52fa17898190432414ef573bab2500e8f79a310bd3c035feae382c56a9bee990' -or
     (Get-Content -Raw -LiteralPath SHA256SUMS).TrimEnd() -cne "$sha  $file") {
     throw 'Контрольные суммы не совпали'
 }
