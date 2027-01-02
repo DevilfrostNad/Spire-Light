@@ -266,7 +266,8 @@ func TestSmokeSettings(t *testing.T) {
 	if err != nil || opts["display.frame_gen"] != "off" {
 		t.Fatal(opts, err)
 	}
-	args := c.Scene.arguments(c.Profile, defaults)
+	c.AwaitPipelines = true
+	args := c.arguments(defaults)
 	if args[4] != "end_m01aa" || args[len(args)-1] != green.Script() || args[len(args)-3] != "1920x1080" {
 		t.Fatal("wrong command")
 	}

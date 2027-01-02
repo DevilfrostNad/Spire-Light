@@ -60,6 +60,16 @@ func TestQualityProfilesUseSameSceneAndIsolatedSettings(t *testing.T) {
 	}
 }
 
+func TestRouteSummaryShowsMissedFrameBudget(t *testing.T) {
+	r := benchmark.Result{Scene: benchmark.Cantina, Size: "3440x1440", FPS: 63.3, P95MS: 18.37, P99MS: 19.86}
+	text := routeSummary([]benchmark.QualityRun{{Tier: 0, Result: r}})
+	for _, part := range []string{"3440×1440", "Лёгкая", "Кантина", "63,3 FPS", "18,37 / 19,86 мс", "ниже цели"} {
+		if !strings.Contains(text, part) {
+			t.Fatal(text)
+		}
+	}
+}
+
 func TestQualityRejectsInterruptedBatch(t *testing.T) {
 	for _, stop := range []int{0, 1, 2, 3} {
 		ctx, cancel := context.WithCancel(context.Background())

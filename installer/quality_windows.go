@@ -103,17 +103,94 @@ func (h *hub) tuneQuality() {
 			h.message("Сравнение завершено")
 			h.put("rate", "Подбор для 60 FPS · "+scene.Name())
 			h.put("frame", strings.ReplaceAll(fmt.Sprintf("Лёгкая %.1f FPS    ·    Сбалансированная %.1f FPS    ·    Высокая %.1f FPS", q[0].FPS, q[1].FPS, q[2].FPS), ".", ","))
-			if best < 0 {
-				h.put("samples", "Цель 60 FPS не достигнута. Настройки не изменились.")
-				alert(h.hwnd, q.summary()+"\n\nНи один профиль не прошёл все условия. Можно уменьшить разрешение или выбрать другой масштаб в разделе «Эффекты».", 0x40)
-				return
+			h.offerQuality(q.summary(), "для этой сцены", best)
+		}, nil
+	})
+}
+
+func (h *hub) offerQuality(summary, scope string, best int) {
+	if best < 0 {
+		h.put("samples", "Цель 60 FPS не достигнута. Настройки не изменились.")
+		alert(h.hwnd, summary+"\n\nНи один профиль не прошёл все условия. Можно уменьшить разрешение или выбрать другой масштаб в разделе «Эффекты».", 0x40)
+		return
+	}
+	t := qualityTiers[best]
+	h.put("samples", "Рекомендация "+scope+" — «"+t.label+"».")
+	msg := summary + "\n\nПрименить профиль «" + t.label + "»? Изменятся тени, затенение, отражения, объёмный свет, эффекты, частицы, фильтрация текстур и ткань. Профиль также выбирает вариант травы и пакета корабля. Тени «Ультра» и трассировка будут отключены.\n\nРазрешение, сглаживание, лимит FPS и генерация кадров останутся прежними."
+	if alert(h.hwnd, msg, 0x124) {
+		h.change(func(s *session) { s.applyQuality(t.key) })
+	}
+}
+
+func (s session) measureRoute(ctx context.Context, report func(int, string)) ([]benchmark.QualityRun, int, error) {
+	var runs []benchmark.QualityRun
+	best := -1
+	err := benchmark.WithCache(func(cache benchmark.Cache) error {
+		var err error
+		var step string
+		var current int
+		runs, best, err = benchmark.Route60(ctx, func(tier int, scene benchmark.Scene, advance func(int)) (benchmark.Result, error) {
+			current = tier
+			trial := s
+			trial.settings = maps.Clone(s.settings)
+			trial.applyQuality(qualityTiers[tier].key)
+			return trial.measureWithCache(ctx, scene, func(p int, status string) {
+				step = qualityTiers[tier].label + " · " + scene.Name() + " · " + strings.TrimPrefix(status, scene.Name()+" · ")
+				advance(p)
+			}, cache)
+		}, func(p int) { report(p, step) })
+		if err != nil && ctx.Err() == nil {
+			return fmt.Errorf("%s. %w", qualityTiers[current].label, err)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, -1, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, -1, err
+	}
+	return runs, best, nil
+}
+
+func routeSummary(runs []benchmark.QualityRun) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Три сцены · %s · без генерации кадров\n", strings.ReplaceAll(runs[0].Result.Size, "x", "×"))
+	for _, run := range runs {
+		r := run.Result
+		line := fmt.Sprintf("\n%s · %s · %.1f FPS · %.2f / %.2f мс", qualityTiers[run.Tier].label, r.Scene.Name(), r.FPS, r.P95MS, r.P99MS)
+		b.WriteString(strings.ReplaceAll(line, ".", ","))
+		if !run.Pass {
+			b.WriteString(" · ниже цели")
+		}
+	}
+	b.WriteString("\n\nДля каждой сцены нужно от 60 FPS, до 16,67 мс для 95 % кадров и до 33,33 мс для 99 %. В других местах нагрузка меняется.")
+	if runs[0].Result.BakedFallback {
+		b.WriteString("\nТест проведён без дополнительных карт света.")
+	}
+	return b.String()
+}
+
+func (h *hub) tuneRoute() {
+	if !alert(h.hwnd, "Проверить кантину Тариса, равнину Дантуина и воду Манаана?\n\nТест начнётся с высокого качества. Если профиль не выдержит нагрузку, попробуем следующий с первой сцены. Подбор займёт от трёх до девяти замеров. Его можно отменить. Настройки изменятся только после подтверждения.", 0x124) {
+		return
+	}
+	h.clearMeasurement()
+	h.work("Подбираем профиль для трёх сцен…", true, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
+		runs, best, err := s.measureRoute(ctx, report)
+		if err != nil {
+			return nil, err
+		}
+		return func() {
+			h.message("Подбор завершён")
+			h.put("rate", "60 FPS · Кантина, Дантуин и Манаан")
+			line := "Ни один профиль не прошёл все три сцены."
+			if best >= 0 {
+				n := len(runs)
+				line = strings.ReplaceAll(fmt.Sprintf("Кантина %.1f FPS    ·    Дантуин %.1f FPS    ·    Манаан %.1f FPS", runs[n-3].Result.FPS, runs[n-2].Result.FPS, runs[n-1].Result.FPS), ".", ",")
 			}
-			t := qualityTiers[best]
-			h.put("samples", "Рекомендация для этой сцены — «"+t.label+"».")
-			msg := q.summary() + "\n\nПрименить профиль «" + t.label + "»? Изменятся тени, затенение, отражения, объёмный свет, эффекты, частицы, фильтрация текстур и ткань. Профиль также выбирает вариант травы и пакета корабля. Тени «Ультра» и трассировка будут отключены.\n\nРазрешение, сглаживание, лимит FPS и генерация кадров останутся прежними."
-			if alert(h.hwnd, msg, 0x124) {
-				h.change(func(s *session) { s.applyQuality(t.key) })
-			}
+			h.put("frame", line)
+			h.offerQuality(routeSummary(runs), "для трёх сцен", best)
 		}, nil
 	})
 }

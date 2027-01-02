@@ -26,6 +26,7 @@ import (
 // Run reads Settings without changing it.
 type Config struct {
 	Cache                                Cache
+	AwaitPipelines                       bool
 	Scene                                Scene
 	Exe, Profile, K1, K2                 string
 	Settings                             map[string]string
@@ -96,7 +97,8 @@ func (s Scene) measuresPoses() bool { return s == Taris || s == Cantina }
 
 // Keep simulation running through the sample. The initial conversation
 // would override the corridor camera, so walk the module without scripts.
-func (s Scene) arguments(profile, size string) []string {
+func (cfg Config) arguments(size string) []string {
+	s, profile := cfg.Scene, cfg.Profile
 	args := []string{"--profile", profile, "play", "--stage", s.module()}
 	if s == Smoke {
 		return append(args, "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "15s yaw 0", "--headless", "--size", size, "--cmds", green.Script())
@@ -115,7 +117,14 @@ func (s Scene) arguments(profile, size string) []string {
 	if s == EndarSpire || s.measuresPoses() {
 		args = append(args, "--walk", "--body", "pmbbl", "--head", "pmhb05", "--moves", "30s yaw 0")
 	}
-	script := fmt.Sprintf("wait world; camera %s; dump ready; wait %ds; dump start; wait %ds; dump end; quit", camera, warmup, measure)
+	// wait world only ends the loading screen. Give the new camera time to
+	// request its pipelines. KJK collects and resets timing counters during
+	// await, so finish the wait before either the warmup or the sample.
+	ready := ""
+	if cfg.AwaitPipelines {
+		ready = "wait 12f; await /pipelines/waiting == 0 15s; "
+	}
+	script := fmt.Sprintf("wait world; camera %s; %sdump ready; wait %ds; dump start; wait %ds; dump end; quit", camera, ready, warmup, measure)
 	return append(args, "--headless", "--size", size, "--cmds", script)
 }
 
@@ -167,7 +176,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 		return res, err
 	}
 	size := settings["display.size"]
-	cmd := exec.CommandContext(ctx, cfg.Exe, cfg.Scene.arguments(cfg.Profile, size)...)
+	cmd := exec.CommandContext(ctx, cfg.Exe, cfg.arguments(size)...)
 	cmd.Dir = work
 	cmd.Env = cfg.environment(work)
 	if err = cfg.Shaders.Attach(cmd, work, linked); err != nil {

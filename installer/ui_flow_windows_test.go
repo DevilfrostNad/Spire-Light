@@ -552,6 +552,7 @@ func TestSetupEXE(t *testing.T) {
 	button("Скачать 1,36 ГБ")
 	click("Тест FPS")
 	button("Подбор для 60 FPS")
+	button("60 FPS · три сцены")
 	click("Эндар Спайр")
 	control("STATIC", "Коридор с Траском и дымом. Сюжетные события отключены.")
 	click("Манаан")

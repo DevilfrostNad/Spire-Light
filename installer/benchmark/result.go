@@ -28,6 +28,7 @@ type Result struct {
 	ReflectionSample                     bool
 	ReflectionsRequested                 bool
 	measuredSize                         string
+	measurementIssue                     string
 	MetalFill, FaceFill, HairFill        bool
 	RaysRequested, RaysActive            bool
 	RayOptions                           string
@@ -399,13 +400,33 @@ func (s snapshot) windowSize() string {
 	return fmt.Sprintf("%gx%g", w[0], w[1])
 }
 
-// A paired reflection measurement needs evidence of native rendered frames
-// at the requested size. Keep legacy single runs usable without these fields.
-func (s snapshot) sampleSize() string {
-	if s.renderIssue() != nil {
-		return ""
+// Comparisons need native frames at both boundaries. Keep legacy single
+// runs usable and retain only a safe diagnostic after removing the dumps.
+func sampleInterval(start, end snapshot) (size, issue string) {
+	// Older players omit the entire set of measurement fields.
+	missing := func(s *snapshot) bool {
+		f := &s.Facts
+		return f.UI.Window == nil && f.FrameGen.Action == "" && f.FrameGen.Generated == nil &&
+			f.Pipelines.Total == 0 && f.Pipelines.Waiting == 0 && f.Pipelines.Failed == 0
 	}
-	return s.windowSize()
+	if missing(&start) && missing(&end) {
+		return "", ""
+	}
+	for i, s := range []*snapshot{&start, &end} {
+		boundary := [...]string{"Начало замера", "Конец замера"}[i]
+		if err := s.renderIssue(); err != nil {
+			return "", boundary + ". " + err.Error()
+		}
+		window := s.windowSize()
+		if window == "" {
+			return "", boundary + ". KJK не подтвердил размер кадра."
+		}
+		if i == 1 && window != size {
+			return "", fmt.Sprintf("Размер кадра изменился с %s в начале замера до %s в конце.", size, window)
+		}
+		size = window
+	}
+	return size, ""
 }
 
 func (scene Scene) readResult(folder string) (Result, error) {
@@ -446,14 +467,11 @@ func (scene Scene) readResult(folder string) (Result, error) {
 	if scene.measuresPoses() {
 		poseMS, posed = poseMeans(start.Facts.Characters, end.Facts.Characters, frames)
 	}
-	measured := start.sampleSize()
-	if measured != end.sampleSize() {
-		measured = ""
-	}
+	measured, issue := sampleInterval(start, end)
 	water := scene == Manaan && start.Facts.Water.active() && end.Facts.Water.active()
 	return Result{
-		measuredSize: measured,
-		P99MS:        p99, MaxMS: peak, Hitches: hitches, ResidentMiB: resident,
+		measuredSize: measured, measurementIssue: issue,
+		P99MS: p99, MaxMS: peak, Hitches: hitches, ResidentMiB: resident,
 		PoseMS: poseMS, Posed: posed,
 		WaterActive:  water,
 		DepthFull:    scene == Manaan && fullDepth(start.Facts.Depth, end.Facts.Depth, frames),

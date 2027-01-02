@@ -28,6 +28,17 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func TestWaitBeforeWarmup(t *testing.T) {
+	for _, scene := range []Scene{Dantooine, EndarSpire, Cantina, Manaan, Taris} {
+		c := Config{Scene: scene, AwaitPipelines: true}
+		args := c.arguments(defaults)
+		script := args[len(args)-1]
+		if !strings.HasSuffix(script, "; wait 12f; await /pipelines/waiting == 0 15s; dump ready; wait 5s; dump start; wait 8s; dump end; quit") || strings.Count(script, "await") != 1 {
+			t.Fatal(scene.Name(), script)
+		}
+	}
+}
+
 func fakePlayer(mode string) int {
 	root := os.Getenv("SPIRE_BENCH_INPUT")
 	work, err := os.Getwd()

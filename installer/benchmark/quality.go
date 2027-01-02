@@ -11,37 +11,56 @@ import (
 // The caller must keep the same AA tier: Result records FSR activation only.
 func Recommend60(results [3]Result) (int, error) {
 	first := results[0]
-	if first.Scene == Smoke || first.Scene.Name() == "" {
-		return -1, errors.New("Для подбора графики выберите сцену теста FPS.")
-	}
-	var width, height int
-	if _, err := fmt.Sscanf(first.Size, "%dx%d", &width, &height); err != nil ||
-		width < 16 || width > 8192 || height < 16 || height > 8192 ||
-		first.Size != fmt.Sprintf("%dx%d", width, height) {
-		return -1, errors.New("Не удалось определить разрешение теста FPS.")
-	}
 	best := -1
 	for i, r := range results {
-		switch {
-		case r.Scene != first.Scene:
-			return -1, errors.New("Сравните все три пресета в одной сцене.")
-		case r.Size != first.Size:
-			return -1, errors.New("Для сравнения нужно одинаковое разрешение во всех трёх замерах.")
-		case r.measuredSize != r.Size:
-			return -1, errors.New("KJK не подтвердил разрешение, готовность отрисовки или отключение генерации кадров.")
-		case r.FSRRequested && !r.FSRReady:
-			return -1, errors.New("KJK не подтвердил работу выбранного FSR.")
-		case r.FSRRequested != first.FSRRequested || r.FSRReady != first.FSRReady:
-			return -1, errors.New("Режим FSR должен совпадать во всех трёх замерах.")
+		pass, err := r.Meets60()
+		if err == nil {
+			switch {
+			case r.Scene != first.Scene:
+				err = errors.New("Сравните все три пресета в одной сцене.")
+			case r.Size != first.Size:
+				err = errors.New("Для сравнения нужно одинаковое разрешение во всех трёх замерах.")
+			case r.FSRRequested != first.FSRRequested || r.FSRReady != first.FSRReady:
+				err = errors.New("Режим FSR должен совпадать во всех трёх замерах.")
+			}
 		}
-		if err := r.checkTimings(); err != nil {
+		if err != nil {
 			return -1, fmt.Errorf("Замер %d из 3. %w", i+1, err)
 		}
-		if r.FPS >= 60 && r.P95MS <= 1000.0/60 && r.P99MS <= 1000.0/30 {
+		if pass {
 			best = i
 		}
 	}
 	return best, nil
+}
+
+func validSize(size string) bool {
+	var width, height int
+	_, err := fmt.Sscanf(size, "%dx%d", &width, &height)
+	return err == nil && width >= 16 && width <= 8192 && height >= 16 && height <= 8192 &&
+		size == fmt.Sprintf("%dx%d", width, height)
+}
+
+// Meets60 checks one FPS measurement. A valid but slow run returns false, nil.
+func (r Result) Meets60() (bool, error) {
+	switch {
+	case r.Scene == Smoke || r.Scene.Name() == "":
+		return false, errors.New("Для подбора графики выберите сцену теста FPS.")
+	case !validSize(r.Size):
+		return false, errors.New("Не удалось определить разрешение теста FPS.")
+	case r.measurementIssue != "":
+		return false, errors.New(r.measurementIssue)
+	case !validSize(r.measuredSize):
+		return false, errors.New("KJK не подтвердил размер кадра в начале и конце замера.")
+	case r.measuredSize != r.Size:
+		return false, fmt.Errorf("В начале и конце замера размер кадра %s. Задано %s.", r.measuredSize, r.Size)
+	case r.FSRRequested != r.FSRReady:
+		return false, errors.New("Режим FSR в отчёте KJK не соответствует выбранному.")
+	}
+	if err := r.checkTimings(); err != nil {
+		return false, err
+	}
+	return r.FPS >= 60 && r.P95MS <= 1000.0/60 && r.P99MS <= 1000.0/30, nil
 }
 
 func (r Result) checkTimings() error {

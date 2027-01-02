@@ -430,7 +430,7 @@ func (h *hub) speedPage() {
 	h.line(speed, "", "Тест использует временные настройки и отдельную папку сохранений.", 264)
 	h.btn(speed, "", "Запустить тест", 264, 319, 204, 48, "accent", h.measure)
 	h.btn(speed, "tune60", "Подбор для 60 FPS", 484, 319, 216, 48, "", h.tuneQuality)
-	h.txt(speed, "", "Три теста без автосохранения", 713, 319, 237, 48, 15, soft, false)
+	h.btn(speed, "tuneRoute", "60 FPS · три сцены", 716, 319, 234, 48, "", h.tuneRoute)
 	h.txt(speed, "rate", "", 264, 373, 686, 38, 21, gold, true)
 	h.line(speed, "frame", "Здесь появятся длительность кадра и результат замера.", 416)
 	h.line(speed, "samples", "", 448)
@@ -478,6 +478,7 @@ func (s session) measureWithCache(ctx context.Context, scene benchmark.Scene, pr
 		exe := filepath.Join(s.root, playerPath)
 		result, err = benchmark.Run(ctx, benchmark.Config{
 			Scene: scene, Exe: exe, Profile: profile, Cache: cache,
+			AwaitPipelines:    s.stockGearSupport,
 			MergeTransparency: i.mergeTransparency, GuardTransparency: i.guardTransparency, Edges: i.edges, Motion: i.motion,
 			Shaders: s.shaders(),
 			K1:      i.K1, K2: i.K2, Settings: s.settings,

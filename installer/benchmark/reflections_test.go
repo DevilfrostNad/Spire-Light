@@ -1,11 +1,14 @@
 package benchmark
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestReflectionSampleSize(t *testing.T) {
 	var s snapshot
-	if s.sampleSize() != "" {
-		t.Fatal("accepted missing result")
+	if size, issue := sampleInterval(s, s); size != "" || issue != "" {
+		t.Fatal("changed legacy result")
 	}
 	zero := 0
 	f := &s.Facts
@@ -13,7 +16,7 @@ func TestReflectionSampleSize(t *testing.T) {
 	f.Pipelines.Total = 100
 	f.FrameGen.Action = "disabled"
 	f.FrameGen.Generated = &zero
-	if s.sampleSize() != "1920x1080" {
+	if size, issue := sampleInterval(s, s); size != "1920x1080" || issue != "" {
 		t.Fatal("missing full-size report")
 	}
 	for _, bad := range []string{"waiting", "failed", "generated", "action", "missing", "size"} {
@@ -34,7 +37,7 @@ func TestReflectionSampleSize(t *testing.T) {
 		case "size":
 			x.UI.Window = []float64{720}
 		}
-		if sample.sampleSize() != "" {
+		if size, issue := sampleInterval(s, sample); size != "" || !strings.Contains(issue, "Конец замера") {
 			t.Errorf("accepted %s", bad)
 		}
 	}

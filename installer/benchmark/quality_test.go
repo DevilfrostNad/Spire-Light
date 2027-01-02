@@ -2,6 +2,8 @@ package benchmark
 
 import (
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -11,6 +13,67 @@ func qualitySample(frames, ms int) Result {
 		Scene: Taris, Size: defaults, measuredSize: defaults, Frames: frames, Samples: min(frames, 4000),
 		Seconds: float64(ms) / 1000, FPS: 1000 * float64(frames) / float64(ms), MeanMS: float64(ms) / float64(frames),
 		P50MS: 12, P95MS: 16, P99MS: 22, MaxMS: 40, Hitches: 1,
+	}
+}
+
+func TestMeets60(t *testing.T) {
+	boundary := qualitySample(480, 8000)
+	boundary.P95MS, boundary.P99MS = 1000.0/60, 1000.0/30
+	boundary.FSRRequested, boundary.FSRReady = true, true
+	if pass, err := boundary.Meets60(); !pass || err != nil {
+		t.Fatal(pass, err)
+	}
+	slow := qualitySample(479, 8000)
+	if pass, err := slow.Meets60(); pass || err != nil {
+		t.Fatal(pass, err)
+	}
+	for _, invalid := range []func(*Result){
+		func(r *Result) { r.Scene = Smoke },
+		func(r *Result) { r.Size = "private-location" },
+		func(r *Result) { r.measuredSize = "private-location" },
+		func(r *Result) { r.FSRReady = false },
+		func(r *Result) { r.FSRRequested = false },
+		func(r *Result) { r.Samples-- },
+	} {
+		r := boundary
+		invalid(&r)
+		if pass, err := r.Meets60(); pass || err == nil || strings.Contains(err.Error(), "private-location") {
+			t.Errorf("invalid sample: %v, %v", pass, err)
+		}
+	}
+}
+
+func TestRecommend60IntervalIssue(t *testing.T) {
+	const ready = `"pipelines":{"total":90},"frame_gen":{"action":"disabled","generated_frames":0},"ui":{"window":[1600,900]}`
+	for _, tc := range []struct {
+		start, end, boundary, reason string
+	}{
+		{strings.Replace(ready, `"total":90`, `"total":90,"waiting":7`, 1), ready, "Начало замера", "конвейеров — 7"},
+		{ready, strings.Replace(ready, "disabled", "private-location", 1), "Конец замера", "генерация кадров"},
+		{ready, strings.Replace(ready, "1600,900", "1280,720", 1), "1600x900 в начале", "1280x720 в конце"},
+		{ready, ready, "начале и конце", "1600x900"},
+	} {
+		dir := t.TempDir()
+		for name, body := range map[string]string{
+			"start.json": strings.Replace(before, `"facts":{`, `"facts":{`+tc.start+",", 1),
+			"end.json":   strings.Replace(after, `"pipelines":{"failed":0}`, tc.end, 1),
+		} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		test, err := Dantooine.readResult(dir)
+		if err != nil {
+			t.Fatal("legacy single run rejected", err)
+		}
+		pass := qualitySample(600, 8000)
+		pass.Scene, test.Size = Dantooine, defaults
+		got, err := Recommend60([3]Result{pass, test, pass})
+		if got != -1 || err == nil || !strings.Contains(err.Error(), "Замер 2 из 3") ||
+			!strings.Contains(err.Error(), tc.boundary) || !strings.Contains(err.Error(), tc.reason) ||
+			strings.Contains(err.Error(), "private-location") {
+			t.Errorf("missing diagnostic for %s: %d, %v", tc.reason, got, err)
+		}
 	}
 }
 
