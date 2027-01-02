@@ -15,6 +15,7 @@ import (
 // FPS and MeanMS cover the entire window. KJK retains the last Samples
 // frame times (up to 4000) for its median and 95th percentile.
 type Result struct {
+	Generation                               GenerationSample
 	Scene                                    Scene
 	FPS, MeanMS, P50MS, P95MS, Seconds       float64
 	Frames, Samples                          int
@@ -317,7 +318,9 @@ type snapshot struct {
 	Frame   int
 	Elapsed int `json:"elapsed_ms"`
 	Facts   struct {
+		windowFacts
 		Sim struct {
+			Dropped      *int `json:"dropped_ms"`
 			Module       string
 			Tick         int64
 			Source, Hash string
@@ -325,11 +328,11 @@ type snapshot struct {
 			CapHits      *int              `json:"cap_hits"`
 		}
 		Pipelines struct{ Failed, Waiting, Total int }
-		UI        struct{ Window []float64 }
-		FrameGen  struct {
-			Action    string
-			Generated *int `json:"generated_frames"`
-		} `json:"frame_gen"`
+		UI        struct {
+			Window  []float64
+			Screens []string
+		}
+		FrameGen   generationStats `json:"frame_gen"`
 		Characters poseTotals
 		Particles  []smokeParticles `json:"level_particles"`
 		Water      waterStats       `json:"spire_water"`
@@ -437,6 +440,10 @@ func sampleInterval(start, end snapshot) (size, issue string) {
 }
 
 func (scene Scene) readResult(folder string) (Result, error) {
+	return scene.readMeasurement(folder, Offscreen, "")
+}
+
+func (scene Scene) readMeasurement(folder string, pass FramePass, aa string) (Result, error) {
 	start, err := scene.readDump(filepath.Join(folder, "start.json"))
 	if err != nil {
 		return Result{}, err
@@ -474,9 +481,20 @@ func (scene Scene) readResult(folder string) (Result, error) {
 	if scene.measuresPoses() {
 		poseMS, posed = poseMeans(start.Facts.Characters, end.Facts.Characters, frames)
 	}
-	measured, issue := sampleInterval(start, end)
+	var generation GenerationSample
+	var measured, issue string
+	if pass == Offscreen {
+		measured, issue = sampleInterval(start, end)
+	} else {
+		generation, err = measureGeneration(start, end, pass == WindowGenerated, aa)
+		if err != nil {
+			return Result{}, err
+		}
+		measured = generation.Size
+	}
 	water := scene == Manaan && start.Facts.Water.active() && end.Facts.Water.active()
 	return Result{
+		Generation:   generation,
 		measuredSize: measured, measurementIssue: issue,
 		P99MS: p99, MaxMS: peak, Hitches: hitches, ResidentMiB: resident,
 		PoseMS: poseMS, Posed: posed,

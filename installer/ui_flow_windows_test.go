@@ -274,6 +274,7 @@ func TestSetupEXE(t *testing.T) {
 		click("Мягкие вспышки   ·   Выкл.")
 		button("Мягкие вспышки   ·   Вкл.")
 		click("Масштаб и кадры")
+		button("Сравнить генерацию")
 		click("FSR · Баланс")
 		click("К эффектам")
 		button("На паузе")

@@ -277,8 +277,12 @@ func (h *hub) put(key, text string)             { set(h.fields[key], text) }
 func (h *hub) line(p int, key, t string, y int) { h.txt(p, key, t, 264, y, 690, 27, 16, soft, false) }
 func (h *hub) sub(p int, t string, y int)       { h.txt(p, "", t, 264, y, 690, 29, 18, snow, true) }
 func (h *hub) head(p int, title, desc string) {
+	h.headWidth(p, title, desc, 690)
+}
+
+func (h *hub) headWidth(p int, title, desc string, width int) {
 	h.txt(p, "", "KOTOR I     /     SPIRE LIGHT", 264, 27, 650, 23, 13, gold, true)
-	h.txt(p, "", title, 262, 56, 690, 48, 33, snow, true)
+	h.txt(p, "", title, 262, 56, width, 48, 33, snow, true)
 	if desc != "" {
 		h.line(p, "", desc, 111)
 	}

@@ -112,7 +112,8 @@ func (s *session) portable60() {
 }
 
 func (h *hub) scalingPage() {
-	h.head(scaling, "Масштаб и кадры", "")
+	h.headWidth(scaling, "Масштаб и кадры", "", 402)
+	h.btn(scaling, "compareGeneration", "Сравнить генерацию", 675, 57, 275, 42, "accent", h.compareGeneration)
 	h.btn(scaling, "resolution", "", 264, 107, 328, 38, "accent", h.chooseResolution)
 	h.txt(scaling, "", "FSR меняет внутренний масштаб кадра.", 608, 107, 342, 38, 15, soft, false)
 	for i, m := range scaleModes {
@@ -131,7 +132,7 @@ func (h *hub) scalingPage() {
 		h.change(func(s *session) { s.nextLimit() })
 	})
 	h.line(scaling, "scaleHint", "", 327)
-	h.line(scaling, "", "Тест FPS всегда измеряет базовую частоту без генерации и лимита.", 352)
+	h.line(scaling, "", "«Сравнить генерацию» запустит одну сцену в окне дважды без лимита FPS.", 352)
 	h.textControls()
 	h.line(scaling, "", "MSAA 2× и 4× отключают генерацию кадров, объёмный свет, SSR и RT.", 426)
 	h.line(scaling, "", "Профиль 60 FPS включает FSR «Качество» и низкие эффекты без генерации.", 454)

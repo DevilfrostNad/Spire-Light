@@ -21,11 +21,22 @@ import (
 	"spirelight/shading"
 )
 
+// FramePass only enables a window for the two halves of the FSR 3.1 test.
+// The zero value keeps the existing offscreen measurements unchanged.
+type FramePass uint8
+
+const (
+	Offscreen FramePass = iota
+	WindowBase
+	WindowGenerated
+)
+
 // Config uses the launcher's verified absolute paths. Profile stays where
 // it is so KJK resolves mod folders relative to the original TOML file.
 // Run reads Settings without changing it.
 type Config struct {
 	Cache                                Cache
+	Pass                                 FramePass
 	AwaitPipelines                       bool
 	Scene                                Scene
 	Exe, Profile, K1, K2                 string
@@ -125,7 +136,10 @@ func (cfg Config) arguments(size string) []string {
 		ready = "wait 12f; await /pipelines/waiting == 0 15s; "
 	}
 	script := fmt.Sprintf("wait world; camera %s; %sdump ready; wait %ds; dump start; wait %ds; dump end; quit", camera, ready, warmup, measure)
-	return append(args, "--headless", "--size", size, "--cmds", script)
+	if cfg.Pass == Offscreen {
+		args = append(args, "--headless")
+	}
+	return append(args, "--size", size, "--cmds", script)
 }
 
 // Run blocks until completion or cancellation. The optional progress
@@ -202,13 +216,16 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	if cfg.Scene == Smoke {
 		res, err = readSmoke(ctx, folder, settings["display.msaa"] == "fsr_quality", progress)
 	} else {
-		res, err = cfg.Scene.readResult(folder)
+		res, err = cfg.Scene.readMeasurement(folder, cfg.Pass, settings["display.msaa"])
 	}
 	if err != nil {
 		return Result{}, err
 	}
 	if err := interrupted(ctx); err != nil {
 		return Result{}, err
+	}
+	if cfg.Pass != Offscreen && res.Generation.Size != size {
+		return Result{}, fmt.Errorf("Окно игры имеет размер %s вместо %s. Выберите меньшее разрешение.", res.Generation.Size, size)
 	}
 	res.Size = size
 	res.ReflectionsRequested = settings["display.rt_reflections"] == "true"
@@ -325,6 +342,17 @@ func (c Config) settings() (map[string]string, error) {
 	opts["display.frame_limit"] = "0"
 	opts["display.vsync"] = "false"
 	opts["display.frame_gen"] = "off"
+	if c.Pass != Offscreen {
+		if c.Scene != EndarSpire || (c.Pass != WindowBase && c.Pass != WindowGenerated) {
+			return nil, errors.New("Для сравнения генерации нужна сцена «Эндар Спайр».")
+		}
+		if !generationAA(opts["display.msaa"]) {
+			return nil, errors.New("Для сравнения генерации выберите TAA или FSR.")
+		}
+		if c.Pass == WindowGenerated {
+			opts["display.frame_gen"] = "fsr3"
+		}
+	}
 	opts["game.autosave"] = "false"
 	opts["feedback.tutorials"] = "false"
 	if c.Scene == Smoke {

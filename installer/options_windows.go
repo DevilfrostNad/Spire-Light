@@ -208,10 +208,8 @@ func (h *hub) refreshMaterials() {
 	enableWin.Call(h.fields["hairFill"], enabled)
 }
 func (h *hub) combatPage() {
-	h.txt(combat, "", "KOTOR I     /     SPIRE LIGHT", 264, 27, 650, 23, 13, gold, true)
-	h.txt(combat, "", "Боевая система", 262, 56, 450, 48, 33, snow, true)
+	h.headWidth(combat, "Боевая система", "Для классического боя достаточно обеих игр KOTOR.", 450)
 	h.btn(combat, "", "Геймпад", 732, 57, 218, 43, "accent", func() { h.show(gamepad) })
-	h.line(combat, "", "Для классического боя достаточно обеих игр KOTOR.", 111)
 	h.btn(combat, classic, "Classic KOTOR", 264, 167, 326, 52, "", func() {
 		h.change(func(s *session) { s.settings["game.combat_mode"] = classic })
 	})
@@ -490,6 +488,10 @@ func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progre
 	return s.measureWithCache(ctx, scene, progress, benchmark.Cache{})
 }
 func (s session) measureWithCache(ctx context.Context, scene benchmark.Scene, progress func(int, string), cache benchmark.Cache) (benchmark.Result, error) {
+	return s.measurePass(ctx, scene, progress, cache, benchmark.Offscreen)
+}
+
+func (s session) measurePass(ctx context.Context, scene benchmark.Scene, progress func(int, string), cache benchmark.Cache, pass benchmark.FramePass) (benchmark.Result, error) {
 	s.settings = maps.Clone(s.settings)
 	if choice := s.resolution(); scene != benchmark.Smoke && choice == (resolutionChoice{"borderless", ""}) {
 		screen, _ := displayModes()
@@ -501,7 +503,7 @@ func (s session) measureWithCache(ctx context.Context, scene benchmark.Scene, pr
 		var err error
 		exe := filepath.Join(s.root, playerPath)
 		result, err = benchmark.Run(ctx, benchmark.Config{
-			Scene: scene, Exe: exe, Profile: profile, Cache: cache,
+			Scene: scene, Exe: exe, Profile: profile, Cache: cache, Pass: pass,
 			AwaitPipelines:    s.stockGearSupport,
 			MergeTransparency: i.mergeTransparency, GuardTransparency: i.guardTransparency, Edges: i.edges, Motion: i.motion,
 			Shaders: s.shaders(),
