@@ -1,12 +1,90 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestDetailReportPreserved(t *testing.T) {
+	const detailed = "Spire Light detail N_RepSold kind=Body added=279\n"
+	const skipped = "2026-12-30T00:43:31Z  INFO kjk_game::viewer: Spire Light preserved head P_CarthH source=external-or-unknown\r\n" +
+		"Spire Light preserved head p_carthh source=external-or-unknown\n" +
+		"Spire Light preserved body N_SithSoldier source=external-or-unknown\n" +
+		"Spire Light preserved body C_DrdWar source=external-or-unknown\n" +
+		"INFO kjk_game::viewer: Spire Light preserved weapon W_BlstrPstl_001 source=external-or-unknown\t\n" +
+		"Spire Light preserved weapon w_blstrpstl_001 source=external-or-unknown"
+	report := func(log string) string {
+		t.Helper()
+		result, err := readDetailReport(strings.NewReader(log), time.Time{})
+		testOK(t, err)
+		return result
+	}
+	old := report(detailed)
+	both := report(detailed + skipped)
+	if !strings.HasPrefix(both, old+"\n\n") || !strings.Contains(old, "Одежда — 1   ·   n_repsold   +279") {
+		t.Fatal(both)
+	}
+	only := report(skipped)
+	if !strings.Contains(only, "нет записей о добавлении вершин") {
+		t.Fatal(only)
+	}
+	for _, field := range []string{"Источник внешний или неизвестный", "Головы — 1   ·   p_carthh",
+		"Тела — 2   ·   n_sithsoldier", "Оружие — 1   ·   w_blstrpstl_001"} {
+		if !strings.Contains(only, field) || !strings.Contains(both, field) {
+			t.Fatalf("missing %q in %s or %s", field, only, both)
+		}
+	}
+	for _, bad := range []string{"Броня", "Дроиды", "Одежда", "+", "не подтвердил", "c_drdwar"} {
+		if strings.Contains(only, bad) {
+			t.Fatal(only)
+		}
+	}
+}
+
+func TestDetailReportIgnoresUnknownPreservedEvents(t *testing.T) {
+	const legacy = "Spire Light detail n_traskh kind=Head added=76\n"
+	junk := `Spire Light preserved armor n_sithsoldier source=external-or-unknown
+Spire Light preserved droid c_drdprot source=external-or-unknown
+Spire Light preserved head n_traskh source=external
+Spire Light preserved body x source=unknown
+Spire Light preserved weapon x source=external-or-unknown more
+Spire Light preserved weapon W_001
+Spire Light preserved head C:\private\id source=external-or-unknown
+Spire Light preserved body ../private source=external-or-unknown
+Spire Light preserved head 123456789012345678901234567890123 source=external-or-unknown
+INFO script: Spire Light preserved head secret source=external-or-unknown
+Spire Light preserved weapon имя source=external-or-unknown`
+	for _, old := range []string{"", legacy} {
+		want, err := readDetailReport(strings.NewReader(old), time.Time{})
+		testOK(t, err)
+		got, err := readDetailReport(strings.NewReader(old+junk), time.Time{})
+		testOK(t, err)
+		if got != want || strings.Contains(got, "Источник внешний") {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestDetailReportPreservedLimit(t *testing.T) {
+	var log strings.Builder
+	for i := 0; i < 8192; i++ {
+		fmt.Fprintf(&log, "Spire Light preserved body model_%d source=external-or-unknown\n", i)
+	}
+	log.WriteString("Spire Light preserved body MODEL_0 source=external-or-unknown\n")
+	result, err := readDetailReport(strings.NewReader(log.String()), time.Time{})
+	testOK(t, err)
+	if len(result) > 1024 || !strings.Contains(result, "Тела — 8192   ·   model_0") {
+		t.Fatal("expected a bounded list of examples", len(result))
+	}
+	log.WriteString("Spire Light detail other kind=Head added=1")
+	if got, err := readDetailReport(strings.NewReader(log.String()), time.Time{}); err == nil || got != "" {
+		t.Fatal("accepted more than 8192 unique records")
+	}
+}
 
 func TestLastDetailReport(t *testing.T) {
 	root := t.TempDir()

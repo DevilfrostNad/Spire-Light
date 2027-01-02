@@ -298,6 +298,96 @@ func TestStockPeoplePreferenceRoundTrip(t *testing.T) {
 	}
 }
 
+func TestStockGearSelection(t *testing.T) {
+	s := session{
+		base: installation{Enhanced: true}, stockGearSupport: true, stockPeopleSupport: true, stockHeadsSupport: true,
+		p: preferences{Characters: true, LocalModels: true, Geometry: true,
+			Detail: modelDetail{Armor: true, Weapons: true, Droids: true}},
+	}
+	check := func(want string, geometry bool) {
+		t.Helper()
+		before := s.p.Detail
+		i := s.effective()
+		if i.detail.flag() != want || i.Geometry != geometry || !slices.Contains(i.environment(s.root), "KJK_SPIRE_DETAIL="+want) {
+			t.Fatalf("files %v got %+v smoothing=%v want %s smoothing=%v", s.p.ModelFiles, i.detail, i.Geometry, want, geometry)
+		}
+		if before != s.p.Detail || !s.p.Geometry {
+			t.Fatal("filter changed user choices")
+		}
+	}
+	const gear = "armor,weapons,droids,stock-only"
+	s.p.ModelFiles = map[string]string{
+		"Override/p_carthh01.tga": "texture", "Override/n_repsold.mdx": "sidecar",
+		"Override/n_sithsoldier.mdl": "armor", "Override/W_BlstrRfl_001.MDL": "weapon",
+		"Override/C_DrdProt.mdl": "droid",
+	}
+	check(gear, true)
+	for _, file := range []string{"Override/P_CarthH.MDL", "Override/n_repsold.mdl"} {
+		s.p.ModelFiles[file] = "mesh"
+		check(gear, false)
+		s.p.Detail.People = true
+		check("people,"+gear, false)
+		s.p.Detail.People = false
+		delete(s.p.ModelFiles, file)
+	}
+	s.p.Characters = false
+	s.p.K1R = true
+	check(gear, true)
+	s.p.K1R, s.p.Russian, s.p.UseOverride = false, true, true
+	check(gear, true)
+	s.p.Detail = modelDetail{}
+	check("off", true)
+	s.p.Characters = true
+	s.p.ModelFiles["Override/n_bith.mdl"] = "mesh"
+	check("off", false)
+}
+
+func TestStockGearImportAndUpgrade(t *testing.T) {
+	setup, o := testInstaller(t)
+	putDetailEngine(t, setup, stockPeopleVersion)
+	record := installTest(t, setup, o)
+	s, err := loadSession(setup.root, record)
+	testOK(t, err)
+	all := modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
+	s.p.Detail = all
+	inputs := detailClothingInputs(t)
+	src := inputs["redrob"]
+	inputs["gear"] = src
+	for _, ext := range []string{".mdl", ".mdx"} {
+		data := readTest(t, filepath.Join(src, "N_TraskH"+ext))
+		for _, model := range []string{"n_sithsoldier", "w_blstrpstl_001", "c_drdprot"} {
+			putTest(t, filepath.Join(src, model+ext), data)
+		}
+	}
+	testOK(t, s.changeModels(inputs, nil))
+	check := func(want string, local bool) {
+		t.Helper()
+		s, err = loadSession(setup.root, record)
+		testOK(t, err)
+		i := s.effective()
+		if s.p.Detail != all || s.p.LocalModels != local || !s.p.Geometry || i.Geometry || i.detail.flag() != want {
+			t.Fatalf("local=%v saved %+v active %+v want %s", s.p.LocalModels, s.p.Detail, i.detail, want)
+		}
+	}
+	check("people-stock-only", true)
+	putDetailEngine(t, setup, stockGearVersion)
+	testOK(t, setup.upgrade(record))
+	record, err = readRecord(setup.root)
+	testOK(t, err)
+	const protected = "people,armor,weapons,droids,stock-only"
+	check(protected, true)
+	testOK(t, s.changeModels(nil, nil))
+	o.Inputs = inputs
+	record = installTest(t, setup, o)
+	check(protected, false)
+	testOK(t, s.changeModels(inputs, nil))
+	check(protected, true)
+	// A mismatched manifest must never send a new flag to an unverified engine.
+	manifest := filepath.Join(setup.root, "App", "Engine", "SPIRE-ENGINE.json")
+	putTest(t, manifest, readTest(t, manifest)+"\n")
+	check("off", true)
+}
+
 func TestGearImportKeepsUnrelatedDetail(t *testing.T) {
 	setup, o := testInstaller(t)
 	record := installTest(t, setup, o)

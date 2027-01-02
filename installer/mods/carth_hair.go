@@ -18,10 +18,17 @@ authors = ["Spire Light"]
 assets = true
 `
 
+// CarthHairMaps generates the same two maps for the local add-on and the
+// isolated comparison. The game's original diffuse texture stays in place.
+func CarthHairMaps() (mask, normals []byte) {
+	return carthHairMask(), headNormals(carthHairRelief)
+}
+
 func AddCarthHair(root string) (Entry, error) {
+	mask, normals := CarthHairMaps()
 	return importLocalFiles(root, []byte(carthHairManifest), "Override", map[string][]byte{
-		"p_carthh01_slp.tga": carthHairMask(),
-		"p_carthh01_n.tga":   headNormals(carthHairRelief),
+		"p_carthh01_slp.tga": mask,
+		"p_carthh01_n.tga":   normals,
 	})
 }
 

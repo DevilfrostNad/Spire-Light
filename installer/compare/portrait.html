@@ -24,6 +24,7 @@ img,input,#before,canvas:not([hidden]){display:block;width:100%;height:100%;posi
 canvas{pointer-events:none}
 figure[data-zoom="face"] :is(img,canvas){transform:scale(2);transform-origin:44% 32%}
 figure[data-zoom="collar"] :is(img,canvas){transform:scale(2);transform-origin:44% 82%}
+body[data-portrait="carth-hair"] figure[data-zoom="collar"] :is(img,canvas){transform:scale(4);transform-origin:49% 11%}
 figure[data-bright="true"] img{filter:brightness(1.8)}
 #before{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
 i{position:absolute;background:#ffdc95;top:0;bottom:0;left:var(--cut);width:2px;transform:translateX(-50%);box-shadow:0 0 8px #000}
@@ -32,6 +33,7 @@ input{cursor:ew-resize;opacity:0;touch-action:pan-y}
 footer{align-items:flex-start;font-size:.95rem}footer div+div{text-align:right}
 @media(max-width:680px){footer div+div{text-align:left}nav{margin-top:.7rem}}
 </style>
+<body data-portrait="{{portrait}}">
 <main>
 <header>
 <div><strong>✦ Spire Light · Эндар Спайр</strong><h1>{{title}}</h1></div>
@@ -110,4 +112,5 @@ difference.onclick=()=>{
 show(slider.value);
 zoom.onchange();
 </script>
+</body>
 </html>

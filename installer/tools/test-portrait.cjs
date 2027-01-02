@@ -55,6 +55,8 @@ test('split stays on the viewport when the two pictures scale together', () => {
   for (const zone of ['face', 'collar']) {
     assert.ok(html.includes('figure[data-zoom="' + zone + '"] :is(img,canvas){transform:scale(2)'));
   }
+  assert.ok(html.includes('<body data-portrait="{{portrait}}">'));
+  assert.ok(html.includes('body[data-portrait="carth-hair"] figure[data-zoom="collar"] :is(img,canvas){transform:scale(4);transform-origin:49% 11%}'));
   assert.ok(html.includes('figure[data-bright="true"] img{filter:brightness(1.8)}'));
 });
 

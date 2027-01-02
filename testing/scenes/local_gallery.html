@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Spire Light · Локации KOTOR I</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--dim:#a1b5c8;--gold:#ffdf9a;--line:#364858;--text:#eaf1f8}
+body{background:radial-gradient(ellipse at 10% 0,#172d44 0,transparent 600px),#09121e;color:var(--text);margin:0 auto;width:min(1580px,93%);font:16px/1.48 "Segoe UI",sans-serif}
+header{margin:38px 0 24px;display:grid;grid-template-columns:1fr auto;align-items:end;gap:14px}
+small,.brand{letter-spacing:.13em;text-transform:uppercase;font-size:12px;font-weight:600;color:var(--gold)}
+h1,h2,p{margin:0}h1{font:normal clamp(30px,4vw,48px)/1.15 Georgia,serif;margin:12px 0}h2{font-size:20px;font-weight:500}p,output{color:var(--dim)}p{max-width:79ch}
+output{font-variant-numeric:tabular-nums;margin-left:auto}
+form,.controls,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+form{padding:16px 0;border-block:1px solid var(--line);margin-bottom:20px}
+select,input,button{background:#112131;padding:10px 14px;border:1px solid #3c5266;color:var(--text);font:inherit;border-radius:6px;max-width:100%}
+select,button{cursor:pointer}button:enabled:hover{border-color:var(--gold)}
+input::placeholder{color:var(--dim)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr));gap:18px}
+.card{padding:0;text-align:left;background:#0e1e2d;border-color:#26394b;overflow:hidden}
+.card img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#05090f}
+.row{display:flex;align-items:baseline;gap:9px;justify-content:space-between;flex-wrap:wrap;padding:13px 15px 3px}
+strong{font-size:18px;font-weight:550}.card .meta{display:block;color:var(--dim);font-size:14px;margin:0 15px 15px}
+.ready{color:#8ed6c4}.review{color:var(--gold)}
+dialog{background:#0b1521;color:inherit;width:min(96vw,160vh);max-height:97dvh;border:1px solid var(--line);border-radius:8px;padding:14px}
+dialog::backdrop{background:#050a12eb}
+#photo{display:block;width:100%;max-height:70dvh;object-fit:contain;background:#040910;margin:12px 0}
+#caption{margin-right:auto}.controls{gap:7px}.controls button{padding:6px 14px}
+code{font:14px Consolas,monospace;color:#c0d0e0}
+footer{padding:24px 0 36px;color:var(--dim);font-size:14px}
+@media(max-width:720px){body{width:94%}header{margin-top:24px;grid-template-columns:1fr}form{gap:8px}select,input{font-size:15px;flex:1 1 43%;min-width:0}output{margin-left:0}dialog{padding:8px}.controls{justify-content:space-between}#caption{width:100%}}
+</style>
+</head>
+<body>
+<header>
+ <div><div class="brand">✦ Spire Light　/　KOTOR I</div><h1>Локации Старой Республики</h1>
+ <p>Кадры из игры на этом ПК. Откройте локацию, чтобы увидеть снимок и сведения о запуске.</p></div>
+ <div id="total" class="brand"></div>
+</header>
+<form id="filters">
+ <select id="where" aria-label="Локация"><option value="">Все локации</option></select>
+ <select id="mode" aria-label="Режим боя"><option value="">Оба режима</option><option value="classic">Classic</option><option value="ja">Jedi Academy</option></select>
+ <select id="status" aria-label="Готовность кадра"><option value="">Все кадры</option><option value="ready">Кадр готов</option><option value="review">Проверить</option></select>
+ <input id="query" type="search" aria-label="Найти модуль" placeholder="Модуль или планета">
+ <button type="reset">Сбросить</button>
+ <output id="count" aria-live="polite"></output>
+</form>
+<main id="grid"></main>
+<p hidden id="empty">С этими фильтрами кадров нет. Сбросьте фильтры или измените поиск.</p>
+<dialog id="viewer" aria-labelledby="caption">
+ <div class="controls"><h2 id="caption"></h2><span id="position"></span>
+ <button id="prev" aria-label="Предыдущий кадр">←</button><button id="next" aria-label="Следующий кадр">→</button>
+ <button id="close">Закрыть</button></div>
+ <img id="photo" alt="">
+ <p id="facts"></p><p id="notes" class="review"></p>
+</dialog>
+<footer>Готовность кадра означает успешную отрисовку. Внешний вид, сюжетные события и переходы проверяются отдельно.　← → смена кадра　·　Esc закрыть</footer>
+<script>
+'use strict';
+const data=__DATA__;
+const $=id=>document.getElementById(id);
+const mode=d=>d.mode==='ja'?'Jedi Academy':'Classic';
+const facts=d=>mode(d)+' · '+d.version+' · такт '+d.tick;
+let items=[],index=0;
+const dialog=$('viewer');
+const locs=[...new Set(data.map(d=>d.planet))].sort((a,b)=>a.localeCompare(b,'ru'));
+for(const name of locs)$('where').add(new Option(name,name));
+$('total').textContent='Модулей '+new Set(data.map(d=>d.module)).size+'　/　Кадров '+data.length;
+function openImage(i){
+ if(!items.length)return;
+ index=(i+items.length)%items.length;
+ const d=items[index];
+ $('position').textContent=(index+1)+' / '+items.length;
+ $('caption').textContent=d.planet+' · '+d.module;
+ $('facts').textContent=facts(d);
+ $('photo').alt=d.planet+' · '+d.module;
+ $('notes').textContent=d.notes.join(' · ');
+ $('photo').src=d.image;
+ $('prev').disabled=$('next').disabled=items.length<2;
+ if(!dialog.open)dialog.showModal();
+}
+function render(){
+ const q=$('query').value.trim().toLowerCase();
+ items=data.filter(d=>(!$('where').value||$('where').value===d.planet)&&
+   (!$('mode').value||$('mode').value===d.mode)&&(!$('status').value||$('status').value===d.status)&&
+   (d.planet+' '+d.module).toLowerCase().includes(q));
+ $('count').textContent='Показано '+items.length+' из '+data.length;
+ $('empty').hidden=items.length>0;
+ const cards=document.createDocumentFragment();
+ items.forEach((d,i)=>{
+   const card=document.createElement('button'),img=document.createElement('img');
+   const row=document.createElement('span'),planet=document.createElement('strong');
+   const id=document.createElement('code'),meta=document.createElement('span'),label=document.createElement('span');
+   card.className='card';img.alt='';img.loading='lazy';img.decoding='async';row.className='row';meta.className='meta';
+   id.textContent=d.module;planet.textContent=d.planet;
+   label.className=d.status;label.textContent=d.status==='ready'?'Кадр готов':'Проверить';
+   img.onerror=()=>{label.textContent='Файл недоступен';label.className='review'};
+   img.src=d.image;
+   row.append(planet,id);meta.append(label,'  ·  '+mode(d)+'  ·  '+d.version);
+   card.append(img,row,meta);card.onclick=()=>openImage(i);cards.append(card);
+ });
+ $('grid').replaceChildren(cards);
+}
+$('photo').onerror=()=>{$('notes').textContent='Не удалось открыть снимок. Проверьте расположение галереи и папки с кадрами.'};
+$('filters').oninput=render;
+$('filters').onsubmit=e=>e.preventDefault();
+$('filters').onreset=()=>queueMicrotask(render);
+$('close').onclick=()=>dialog.close();
+$('prev').onclick=()=>openImage(index-1);
+$('next').onclick=()=>openImage(index+1);
+dialog.onkeydown=e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey)return;
+ if(e.key==='ArrowRight')openImage(index+1);
+ if(e.key==='ArrowLeft')openImage(index-1);
+};
+render();
+</script>
+</body>
+</html>

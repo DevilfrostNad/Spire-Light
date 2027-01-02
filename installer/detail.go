@@ -7,13 +7,13 @@ import (
 )
 
 type modelDetail struct {
-	People, Armor, Weapons, Droids bool
-	stockHeads, stockPeople        bool // Resolved per launch. Never serialised with the four switches.
+	People, Armor, Weapons, Droids     bool
+	stockHeads, stockPeople, stockOnly bool // Resolved per launch. Never serialised with the four switches.
 }
 
 // Call only with a variant verified against the complete player manifest.
 func supportsStockHeads(variant string) bool {
-	return variant == stockHeadsVersion || variant == stockPeopleVersion
+	return variant == stockHeadsVersion || variant == stockPeopleVersion || variant == stockGearVersion
 }
 
 // Filter a copy on every launch. The player can re-enable a group or a
@@ -24,6 +24,20 @@ func (s session) effectiveDetail() (modelDetail, bool) {
 	}
 	detail := s.p.Detail
 	geometry := s.p.Geometry && !detail.People
+	if s.stockGearSupport {
+		// Dev.16 checks the resolved model pair in every selected group,
+		// including layers the launcher cannot inventory (e.g. K1R).
+		detail.stockOnly = detail != (modelDetail{})
+		if geometry && s.p.Characters {
+			// Basic smoothing has no per-model filter. Test its eligibility
+			// separately so a replacement never pauses a detail group.
+			_, prefix, files := s.portraitSource()
+			basic := modelDetail{People: true}
+			basic.pauseReplacements(files, strings.TrimSuffix(prefix, "Override/"), false, false)
+			geometry = basic.People
+		}
+		return detail, geometry
+	}
 	if !s.p.Characters || (!geometry && detail == (modelDetail{})) {
 		return detail, geometry
 	}
@@ -97,6 +111,9 @@ func (d modelDetail) flag() string {
 	}
 	if len(enabled) == 0 {
 		return "off"
+	}
+	if d.stockOnly {
+		enabled = append(enabled, "stock-only")
 	}
 	return strings.Join(enabled, ",")
 }

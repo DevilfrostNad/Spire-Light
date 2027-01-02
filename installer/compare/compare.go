@@ -191,6 +191,8 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (path stri
 	prefix := "Trask-"
 	if cfg.Subject == Carth {
 		prefix = "Carth-"
+	} else if cfg.Subject == CarthHair {
+		prefix = "CarthHair-"
 	} else if isPlayer {
 		prefix = player.code() + "-"
 	} else if cfg.Uniform != NoUniform {

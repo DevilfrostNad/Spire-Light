@@ -92,8 +92,13 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	var changes, info []string
 	player, isPlayer := cfg.Subject.playerHead()
 	if isPlayer {
-		changes = append(changes, "Маска волос и рельеф "+player.code())
-		info = append(info, "На обоих кадрах одинаковые модель головы, текстура глаз и настройки освещения. В кадре «После» маска отделяет волосы от кожи, а рельеф радужки меняет блик на глазах. Профиль модов и сохранения не менялись.")
+		if cfg.Subject == CarthHair {
+			changes = append(changes, "Маска волос и рельеф прядей Карта")
+			info = append(info, "На обоих кадрах исходная модель Карта и одинаковое освещение. В кадре «После» маска отделяет волосы от кожи, а карта нормалей задаёт рельеф прядей. Исходная текстура волос, профиль модов и сохранения не менялись.")
+		} else {
+			changes = append(changes, "Маска волос и рельеф "+player.code())
+			info = append(info, "На обоих кадрах одинаковые модель головы, текстура глаз и настройки освещения. В кадре «После» маска отделяет волосы от кожи, а рельеф радужки меняет блик на глазах. Профиль модов и сохранения не менялись.")
+		}
 		if cfg.Shaders.Face && cfg.Shaders.Masked {
 			info = append(info, "Включён свет по маскам.")
 		}
@@ -132,7 +137,9 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	if cfg.Shaders.Metal {
 		info = append(info, "Для обоих кадров выбрана подсветка металла в тени.")
 	}
-	if cfg.Shaders.Room {
+	if cfg.Shaders.Room && cfg.Shaders.Contrast {
+		info = append(info, "На обоих кадрах выбрана защита глубоких теней в режиме «Контраст».")
+	} else if cfg.Shaders.Room {
 		info = append(info, "На обоих кадрах включена защита глубоких теней при подсветке.")
 	}
 	if cfg.Shaders.Lightmap {
@@ -151,11 +158,14 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	} else {
 		info = append(info, "На обоих кадрах объединение прозрачных слоёв выключено.")
 	}
-	title, top, bottom := "Траск Ульго", "Лицо ×2", "Воротник ×2"
+	title, top, bottom, portrait := "Траск Ульго", "Лицо ×2", "Воротник ×2", ""
 	if cfg.Subject == Carth {
 		title = "Карт Онаси · Carth Onasi"
 	} else if isPlayer {
 		title = player.title
+		if cfg.Subject == CarthHair {
+			bottom, portrait = "Пряди ×4", "carth-hair"
+		}
 	}
 	switch cfg.Uniform {
 	case MaleUniform:
@@ -169,7 +179,7 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	count, mask := changedPixels(before.pixels, after.pixels)
 	area := portraitArea
 	return []byte(strings.NewReplacer(
-		"{{title}}", title, "{{top}}", top, "{{bottom}}", bottom,
+		"{{title}}", title, "{{top}}", top, "{{bottom}}", bottom, "{{portrait}}", portrait,
 		"{{before}}", base64.StdEncoding.EncodeToString(before.png),
 		"{{count}}", strconv.Itoa(count),
 		"{{region}}", fmt.Sprintf("%d %d %d %d", area.Min.X, area.Min.Y, area.Dx(), area.Dy()),

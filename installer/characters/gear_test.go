@@ -32,6 +32,9 @@ func TestGearFolderAndArchive(t *testing.T) {
 		"Женские/PFBI04.tga": tga(), "Женские/PFBI04_e.tga": tga(),
 		"Ситхи/N_SithSoldier.mdl": model(), "Ситхи/N_SithSoldier.mdx": []byte("mesh"),
 		"Ситхи/N_SithSoldier01.tga": tga(), "Ситхи/N_SithSoldier01_rm.tga": tga(),
+		"Мандалорцы/N_Mandalorian01.TPC": tpc(), "Мандалорцы/N_Mandalorian01_rm.tga": tga(),
+		"Мандалорцы/N_Mandalorian02.tpc": tpc(), "Мандалорцы/N_Mandalorian02_n.tpc": tpc(),
+		"Мандалорцы/N_Mandalorian03.tpc": tpc(), "Мандалорцы/N_Mandalorian03.txi": []byte("mipmap 1"),
 		"Оружие/W_BlstrPstl_001.mdl": model(), "Оружие/W_BlstrPstl_001.MDX": []byte("mesh"),
 		"Оружие/W_BlstrPstl_001.TPC": tpc(), "Оружие/W_BlstrPstl_001_E.TGA": tga(),
 		"Бластер/W_BlstrPstl_002.tga": tga(), "Меч/W_ShortSwrd_001.tpc": tpc(),
@@ -49,6 +52,8 @@ func TestGearFolderAndArchive(t *testing.T) {
 	}
 	for _, ignored := range []string{
 		"KOTOR II/pmbc03.tga", "TSL only/p_hk47_01.tga", "old/Backup 2025/PFBD08.tga",
+		"KOTOR II/N_Mandalorian01.tpc", "TSLPatcher/N_Mandalorian02.tpc", "Backup/N_Mandalorian03.tpc",
+		"Мандалорцы/N_Mandalorian.mdl", "Мандалорцы/N_Mandalorian.mdx", "Мандалорцы/N_Mandalorian04.tpc",
 		"KOTOR II/PMBI01.tpc", "TSL/PMBIS.mdl", "Мантии/PMBIS.tga", "Мантии/PFBJ01.tga",
 		"Мантии/PMBJL.mdl", "Мантии/PMBJL.mdx", "Мантии/PMBI05.tga", "Женские/PFBI04_slp.tga",
 		"tslpatchdata/C_DrdWar.mdl", "N_TraskH.mdl", "W_LghtSbr_001.tga", "P_T3M4_01.tga",
@@ -101,7 +106,9 @@ func TestGearFolderAndArchive(t *testing.T) {
 func TestGearAllowlist(t *testing.T) {
 	for family, names := range map[string][]string{
 		"armor": {"pmbcs.mdl", "pfbhl.mdx", "n_sithsoldier.mdl", "n_sithsoldier03.tga", "pfbc07.tga", "pmbd08.tpc",
-			"pfbe08.txi", "pmbf07.tga", "pfbg06_h.tpc", "pmbh07_rm.tga"},
+			"pfbe08.txi", "pmbf07.tga", "pfbg06_h.tpc", "pmbh07_rm.tga",
+			"n_mandalorian01.tpc", "n_mandalorian02.tga", "n_mandalorian03.txi", "n_mandalorian01_rm.tga",
+			"n_mandalorian02_n.tpc", "n_mandalorian03_e.txi", "n_mandalorian03_h.tga"},
 		"robes": {"pmbis.mdl", "pmbim.mdx", "pmbil.mdl", "pfbis.mdx", "pfbim.mdl", "pfbil.mdx",
 			"pmbi01.tga", "pfbi02.tpc", "pmbi03_n.tga", "pfbi04_rm.tpc", "pfbi01_h.txi", "pmbi04_e.tga"},
 		"weapons": {"w_blstrpstl_005.tga", "w_blstrcrbn_005.mdx", "w_blstrrfl_005.mdl", "w_hvyblstr_005.tpc",
@@ -125,6 +132,9 @@ func TestGearAllowlist(t *testing.T) {
 		"pmbi1.tga", "pmbi001.tga", "pfbi04_slp.tga", "pmbi01_bump.txi", "pmbi01_n_n.tpc",
 		"pmbjs.mdl", "pfbjl.mdx", "pmbj01.tga", "pfbj04_rm.tpc",
 		"n_sithsoldr.mdl", "n_sithsoldier04.tga", "pmbbm01.tpc", "p_carthh.mdl", "n_repsold.mdx",
+		"n_mandalorian.mdl", "n_mandalorian.mdx", "n_mandalorian01.mdl", "n_mandalorian03.mdx",
+		"n_mandalorian.tpc", "n_mandalorian1.tpc", "n_mandalorian00.tpc", "n_mandalorian04.tga",
+		"n_mandalorian04_rm.tga", "n_mandalorian01_slp.tga", "n_mandalorian02_n_h.tpc", "n_mandalore01.tpc",
 		"p_t3m4.mdl", "p_t3m4_01.tga", "p_hk4701.tga", "c_drdprot01.mdl", "c_drdwar06.tpc", "c_drdastro04.tga",
 		"c_drdsentry.tga", "c_drdprobe01_slp.tga", "c_drdprobe01_n_n.tga", "p_hk47_01_bump.txi",
 		"w_lghtsbr_001.mdl", "w_shortsbr_001.tpc", "w_dblsbr_001.mdx", "w_lsabreblue01.tga",
@@ -151,6 +161,8 @@ func TestGearIsolation(t *testing.T) {
 		{"K2 model", "KOTOR II", map[string][]byte{"p_hk47.mdl": k2, "p_hk47.mdx": []byte("mesh")}},
 		{"split pair", "MDX", map[string][]byte{"a/p_hk47.mdl": model(), "b/p_hk47.mdx": []byte("mesh")}},
 		{"armor texture", "разных папках", map[string][]byte{"a/pmbcl.mdl": model(), "a/pmbcl.mdx": []byte("mesh"), "b/pmbc01.tga": tga()}},
+		{"Mandalorian folders", "разных папках", map[string][]byte{"a/n_mandalorian01.tpc": tpc(), "b/n_mandalorian02.tpc": tpc()}},
+		{"Mandalorian base", "базовая текстура n_mandalorian03", map[string][]byte{"n_mandalorian01.tpc": tpc(), "n_mandalorian03_rm.tga": tga()}},
 		{"armor sizes", "разных папках", map[string][]byte{"a/pfbhs.mdl": model(), "a/pfbhs.mdx": []byte("mesh"), "b/pfbhl.mdl": model(), "b/pfbhl.mdx": []byte("mesh")}},
 		{"robe sizes", "разных папках", map[string][]byte{"a/pfbis.mdl": model(), "a/pfbis.mdx": []byte("mesh"), "b/pfbil.mdl": model(), "b/pfbil.mdx": []byte("mesh")}},
 		{"robe texture", "разных папках", map[string][]byte{"a/pmbim.mdl": model(), "a/pmbim.mdx": []byte("mesh"), "b/pmbi04.tga": tga()}},

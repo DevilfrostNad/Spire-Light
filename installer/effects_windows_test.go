@@ -39,6 +39,45 @@ func TestRoomLightIsOptional(t *testing.T) {
 	}
 }
 
+func TestRoomContrastKeepsExistingProfilesAndRestoresAfterPause(t *testing.T) {
+	s := session{settings: discover.Settings("high")}
+	s.base.Enhanced, s.edgeSupport = true, true
+	s.settings[roomFill.key], s.settings["display.lighting"] = "0.35", "enhanced"
+	orig := maps.Clone(s.settings)
+	check := func(status string, room, contrast bool) {
+		t.Helper()
+		label, hint := s.roomGuardLabel()
+		g := s.shaders()
+		if label != status || hint == "" || g.Room != room || g.Contrast != contrast {
+			t.Fatal(label, hint, g)
+		}
+	}
+	check("Нет", false, false)
+	s.cycleRoomGuard()
+	check("Да", true, false)
+	s.cycleRoomGuard()
+	check("Контраст", true, true)
+	s.settings[roomFill.key] = "0.00"
+	check("Пауза", true, false)
+	s.settings[roomFill.key] = "0.70"
+	check("Контраст", true, true)
+	s.settings[roomFill.key] = "0.35"
+	s.settings["display.lighting"] = "classic"
+	check("Пауза", true, false)
+	s.settings["display.lighting"] = "enhanced"
+	check("Контраст", true, true)
+	s.cycleRoomGuard()
+	check("Нет", false, false)
+	s.edgeSupport = false
+	s.cycleRoomGuard()
+	check("Да", true, false)
+	s.cycleRoomGuard()
+	check("Нет", false, false)
+	if !maps.Equal(orig, s.settings) || s.p.RoomContrast {
+		t.Fatal("room guard changed the game settings or retained the extra pass")
+	}
+}
+
 func TestMetalFillRequiresLightAndRoomLevel(t *testing.T) {
 	s := session{settings: discover.Settings("high")}
 	s.base.Enhanced, s.edgeSupport = true, true

@@ -236,32 +236,45 @@ func (s session) comparePortrait(ctx context.Context, progress func(int, string)
 	return s.runPortrait(ctx, compare.Trask, compare.NoUniform, progress)
 }
 
+func (s session) portraitComparisonPlan(subject compare.Subject, uniform compare.Uniform) (portraitPlan, error) {
+	var p portraitPlan
+	switch subject {
+	case compare.PFHC01, compare.PMHB05, compare.PFHA01, compare.CarthHair:
+		// Generate only the built-in maps on the original head, even when
+		// an external model is active or the in-game material is disabled.
+		if !s.base.Enhanced {
+			return portraitPlan{}, fmt.Errorf("Для сравнения материалов нужен движок Spire Light с поддержкой материалов.")
+		}
+		p = portraitPlan{materials: true}
+	case compare.Carth:
+		p = s.carthPlan()
+		if !p.available() {
+			return portraitPlan{}, fmt.Errorf("Подключите набор с моделью головы Карта и текстурой P_CarthH01 в разделе «Выбрать модели».")
+		}
+	default:
+		if uniform != compare.NoUniform {
+			path, err := mods.VerifiedCatalogPath(s.root, uniformID)
+			if err != nil {
+				return portraitPlan{}, err
+			}
+			p = portraitPlan{pack: path, uniform: true}
+		} else {
+			p = s.portraitPlan()
+		}
+	}
+	if !p.available() {
+		return portraitPlan{}, fmt.Errorf("Выберите голову Траска или форму Республики. В разделе «Графика» можно включить «Персонажи и одежда», сглаживание или «Кожа, глаза и волосы».")
+	}
+	return p, nil
+}
+
 func (s session) runPortrait(ctx context.Context, subject compare.Subject, uniform compare.Uniform, progress func(int, string)) (string, error) {
 	if err := s.ready(); err != nil {
 		return "", err
 	}
-	var p portraitPlan
-	if subject == compare.PFHC01 || subject == compare.PMHB05 || subject == compare.PFHA01 {
-		if !s.base.Enhanced {
-			return "", fmt.Errorf("Для сравнения голов героя нужен движок Spire Light с поддержкой материалов.")
-		}
-		p = portraitPlan{materials: true}
-	} else if subject == compare.Carth {
-		p = s.carthPlan()
-		if !p.available() {
-			return "", fmt.Errorf("Подключите набор с моделью головы Карта и текстурой P_CarthH01 в разделе «Выбрать модели».")
-		}
-	} else if uniform != compare.NoUniform {
-		path, err := mods.VerifiedCatalogPath(s.root, uniformID)
-		if err != nil {
-			return "", err
-		}
-		p = portraitPlan{pack: path, uniform: true}
-	} else {
-		p = s.portraitPlan()
-	}
-	if !p.available() {
-		return "", fmt.Errorf("Выберите голову Траска или форму Республики. В разделе «Графика» можно включить «Персонажи и одежда», сглаживание или «Кожа, глаза и волосы».")
+	p, err := s.portraitComparisonPlan(subject, uniform)
+	if err != nil {
+		return "", err
 	}
 	if err := trusted(s.root, s.base); err != nil {
 		return "", err

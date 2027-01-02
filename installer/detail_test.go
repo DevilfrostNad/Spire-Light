@@ -54,6 +54,13 @@ func TestDetailProfiles(t *testing.T) {
 			smoothing = "off"
 		}
 		checkEnv(restored, strings.Join(names, ","), smoothing)
+		// Dev.16 protects even a clean profile: additional layers may
+		// replace a model outside the launcher's character inventory.
+		restored.stockGearSupport = true
+		if mask != 0 {
+			names = append(names, "stock-only")
+		}
+		checkEnv(restored, strings.Join(names, ","), smoothing)
 		restored.base.Enhanced = false
 		checkEnv(restored, "off", "off")
 	}

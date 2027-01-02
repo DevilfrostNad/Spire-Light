@@ -169,7 +169,11 @@ func TestPackagedK1(t *testing.T) {
 				s.settings["install.k1"] != alt || !slices.Contains(cmd.Env, "KJK_KOTOR1="+alt)) {
 				t.Fatal("alternate K1 selection lost after profile reload")
 			}
-			for _, v := range []string{"KJK_LEGACY_BLEND_MERGE=0", "KJK_SPIRE_SPEECH=on", "KJK_SPIRE_PORTRAITS=on", "KJK_SPIRE_DETAIL=people,armor,weapons,droids"} {
+			detail := "KJK_SPIRE_DETAIL=people,armor,weapons,droids"
+			if s.stockGearSupport {
+				detail += ",stock-only"
+			}
+			for _, v := range []string{"KJK_LEGACY_BLEND_MERGE=0", "KJK_SPIRE_SPEECH=on", "KJK_SPIRE_PORTRAITS=on", detail} {
 				if !slices.Contains(cmd.Env, v) {
 					t.Fatalf("expected %s", v)
 				}

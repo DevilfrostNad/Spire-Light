@@ -95,8 +95,8 @@ func (u *ui) layout() {
 	u.models = u.button(0, "", 510, 404, 238, 44, "normal", func() { u.switchPage(1) })
 	u.label(0, "Установка   ·   "+u.root, 32, 461, 714, 24, 14, dim, false)
 
-	u.label(1, "Модели сообщества", 32, 102, 416, 32, 22, ink, true)
-	u.label(1, "Распакуйте 7z и RAR. Папку можно указать повторно. Мантии — в строке брони.", 32, 137, 721, 24, 14, dim, false)
+	u.label(1, "Модели сообщества", 32, 96, 416, 32, 22, ink, true)
+	u.upscaleRow(1, 32, 129, u.assign)
 	for j, src := range characters.Sources {
 		y := 165 + j*36
 		u.label(1, src.Label, 32, y, 189, 32, 15, ink, true)

@@ -109,7 +109,9 @@ func (h *hub) refreshDetail() {
 	} else if h.s.p.Detail.People {
 		hint = "Детализация персонажей на паузе из-за замены."
 	}
-	if paused {
+	if available && h.s.stockGearSupport {
+		note = "Детализация действует только на исходные модели. Сетки из модов сохраняются."
+	} else if paused {
 		note = "Детализация групп с заменёнными моделями на паузе. Выбор сохранён."
 	}
 	h.put("detailNote", note)

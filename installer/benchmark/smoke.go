@@ -164,7 +164,7 @@ func (r Result) CompareSplit(split Result) (string, bool) {
 		split.Size != r.Size || split.MergeTransparency || split.GuardTransparency || split.GuardObserved ||
 		split.FSRReady != r.FSRReady || split.FSRRequested != r.FSRRequested ||
 		split.smokeTrace != r.smokeTrace || split.EdgeFilters != r.EdgeFilters || split.Motion != r.Motion ||
-		split.LightmapGuard != r.LightmapGuard || split.RoomGuard != r.RoomGuard || split.WaterGuard != r.WaterGuard ||
+		split.LightmapGuard != r.LightmapGuard || split.RoomGuard != r.RoomGuard || split.RoomContrast != r.RoomContrast || split.WaterGuard != r.WaterGuard ||
 		split.FaceFill != r.FaceFill || split.HairFill != r.HairFill || split.MetalFill != r.MetalFill {
 		msg := "Сравнение недоступно. Настройки или ход сцены различаются."
 		if split.Scene == Smoke && split.Frames == green.Frames {

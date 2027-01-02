@@ -27,6 +27,11 @@ func TestPFHA01Comparison(t *testing.T) {
 
 func checkPlayerComparison(t *testing.T, subject Subject, body, head string, maps func() ([]byte, []byte)) {
 	t.Helper()
+	checkStockComparison(t, subject, body, head, head, maps)
+}
+
+func checkStockComparison(t *testing.T, subject Subject, body, head, texture string, maps func() ([]byte, []byte)) {
+	t.Helper()
 	cfg := fixture(t, "pack")
 	cfg.Subject, cfg.Portraits = subject, true
 	cfg.Shaders.Face, cfg.Shaders.Hair, cfg.Shaders.Masked = true, true, true
@@ -56,7 +61,7 @@ func checkPlayerComparison(t *testing.T, subject Subject, body, head string, map
 	if err != nil || len(files) != 2 {
 		t.Fatal(files, err)
 	}
-	for name, expected := range map[string][]byte{head + "_slp.tga": mask, head + "_n.tga": normals} {
+	for name, expected := range map[string][]byte{texture + "_slp.tga": mask, texture + "_n.tga": normals} {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil || !bytes.Equal(data, expected) {
 			t.Fatal(name, err)
@@ -208,6 +213,10 @@ func TestPlayerPortraitRun(t *testing.T) {
 		{PFHC01, "pfhc01", "PFHC01", ""},
 		{PMHB05, "pmhb05", "PMHB05", ""},
 		{PFHA01, "pfha01", "PFHA01", ""},
+		{CarthHair, "carthHair", "CarthHair", ""},
+		{CarthHair, "carthHairOtherMask", "CarthHair", "материалы головы и глаз P_CARTHH"},
+		{CarthHair, "carthHairOtherEyes", "CarthHair", "материалы головы и глаз P_CARTHH"},
+		{CarthHair, "carthHairWrongBody", "CarthHair", "сцену"},
 		{PFHA01, "pfha01OtherMask", "PFHA01", "материалы головы и глаз PFHA01"},
 		{PFHA01, "pfha01OtherEyes", "PFHA01", "материалы головы и глаз PFHA01"},
 		{PFHA01, "pfha01WrongBody", "PFHA01", "сцену"},
@@ -229,7 +238,11 @@ func TestPlayerPortraitRun(t *testing.T) {
 				t.Fatal(path, err)
 			}
 			page, err := os.ReadFile(path)
-			if err != nil || !bytes.Contains(page, []byte(sample.code)) || bytes.Count(page, []byte("data:image/png;base64,")) != 2 {
+			label := sample.code
+			if sample.subject == CarthHair {
+				label = "Карт Онаси · Волосы"
+			}
+			if err != nil || !bytes.Contains(page, []byte(label)) || bytes.Count(page, []byte("data:image/png;base64,")) != 2 {
 				t.Fatal("incomplete player comparison", err)
 			}
 		})

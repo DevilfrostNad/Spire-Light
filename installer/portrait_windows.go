@@ -32,15 +32,17 @@ func (h *hub) portraitPage() {
 	// the appropriate combination after refreshMods reads the catalog.
 	const portraitChoice = -2
 	h.head(portraits, "Портреты   /   До и после", "Эндар Спайр    ·    Одна камера и те же настройки освещения")
-	h.sub(portraits, "До   ·   Исходные модели KOTOR I в KJK", 143)
-	h.txt(portraits, "", "Основная установка игры без Override, K1R и других дополнений.", 264, 169, 686, 26, 16, soft, false)
-	h.txt(portraits, "portraitPlan", "", 264, 196, 686, 26, 17, ice, true)
-	h.txt(portraits, "portraitMaps", "", 264, 221, 686, 24, 15, soft, false)
-	h.txt(portraitChoice, "carthPlan", "", 264, 252, 485, 28, 16, snow, false)
+	h.sub(portraits, "До   ·   KOTOR I в KJK без Override, K1R и других дополнений", 143)
+	h.txt(portraits, "portraitPlan", "", 264, 172, 686, 24, 17, ice, true)
+	h.txt(portraits, "portraitMaps", "", 264, 197, 686, 24, 15, soft, false)
+	h.txt(portraits, "carthPlan", "", 264, 222, 686, 24, 15, soft, false)
+	h.txt(portraitChoice, "labelCarthHair", "Маска и рельеф волос", 264, 252, 220, 28, 16, snow, false)
 	h.btn(portraitChoice, "updateCarthHair", "Обновить волосы Карта", 264, 248, 220, 36, "accent", func() {
 		h.updatePlayerHead(carthHairMaterial)
 	})
-	h.txt(portraitChoice, "carthPlanShort", "", 494, 252, 251, 28, 15, snow, false)
+	h.btn(portraits, "runCarthHair", "Сравнить волосы", 494, 248, 251, 36, "", func() {
+		h.captureModel(compare.CarthHair, compare.NoUniform)
+	})
 	h.btn(portraits, "runCarth", "Сравнить Карта", 762, 248, 188, 36, "", func() {
 		h.captureModel(compare.Carth, compare.NoUniform)
 	})
@@ -138,12 +140,12 @@ func (h *hub) refreshPortrait() {
 	if h.s.carthPlan().available() {
 		carth = 1
 	}
-	h.put("carthPlan", choose(carth != 0, "Карт   ·   Новая голова с исходной одеждой", "Карт   ·   Подключите голову и текстуру в моделях"))
-	h.put("carthPlanShort", choose(carth != 0, "Сравнение внешней головы", "Для сравнения нужна модель"))
+	h.put("carthPlan", choose(carth != 0, "Карт   ·   Волосы на исходной голове и отдельно новая голова с исходной одеждой.",
+		"Карт   ·   Волосы на исходной голове. Для новой головы выберите модель и текстуру."))
 	updateHair := h.playerUpdateIndex(carthHairMaterial) >= 0
-	visible(h.fields["carthPlan"], !updateHair)
-	visible(h.fields["carthPlanShort"], updateHair)
+	visible(h.fields["labelCarthHair"], !updateHair)
 	visible(h.fields["updateCarthHair"], updateHair)
+	enableWin.Call(h.fields["runCarthHair"], playerHead)
 	enableWin.Call(h.fields["runCarth"], carth)
 }
 

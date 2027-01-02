@@ -93,7 +93,9 @@ func (inv inventory) add(key, raw string, size uint64, encrypted bool, open func
 	return nil
 }
 
-func (inv inventory) scanFolder(key, root string) error {
+type visitFile func(raw string, size uint64, encrypted bool, open func() (io.ReadCloser, error)) error
+
+func scanFolder(root string, visit visitFile) error {
 	count := 0
 	return filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -117,11 +119,11 @@ func (inv inventory) scanFolder(key, root string) error {
 		if err != nil {
 			return err
 		}
-		return inv.add(key, rel, uint64(info.Size()), false, func() (io.ReadCloser, error) { return openChecked(file, info) })
+		return visit(rel, uint64(info.Size()), false, func() (io.ReadCloser, error) { return openChecked(file, info) })
 	})
 }
 
-func (inv inventory) scanZIP(key string, reader io.ReaderAt, size int64) error {
+func scanZIP(reader io.ReaderAt, size int64, visit visitFile) error {
 	z, err := zip.NewReader(reader, size)
 	if err != nil {
 		return fmt.Errorf("Не удалось прочитать ZIP. %w", err)
@@ -141,20 +143,70 @@ func (inv inventory) scanZIP(key string, reader io.ReaderAt, size int64) error {
 		if mode.IsDir() {
 			continue
 		}
-		if err := inv.add(key, raw, item.UncompressedSize64, item.Flags&1 != 0, item.Open); err != nil {
+		if err := visit(raw, item.UncompressedSize64, item.Flags&1 != 0, item.Open); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (inv inventory) scan(src Source, file, out string, hold *[]*os.File) error {
-	if strings.TrimSpace(file) == "" {
-		return errors.New("Выберите папку или архив ZIP.")
+// Group only identical absolute paths. Case folding could merge different
+// inputs, and resolving links here would bypass the checks on the chosen root.
+func (inv inventory) scanInputs(inputs map[string]string, out string, hold *[]*os.File, progress func(string)) error {
+	var paths []string
+	groups := map[string][]Source{}
+	for _, src := range Sources {
+		file, ok := inputs[src.Key]
+		if !ok {
+			continue
+		}
+		if strings.TrimSpace(file) == "" {
+			return fmt.Errorf("%s — Выберите папку или архив ZIP.", src.Label)
+		}
+		abs, err := filepath.Abs(file)
+		if err != nil {
+			return fmt.Errorf("%s — %w", src.Label, err)
+		}
+		if groups[abs] == nil {
+			paths = append(paths, abs)
+		}
+		groups[abs] = append(groups[abs], src)
 	}
-	abs, err := filepath.Abs(file)
-	if err != nil {
-		return err
+	for _, abs := range paths {
+		sources := groups[abs]
+		label := sources[0].Label
+		if len(sources) > 1 {
+			label = fmt.Sprintf("Группы из одного источника (%d)", len(sources))
+		}
+		progress(label + " · проверка")
+		if err := inv.scan(sources, abs, out, hold); err != nil {
+			return fmt.Errorf("%s — %w", label, err)
+		}
+		for _, src := range sources {
+			if !inv.hasSource(src.Key) {
+				return fmt.Errorf("%s — Нет поддерживаемых файлов для KOTOR I.", src.Label)
+			}
+		}
+	}
+	return nil
+}
+
+func (inv inventory) hasSource(key string) bool {
+	for _, providers := range inv {
+		if len(providers[key]) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (inv inventory) scan(sources []Source, abs, out string, hold *[]*os.File) error {
+	// scanInputs already names single-source inputs in its error message.
+	forSource := func(src Source, err error) error {
+		if len(sources) == 1 {
+			return err
+		}
+		return fmt.Errorf("%s — %w", src.Label, err)
 	}
 	info, err := os.Lstat(abs)
 	if err != nil {
@@ -168,8 +220,20 @@ func (inv inventory) scan(src Source, file, out string, hold *[]*os.File) error 
 	if !info.IsDir() {
 		label = strings.TrimSuffix(label, ".zip")
 	}
-	if !allowedParent(src.Key, label) {
-		return errors.New("Выберите папку или ZIP с одним вариантом для KOTOR I.")
+	for _, src := range sources {
+		if !allowedParent(src.Key, label) {
+			return forSource(src, errors.New("Выберите папку или ZIP с одним вариантом для KOTOR I."))
+		}
+	}
+	// Each selection keeps its own folder exclusions, resource allowlist
+	// and precedence. Only the winning entries will open their streams.
+	visit := func(raw string, size uint64, encrypted bool, open func() (io.ReadCloser, error)) error {
+		for _, src := range sources {
+			if err := inv.add(src.Key, raw, size, encrypted, open); err != nil {
+				return forSource(src, err)
+			}
+		}
+		return nil
 	}
 	if info.IsDir() {
 		root, err := filepath.EvalSymlinks(abs)
@@ -180,33 +244,24 @@ func (inv inventory) scan(src Source, file, out string, hold *[]*os.File) error 
 		// relative member. Higher ancestors may hold both K1 and K2 packs.
 		if strings.EqualFold(strings.TrimSpace(filepath.Base(root)), "override") {
 			parent := strings.ToLower(filepath.Base(filepath.Dir(root)))
-			if !allowedParent(src.Key, parent) {
-				return errors.New("Выберите папку Override из комплекта для KOTOR I.")
+			for _, src := range sources {
+				if !allowedParent(src.Key, parent) {
+					return forSource(src, errors.New("Выберите папку Override из комплекта для KOTOR I."))
+				}
 			}
 		}
 		if rel, err := filepath.Rel(root, out); err == nil && filepath.IsLocal(rel) {
 			return errors.New("Папка установки должна быть вне папки с исходными файлами мода.")
 		}
-		if err := inv.scanFolder(src.Key, root); err != nil {
-			return err
-		}
-	} else {
-		if !regular(info) || !strings.EqualFold(filepath.Ext(abs), ".zip") {
-			return errors.New("Выберите папку или ZIP. Архивы 7z и RAR сначала распакуйте.")
-		}
-		z, err := openChecked(abs, info)
-		if err != nil {
-			return err
-		}
-		*hold = append(*hold, z)
-		if err := inv.scanZIP(src.Key, z, info.Size()); err != nil {
-			return err
-		}
+		return scanFolder(root, visit)
 	}
-	for _, providers := range inv {
-		if len(providers[src.Key]) > 0 {
-			return nil
-		}
+	if !regular(info) || !strings.EqualFold(filepath.Ext(abs), ".zip") {
+		return errors.New("Выберите папку или ZIP. Архивы 7z и RAR сначала распакуйте.")
 	}
-	return errors.New("Нет поддерживаемых файлов для KOTOR I.")
+	z, err := openChecked(abs, info)
+	if err != nil {
+		return err
+	}
+	*hold = append(*hold, z)
+	return scanZIP(z, info.Size(), visit)
 }

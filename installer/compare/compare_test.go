@@ -46,11 +46,14 @@ func fake(mode string) int {
 	if calibration {
 		script = "wait world; tick 375; anim 3; wait 1500ms; wait 60f; dump start; quit"
 	}
-	carth := strings.HasPrefix(mode, "carth")
-	player := strings.HasPrefix(mode, "pfhc01") || strings.HasPrefix(mode, "pmhb05") || strings.HasPrefix(mode, "pfha01")
+	carthHair := strings.HasPrefix(mode, "carthHair")
+	carth := strings.HasPrefix(mode, "carth") && !carthHair
+	player := carthHair || strings.HasPrefix(mode, "pfhc01") || strings.HasPrefix(mode, "pmhb05") || strings.HasPrefix(mode, "pfha01")
 	body, head, names := "n_repsold", "n_traskh", portraitNames
 	if carth {
 		body, head, names = "p_carthbb", "p_carthh", []string{"p_carthh.mdl", "p_carthh.mdx", "p_carthh01.tga"}
+	} else if carthHair {
+		body, head, names = "p_carthbb", "p_carthh", []string{"p_carthh01_slp.tga", "p_carthh01_n.tga"}
 	} else if player {
 		body, head = "pfbal", "pfhc01"
 		if strings.HasPrefix(mode, "pmhb05") {

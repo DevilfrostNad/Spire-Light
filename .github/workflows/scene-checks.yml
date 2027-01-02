@@ -25,6 +25,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
+      - name: Install PNG decoder for the offline scene checks
+        shell: pwsh
+        run: |
+          $req = Join-Path $env:RUNNER_TEMP 'spire-png.txt'
+          'Pillow==13.0.0 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b' | Set-Content -LiteralPath $req -Encoding ascii
+          python -m pip install --only-binary=:all: --no-deps --require-hashes -r $req
       - name: Exercise capture scripts with synthetic inputs
         shell: pwsh
         run: |

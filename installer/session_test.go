@@ -53,10 +53,12 @@ func TestSeamGuardIsOptInAndIsolated(t *testing.T) {
 		on, room := flags&1 != 0, flags&2 != 0
 		s.p.LightmapGuard = on
 		s.p.RoomGuard = room
+		s.p.RoomContrast = room && on
 		testOK(t, s.store(""))
 		reloaded, err := loadSession(setup.root, i)
 		testOK(t, err)
-		if reloaded.p.LightmapGuard != on || reloaded.p.RoomGuard != room || !maps.Equal(want, reloaded.settings) {
+		if reloaded.p.LightmapGuard != on || reloaded.p.RoomGuard != room ||
+			reloaded.p.RoomContrast != s.p.RoomContrast || !maps.Equal(want, reloaded.settings) {
 			t.Fatal("isolated shader preference not preserved")
 		}
 		cmd, err := reloaded.playerCommand()

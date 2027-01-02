@@ -46,8 +46,41 @@ func (h *hub) pair(p int, key, title string, x, y, w int, fn func()) {
 	h.txt(p, "", title, x, y, w-118, 40, 16, snow, false)
 	h.btn(p, key, "", x+w-112, y, 112, 40, "", fn)
 }
+func (h *hub) toggleK1Light() {
+	if h.s.p.BeforeK1Light != nil {
+		if alert(h.hwnd, "Вернуть прежний свет K1? Позднейшие ручные отключения подсветки сохранятся. Остальные настройки графики и моды не изменятся.", 0x124) {
+			h.change((*session).restoreK1Light)
+			h.clearMeasurement()
+		}
+		return
+	}
+	if !h.s.supportsK1Light() {
+		return
+	}
+	level := "35 %"
+	if h.s.settings["display.dark_room_light"] == "0.70" {
+		level = "70 %"
+	}
+	if alert(h.hwnd, "Включить улучшенное освещение, PBR, материалы лиц, подсветку кожи и волос, контраст помещений и защиту стыков?\n\nПодсветка в тени — "+level+". Установленные карты освещения останутся активны. Прежние значения можно вернуть здесь.", 0x124) {
+		h.change((*session).enableK1Light)
+		h.clearMeasurement()
+	}
+}
+
+func (h *hub) refreshK1Light() {
+	restore := h.s.p.BeforeK1Light != nil
+	h.put("k1Light", choose(restore, "Вернуть прежний свет", "Включить свет K1"))
+	var enabled uintptr
+	if !h.busy && (restore || h.s.supportsK1Light()) {
+		enabled = 1
+	}
+	enableWin.Call(h.fields["k1Light"], enabled)
+}
+
 func (h *hub) videoPage() {
-	h.head(video, "Графика", "Выберите набор настроек. Нажатие на отдельный параметр меняет его значение.")
+	h.head(video, "Графика", "")
+	h.txt(video, "", "Выберите качество или настройте эффекты по отдельности.", 264, 111, 455, 27, 16, soft, false)
+	h.btn(video, "k1Light", "", 732, 106, 218, 37, "accent", h.toggleK1Light)
 	for j, key := range []string{"lite", "balanced", "high"} {
 		h.btn(video, key, []string{"Лёгкая", "Сбалансированная", "Высокая"}[j], 264+j*234, 156, 218, 49, "", func() {
 			h.change(func(s *session) {
@@ -136,6 +169,7 @@ func (s session) faceLabel() (string, string) {
 }
 
 func (h *hub) refreshMaterials() {
+	h.refreshK1Light()
 	on := h.s.effective().portraits
 	h.active[h.fields["skin"]] = on
 	h.put("skin", choose(on, "Вкл.", "Выкл."))
@@ -428,6 +462,10 @@ func (h *hub) refreshScene() {
 
 func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progress func(int, string)) (benchmark.Result, error) {
 	s.settings = maps.Clone(s.settings)
+	if choice := s.resolution(); scene != benchmark.Smoke && choice == (resolutionChoice{"borderless", ""}) {
+		screen, _ := displayModes()
+		s.settings["display.size"] = choice.measuredSize(screen)
+	}
 	var result benchmark.Result
 	err := s.withCheckedProfile(ctx, func(profile, _ string) error {
 		i := s.effective()

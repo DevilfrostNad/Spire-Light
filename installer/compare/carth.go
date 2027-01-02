@@ -15,6 +15,7 @@ const (
 	PFHC01
 	PMHB05
 	PFHA01
+	CarthHair // Original K1 geometry with only the stock hair maps.
 )
 
 func (cfg Config) portraitModels() (body, head string) {

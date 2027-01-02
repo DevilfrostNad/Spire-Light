@@ -10,22 +10,24 @@ import (
 	"spirelight/mods"
 )
 
-// Keep the staged body, head, labels and map generator together. Each
-// comparison uses the stock player model and its own neutral maps.
+// The model name identifies the actor in the log. Texture variants such as
+// Carth's 01 belong only in the companion filenames.
 type playerHead struct {
-	body, head, title string
-	maps              func() ([]byte, []byte)
+	body, head, variant, title string
+	maps                       func() ([]byte, []byte)
 }
 
 func (s Subject) playerHead() (playerHead, bool) {
 	switch s {
 	case PFHC01:
-		return playerHead{"pfbal", "pfhc01", "Героиня PFHC01", mods.PFHC01Maps}, true
+		return playerHead{"pfbal", "pfhc01", "", "Героиня PFHC01", mods.PFHC01Maps}, true
 	case PMHB05:
-		return playerHead{"pmbbl", "pmhb05", "Герой PMHB05", mods.PMHB05Maps}, true
+		return playerHead{"pmbbl", "pmhb05", "", "Герой PMHB05", mods.PMHB05Maps}, true
 	case PFHA01:
 		// K1 soldier portrait po_pfha1, distinct from the female uniform preview.
-		return playerHead{"pfbal", "pfha01", "Героиня PFHA01", mods.PFHA01Maps}, true
+		return playerHead{"pfbal", "pfha01", "", "Героиня PFHA01", mods.PFHA01Maps}, true
+	case CarthHair:
+		return playerHead{"p_carthbb", "p_carthh", "01", "Карт Онаси · Волосы", mods.CarthHairMaps}, true
 	default:
 		return playerHead{}, false
 	}
@@ -44,7 +46,8 @@ func (p playerHead) prepare(ctx context.Context, work string) (bool, error) {
 		return false, err
 	}
 	mask, normals := p.maps()
-	for name, pixels := range map[string][]byte{p.head + "_slp.tga": mask, p.head + "_n.tga": normals} {
+	base := p.head + p.variant
+	for name, pixels := range map[string][]byte{base + "_slp.tga": mask, base + "_n.tga": normals} {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}

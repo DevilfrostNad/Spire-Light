@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"spirelight/characters"
+	"spirelight/compare"
 	"spirelight/mods"
 )
 
@@ -157,6 +158,42 @@ func TestCarthSourceSelection(t *testing.T) {
 		t.Fatal("Carth selected a Trask pack", p)
 	}
 	if !s.p.Geometry || !s.p.Detail.People || !s.p.Portraits {
+		t.Fatal("comparison changed in-game settings")
+	}
+}
+
+func TestCarthHairComparisonPlan(t *testing.T) {
+	s := session{root: t.TempDir()}
+	checkHair := func() {
+		t.Helper()
+		p, err := s.portraitComparisonPlan(compare.CarthHair, compare.NoUniform)
+		if !s.base.Enhanced {
+			if err == nil || p.available() {
+				t.Fatalf("stock engine offered a hair comparison: %+v, %v", p, err)
+			}
+			return
+		}
+		if err != nil || p != (portraitPlan{materials: true}) {
+			t.Fatalf("expected only the built-in hair material: %+v, %v", p, err)
+		}
+	}
+	checkHair()
+	s.base.Enhanced = true
+	checkHair()
+	if _, err := s.portraitComparisonPlan(compare.Carth, compare.NoUniform); err == nil {
+		t.Fatal("hair comparison unlocked a missing external head")
+	}
+	s.p.Characters, s.p.LocalModels = true, true
+	s.p.Geometry, s.p.Detail.People = true, true
+	s.p.ModelFiles = map[string]string{
+		"Override/p_carthh.mdl": "m", "Override/p_carthh.mdx": "x", "Override/p_carthh01.tga": "t",
+	}
+	checkHair()
+	external, err := s.portraitComparisonPlan(compare.Carth, compare.NoUniform)
+	if err != nil || external != (portraitPlan{pack: filepath.Join(s.root, localPack)}) {
+		t.Fatalf("external head comparison changed: %+v, %v", external, err)
+	}
+	if s.p.Portraits || !s.p.Geometry || !s.p.Detail.People {
 		t.Fatal("comparison changed in-game settings")
 	}
 }

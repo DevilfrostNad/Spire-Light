@@ -28,6 +28,9 @@ var ambient []byte
 // Part of apply_dark_room_lift, embedded separately to leave the previously
 // tested room and metal shader bytes unchanged for existing installations.
 //
+//go:embed room.inc.wesl
+var room []byte
+
 //go:embed face.inc.wesl
 var face []byte
 
@@ -47,12 +50,13 @@ const layersName = "legacy_blend.wesl"
 //go:embed legacy_blend.wesl
 var layers []byte
 
-type Guards struct{ Lightmap, Room, Metal, Face, Hair, Masked, Water, FullDepth, Layers bool }
+type Guards struct{ Lightmap, Room, Contrast, Metal, Face, Hair, Masked, Water, FullDepth, Layers bool }
 
 // Compile one ambient shader for the requested combination. Only built-in
-// constants and the checked portrait fragment vary. No text from the player profile enters the source.
+// constants and fragments vary. No text from the player profile enters the source.
 func (g Guards) ambientSource() []byte {
 	body := ambient
+	var fragment []byte
 	if !g.Room {
 		body = bytes.Replace(body, []byte("const SPIRE_ROOM_GUARD: bool = true;"), []byte("const SPIRE_ROOM_GUARD: bool = false;"), 1)
 	}
@@ -61,8 +65,6 @@ func (g Guards) ambientSource() []byte {
 	}
 	if g.Face || g.Hair {
 		body = bytes.Replace(body, []byte("PROBED, UNLIT,"), []byte("PROBED, HAS_PBR_RM, PBR_BIT, UNLIT,"), 1)
-		at := []byte("    let regular = dark_w * weight;\n")
-		var fragment []byte
 		if g.Face && g.Masked {
 			body = bytes.Replace(body, []byte("import kjk::odyssey_helpers"), []byte("import kjk::odyssey_brdf::{spire_weights};\nimport kjk::odyssey_helpers"), 1)
 			fragment = append(fragment, mask...)
@@ -74,6 +76,13 @@ func (g Guards) ambientSource() []byte {
 			anchor := []byte("    let eyes = ")
 			fragment = bytes.Replace(face, anchor, append(fragment, anchor...), 1)
 		}
+	}
+	if g.Room && g.Contrast {
+		body = bytes.Replace(body, []byte("LUMA, ROOM,"), []byte("LUMA, ROOM, HAS_LIGHTMAP, OPAQUE_SURFACE, LAMP_TEXELS, PUNCH_THROUGH,"), 1)
+		fragment = append(fragment, room...)
+	}
+	if len(fragment) != 0 {
+		at := []byte("    let regular = dark_w * weight;\n")
 		body = bytes.Replace(body, at, append(at, fragment...), 1)
 	}
 	return body

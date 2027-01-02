@@ -112,7 +112,9 @@ func (s *session) portable60() {
 }
 
 func (h *hub) scalingPage() {
-	h.head(scaling, "Масштаб и кадры", "Чем ниже внутреннее разрешение, тем меньше нагрузка и мягче мелкие детали.")
+	h.head(scaling, "Масштаб и кадры", "")
+	h.btn(scaling, "resolution", "", 264, 107, 328, 38, "accent", h.chooseResolution)
+	h.txt(scaling, "", "FSR меняет внутренний масштаб кадра.", 608, 107, 342, 38, 15, soft, false)
 	for i, m := range scaleModes {
 		h.btn(scaling, "scale_"+m.value, m.label, 264+i%3*232, 153+i/3*53, 222, 43, "", func() {
 			h.change(func(s *session) { s.setScale(m.value) })
@@ -145,6 +147,7 @@ func (h *hub) scalingPage() {
 }
 
 func (h *hub) refreshScaling() {
+	h.put("resolution", "Разрешение  ·  "+h.s.resolution().label(displayPixels{})+"  ▾")
 	h.refreshText()
 	aa := strings.TrimSpace(h.s.settings["display.msaa"])
 	for _, m := range scaleModes {

@@ -7,7 +7,45 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"spirelight/mods"
 )
+
+func TestCarthHairComparison(t *testing.T) {
+	checkStockComparison(t, CarthHair, "p_carthbb", "p_carthh", "p_carthh01", mods.CarthHairMaps)
+	// The numbered texture is not valid evidence for the unnumbered mesh.
+	checkPlayerEvidence(t, CarthHair, "p_carthh", "p_carthh01")
+	checkPlayerOptions(t, CarthHair, "P_CARTHH")
+	checkPlayerCancellation(t, CarthHair)
+}
+
+func TestCarthHairPage(t *testing.T) {
+	cfg := Config{Subject: CarthHair, Portraits: true}
+	cfg.Shaders.Face, cfg.Shaders.Masked = true, true
+	var other shot
+	other.materials.observe([]byte("Spire Light portrait n_traskh/mesh material=hair"))
+	page := string(cfg.page(shot{}, other, true))
+	for _, want := range []string{"Карт Онаси · Волосы", "рельеф прядей", "карта нормалей", "Включён свет по маскам.",
+		`<body data-portrait="carth-hair">`, `<option value="collar">Пряди ×4</option>`, "Лицо ×2", "Показать различия"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"радужк", "Траск", "Воротник ×2", "из комплекта персонажей", "{{"} {
+		if strings.Contains(page, unwanted) {
+			t.Errorf("unexpected %q", unwanted)
+		}
+	}
+	for _, other := range []Config{
+		{}, {Subject: Carth}, {Subject: PFHA01}, {Subject: PFHC01}, {Subject: PMHB05},
+		{Uniform: MaleUniform}, {Uniform: FemaleUniform},
+	} {
+		plain := string(other.page(shot{}, shot{}, true))
+		if !strings.Contains(plain, `<body data-portrait="">`) || strings.Contains(plain, "Пряди ×4") {
+			t.Errorf("hair view leaked into subject %d, uniform %d", other.Subject, other.Uniform)
+		}
+	}
+}
 
 func TestCarthInventory(t *testing.T) {
 	const mdl, mdx, tga, tpc = "p_carthh.mdl", "p_carthh.mdx", "p_carthh01.tga", "p_carthh01.tpc"

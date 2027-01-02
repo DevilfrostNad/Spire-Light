@@ -53,6 +53,9 @@ func TestSpeechIsOptInAndBoundToTheEngine(t *testing.T) {
 		if s.stockPeopleSupport != (m["stock_people_sha256"] != "") {
 			t.Fatal("stock head and clothing selection", version)
 		}
+		if s.stockGearSupport != (m["stock_gear_sha256"] != "") {
+			t.Fatal("stock model selection for all groups", version)
+		}
 		if s.tapSupport != (m["tap_sha256"] != "") {
 			t.Fatal("short mode tap", version)
 		}

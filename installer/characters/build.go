@@ -189,15 +189,8 @@ func assemble(inputs map[string]string, out string, progress func(string), jcVer
 			f.Close()
 		}
 	}()
-	for _, src := range Sources {
-		file, ok := inputs[src.Key]
-		if !ok {
-			continue
-		}
-		progress(src.Label + " · проверка")
-		if err := available.scan(src, file, dst, &archives); err != nil {
-			return fmt.Errorf("%s — %w", src.Label, err)
-		}
+	if err := available.scanInputs(inputs, dst, &archives, progress); err != nil {
+		return err
 	}
 	selected, decisions, err := available.choose(catalog, progress)
 	if err != nil {

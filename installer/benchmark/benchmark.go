@@ -214,6 +214,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.Motion = cfg.Motion.Description()
 	res.LightmapGuard = cfg.Shaders.Lightmap
 	res.RoomGuard = cfg.Shaders.Room
+	res.RoomContrast = cfg.Shaders.Room && cfg.Shaders.Contrast
 	res.MetalFill = cfg.Shaders.Metal
 	res.FaceFill = cfg.Shaders.Face && cfg.Portraits
 	res.HairFill = cfg.Shaders.Hair && cfg.Portraits
@@ -261,8 +262,11 @@ func (c Config) settings() (map[string]string, error) {
 	}
 	if c.Detail != "" && c.Detail != "off" {
 		seen := map[string]bool{}
-		for _, group := range strings.Split(c.Detail, ",") {
-			if peopleGroup(group) {
+		// Dev.16 adds a single trailing modifier to ordinary groups.
+		// Legacy people modes already select their own protection.
+		groups, stockOnly := strings.CutSuffix(c.Detail, ",stock-only")
+		for _, group := range strings.Split(groups, ",") {
+			if !stockOnly && peopleGroup(group) {
 				group = "people"
 			}
 			switch group {

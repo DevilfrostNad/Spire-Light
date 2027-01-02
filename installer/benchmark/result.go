@@ -18,10 +18,13 @@ type Result struct {
 	Scene                                Scene
 	FPS, MeanMS, P50MS, P95MS, Seconds   float64
 	Frames, Samples                      int
+	P99MS, MaxMS, ResidentMiB            float64
+	Hitches                              int
 	Size                                 string
 	BakedFallback                        bool
 	EdgeFilters, Motion                  string
 	LightmapGuard, RoomGuard, WaterGuard bool
+	RoomContrast                         bool
 	ReflectionSample                     bool
 	ReflectionsRequested                 bool
 	measuredSize                         string
@@ -48,8 +51,11 @@ func (r Result) String() string {
 	line := fmt.Sprintf("%s · %s · %s FPS\nКадров за %s с — %d. Среднее время кадра — %s мс.\nМедиана — %s мс. 95%% кадров — до %s мс.",
 		r.Scene.Name(), strings.ReplaceAll(r.Size, "x", "×"), number(r.FPS, 1), number(r.Seconds, 2), r.Frames,
 		number(r.MeanMS, 2), number(r.P50MS, 2), number(r.P95MS, 2))
+	if r.MaxMS > 0 {
+		line += fmt.Sprintf("\n99%% кадров — до %s мс. Самый долгий кадр — %s мс. Кадров от 33,4 мс — %d.", number(r.P99MS, 2), number(r.MaxMS, 2), r.Hitches)
+	}
 	if r.Samples < r.Frames {
-		line += fmt.Sprintf("\nМедиана и порог 95%% рассчитаны по последним %d кадрам.", r.Samples)
+		line += fmt.Sprintf("\nСтатистика времени кадра, кроме среднего, рассчитана по последним %d кадрам.", r.Samples)
 	}
 	if r.MergeTransparency {
 		line += "\nПрозрачные слои — вместе."
@@ -76,7 +82,9 @@ func (r Result) String() string {
 	if r.MetalFill {
 		line += "\nВыбрана подсветка металла в тени."
 	}
-	if r.RoomGuard {
+	if r.RoomContrast {
+		line += "\nЗащита глубоких теней в режиме «Контраст»."
+	} else if r.RoomGuard {
 		line += "\nВключена защита глубоких теней при подсветке."
 	}
 	if r.Scene == Manaan {
@@ -128,6 +136,9 @@ func (r Result) String() string {
 		if r.RaysActive {
 			line += " Тест не проверяет каждый эффект отдельно."
 		}
+	}
+	if r.ResidentMiB > 0 {
+		line += "\nОперативная память процесса в конце теста — " + number(r.ResidentMiB, 1) + " МиБ."
 	}
 	if r.TrackedBytes > 0 {
 		line += "\nРесурсы, учтённые KJK к концу теста — " + number(float64(r.TrackedBytes)/(1<<20), 1) + " МиБ. Это часть расхода видеопамяти."
@@ -321,9 +332,13 @@ type snapshot struct {
 			Bytes uint64 `json:"total_tracked_vram_bytes"`
 		} `json:"vram_ledger"`
 		Vitals struct {
-			Frames  int
-			FrameMS struct{ P50, P95 float64 } `json:"frame_ms"`
-			Views   struct{ Mean float64 }
+			Frames      int
+			ResidentMiB float64 `json:"resident_mb"`
+			FrameMS     struct {
+				P50, P95, P99, Max float64
+				Hitches            *int
+			} `json:"frame_ms"`
+			Views struct{ Mean float64 }
 		}
 	}
 }
@@ -408,6 +423,19 @@ func (scene Scene) readResult(folder string) (Result, error) {
 	if v.Frames != min(frames, 4000) || v.FrameMS.P50 <= 0 || v.FrameMS.P95 < v.FrameMS.P50 || v.FrameMS.P95 > float64(ms)+1 {
 		return Result{}, errors.New("KJK не подтвердил статистику времени кадров за измеренный интервал.")
 	}
+	// KJK counts frames >= 33.4 ms over the same rolling window as p95.
+	// Older players may omit the entire tail or just the count. Keep their
+	// valid FPS result without reporting an unconfirmed zero.
+	var p99, peak, resident float64
+	var hitches int
+	if t := v.FrameMS; t.Hitches != nil && *t.Hitches >= 0 && *t.Hitches <= v.Frames &&
+		t.P99 >= t.P95 && t.Max >= t.P99 && t.Max <= float64(ms)+1 &&
+		(*t.Hitches > 0) == (t.Max >= 33.4) {
+		p99, peak, hitches = t.P99, t.Max, *t.Hitches
+	}
+	if v.ResidentMiB > 0 && v.ResidentMiB < 1<<30 {
+		resident = v.ResidentMiB
+	}
 	fsr := end.Facts.FSR
 	var poseMS, posed float64
 	if scene.measuresPoses() {
@@ -420,7 +448,8 @@ func (scene Scene) readResult(folder string) (Result, error) {
 	water := scene == Manaan && start.Facts.Water.active() && end.Facts.Water.active()
 	return Result{
 		measuredSize: measured,
-		PoseMS:       poseMS, Posed: posed,
+		P99MS:        p99, MaxMS: peak, Hitches: hitches, ResidentMiB: resident,
+		PoseMS: poseMS, Posed: posed,
 		WaterActive:  water,
 		DepthFull:    scene == Manaan && fullDepth(start.Facts.Depth, end.Facts.Depth, frames),
 		WaterSSR:     water && start.Facts.Water.SSR && end.Facts.Water.SSR,

@@ -76,6 +76,10 @@ func fakePlayer(mode string) int {
 		detail, geometry = "people-stock-heads,armor", "off"
 	case "stockPeople":
 		detail, geometry = "people-stock-only,weapons,droids", "off"
+	case "stockAll":
+		detail, geometry = "people,armor,weapons,droids,stock-only", "off"
+	case "stockGear":
+		detail = "armor,weapons,droids,stock-only"
 	case "allDetail":
 		detail, geometry = "people,armor,weapons,droids", "off"
 	case "equipment":
@@ -265,6 +269,8 @@ func TestRun(t *testing.T) {
 		{"player", ""}, {"checks", "off"},
 		{"stockHeads", "people-stock-heads,armor"},
 		{"stockPeople", "people-stock-only,weapons,droids"},
+		{"stockAll", "people,armor,weapons,droids,stock-only"},
+		{"stockGear", "armor,weapons,droids,stock-only"},
 		{"allDetail", "people,armor,weapons,droids"}, {"equipment", "armor,weapons"},
 	} {
 		t.Run(sample.mode, func(t *testing.T) {
@@ -501,6 +507,9 @@ func TestSettings(t *testing.T) {
 		"people,people-stock-heads", "people-stock-heads,people", "people-stock-heads,people-stock-heads",
 		"people,people-stock-only", "people-stock-only,people", "people-stock-only,people-stock-only",
 		"people-stock-heads,people-stock-only", "people-stock-only,armor,people-stock-heads",
+		"stock-only", ",stock-only", "off,stock-only", "stock-only,people", "armor,stock-only,weapons",
+		"people,stock-only,stock-only", "weapons,weapons,stock-only", "people-stock-heads,stock-only",
+		"people-stock-only,droids,stock-only", "people,armor,stock-only,",
 	} {
 		other := c
 		other.Detail = value
@@ -538,6 +547,27 @@ func TestMeasurements(t *testing.T) {
 	} {
 		if r, err := check(strings.Replace(after, change[0], change[1], 1)); err == nil || r != (Result{}) {
 			t.Errorf("Accepted %v: %v", change, r)
+		}
+	}
+	for _, ex := range []struct {
+		extra string
+		peak  float64
+		count int
+	}{
+		{`"p99":30.0,"max":41.2,"hitches":2`, 41.2, 2},
+		{`"p99":31.0,"max":33.4,"hitches":1`, 33.4, 1},
+		{`"p99":30.0,"max":32.5,"hitches":0`, 32.5, 0},
+		{`"p99":30.0,"max":35.0`, 0, 0},
+		{`"p99":27.0,"max":30.0,"hitches":0`, 0, 0},
+		{`"p99":30.0,"max":36.0,"hitches":0`, 0, 0},
+		{`"p99":30.0,"max":56.0,"hitches":502`, 0, 0},
+		{`"p99":30.0,"max":29.0,"hitches":0`, 0, 0},
+	} {
+		sample := strings.Replace(after, `"frame_ms":{`, `"resident_mb":1834.25,"frame_ms":{`+ex.extra+",", 1)
+		r, err := check(sample)
+		if err != nil || r.MaxMS != ex.peak || r.Hitches != ex.count || r.ResidentMiB != 1834.25 ||
+			!strings.Contains(r.String(), "Оперативная память процесса") || strings.Contains(r.String(), "33,4 мс") != (ex.peak > 0) {
+			t.Fatalf("frame times %s %#v %v", ex.extra, r, err)
 		}
 	}
 	capped := strings.NewReplacer("524", "5123", "401", "4000", "18.4", "1.5", "27.7", "2.1").Replace(after)

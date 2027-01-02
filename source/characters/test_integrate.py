@@ -176,8 +176,13 @@ class Pack(unittest.TestCase):
                          "n_uthurah01.tpc", "n_uthurah_rm.tpc", "n_yuthurah.mdl"):
                 archive.writestr("K1/Override/" + name, b"ignored")
         with redirect_stdout(io.StringIO()):
-            app.main(["--redrob", str(source), "--citizens", str(source), "--gear", str(source),
-                      "--out", str(self.dest)])
+            with patch.object(app, "zip_entries", wraps=app.zip_entries) as listing:
+                app.main(["--redrob", str(source), "--citizens", str(source), "--gear", str(source),
+                          "--out", str(self.dest)])
+                listing.assert_called_once()
+            other = self.home / "Группы"
+            app.main(["--upscale", str(source), "--out", str(other)])
+            self.assertEqual((self.dest / app.REPORT).read_bytes(), (other / app.REPORT).read_bytes())
             app.main(["--verify", "--out", str(self.dest)])
         manifest = self.dest / app.REPORT
         doc = json.loads(manifest.read_text(encoding="utf-8"))
@@ -189,6 +194,29 @@ class Pack(unittest.TestCase):
         manifest.write_text(json.dumps(doc), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Недопустимый ресурс"):
             app.verify(self.dest)
+
+    def test_upscale_directory_and_explicit_gear(self):
+        src, separate = self.home / "Все группы", self.home / "Броня"
+        src.mkdir()
+        separate.mkdir()
+        args = ["--upscale", str(src), "--out", str(self.dest)]
+        for name in ("pmha01.tga", "n_bith01.tga"):
+            (src / name).write_bytes(fixture.tga())
+        with redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(ValueError, "нет поддерживаемых файлов"):
+                app.main(args)
+            self.assertFalse(self.dest.exists())
+            (src / "pfbg03.tga").write_bytes(fixture.tga(50))
+            (separate / "pfbg03.tga").write_bytes(fixture.tga(80))
+            with patch.object(app, "walk", wraps=app.walk) as listing:
+                app.main([*args, "--dry-run"])
+                listing.assert_called_once_with(src)
+            self.assertFalse(self.dest.exists())
+            app.main([*args, "--gear", str(separate)])
+            self.assertEqual((self.override / "pfbg03.tga").read_bytes(), fixture.tga(80))
+            self.assertEqual(len(list(self.override.iterdir())), 3)
+            with self.assertRaisesRegex(ValueError, "Не указывай исходники"):
+                app.main([*args, "--verify"])
 
     def test_citizens_independent_paths(self):
         choices = {"redrob": "pmha01.tga", "citizens": "n_selkath01.tga", "gear": "pfbg03.tga"}
@@ -248,6 +276,9 @@ class Pack(unittest.TestCase):
         files = {
             "pmbc01.tpc": fixture.tpc(), "pmbc01_rm.tga": fixture.tga(),
             "pmbc01_rm.txi": b"mipmap 1", "n_sithsoldier03.tga": fixture.tga(),
+            "n_mandalorian01.tpc": fixture.tpc(), "n_mandalorian01_rm.tga": fixture.tga(),
+            "n_mandalorian02.tpc": fixture.tpc(), "n_mandalorian02_n.tpc": fixture.tpc(),
+            "n_mandalorian03.tpc": fixture.tpc(), "n_mandalorian03.txi": b"mipmap 1",
             "pfbi04.tpc": fixture.tpc(), "pfbi04_n.tga": fixture.tga(),
             "p_hk47_01.tga": fixture.tga(), "c_drdassassin01_n.tpc": fixture.tpc(),
             "c_drdassassin01.tga": fixture.tga(), weapon + ".tpc": fixture.tpc(),
@@ -260,7 +291,9 @@ class Pack(unittest.TestCase):
             for folder in ("KOTOR II", "KotOR_2", "swkotor2", "TSLRCM", "TSLPatcher", "tslpatchdata",
                            "The Sith Lords", "old republic II", "Mod Backup", "Uninstall", "variant."):
                 archive.writestr(folder + "/PMBC01.tpc", b"ignored")
+                archive.writestr(folder + "/N_Mandalorian01.tpc", b"ignored")
             for name in ("p_hK47_01.tga", "p_t3m4_01.tga", "pmbc01_slp.tga", "pmbc01b.tga",
+                         "n_mandalorian.mdl", "n_mandalorian.mdx", "n_mandalorian04.tpc",
                          "pfbjl.mdl", "pfbjl.mdx", "pfbj02.tpc", "pfbi05.tpc", "pfbi04_slp.tga",
                          "pmha01.tga", "n_traskh.mdl", "w_lghtsbr_001.mdl", "appearance.2da", "pmbcm.ncs"):
                 archive.writestr("Override/" + name, b"ignored")
@@ -281,7 +314,8 @@ class Pack(unittest.TestCase):
 
     def test_gear_exact_ranges(self):
         for family, variants in {
-            "armor": {"pfbc": 7, "pmbd": 8, "pfbe": 8, "pmbf": 7, "pmbg": 6, "pfbh": 7, "n_sithsoldier": 3},
+            "armor": {"pfbc": 7, "pmbd": 8, "pfbe": 8, "pmbf": 7, "pmbg": 6, "pfbh": 7,
+                      "n_sithsoldier": 3, "n_mandalorian": 3},
             "robes": {"pfbi": 4, "pmbi": 4},
             "weapons": {"w_" + name + "_0": limit for name, limit in (
                 ("blstrpstl", 5), ("blstrrfl", 5), ("blstrcrbn", 5), ("hvyblstr", 5), ("lngswrd", 5),
@@ -298,10 +332,33 @@ class Pack(unittest.TestCase):
                             self.assertEqual(app.classify("gear", base + suffix), expected)
                         self.assertEqual(app.classify("gear", base + ".mdl"), expected if family == "weapons" else None)
         for bad in ("pmbj01.tga", "pmbcl01.tga", "pmbc.mdx", "n_sithsoldr.mdl", "p_hk47.tga",
+                    "n_mandalorian.mdl", "n_mandalorian.mdx", "n_mandalorian03.mdx", "n_mandalorian.tpc",
+                    "n_mandalorian1.tpc", "n_mandalorian01_slp.tga", "n_mandalorian02_n_h.tpc", "n_mandalore01.tpc",
                     "pmbjm.mdl", "pfbj02_rm.tpc", "pfbix.mdx", "pfbi.mdl", "pmbim01.tga",
                     "pmbim.tpc", "pfbi1.tga", "pmbi01_slp.tga", "pfbi02b.tpc", "pmbi01_n_h.tga",
                     "p_t3m4.mdl", "c_drdwar01_n_h.tga", "w_blstrpstl_01.mdl", "w_shortswrd_001b.tga"):
             self.assertIsNone(app.classify("gear", bad), bad)
+
+    def test_mandalorian_textures_share_folder_and_need_matching_diffuse(self):
+        source = self.files["gear"] = self.home / "Mandalorians"
+        other = source / "other"
+        other.mkdir(parents=True)
+        (source / "n_mandalorian01.tpc").write_bytes(fixture.tpc())
+        (source / "n_mandalorian03_rm.tga").write_bytes(fixture.tga())
+        with self.assertRaisesRegex(ValueError, "базовая текстура n_mandalorian03"):
+            self.build("gear", dry_run=True)
+        base = other / "n_mandalorian03.tpc"
+        base.write_bytes(fixture.tpc())
+        with self.assertRaisesRegex(ValueError, "n_mandalorian.*одной папке"):
+            self.build("gear", dry_run=True)
+        base.rename(source / base.name)
+        for path in source.glob("*.*"):
+            self.assertEqual(app.gear_resource(path.name), ("armor", "n_mandalorian"))
+            self.assertIsNone(app.classify("redrob", path.name))
+        self.build("gear")
+        app.verify(self.dest, progress=lambda *_: None)
+        self.assertEqual({p.name for p in self.override.iterdir()},
+                         {"n_mandalorian01.tpc", "n_mandalorian03.tpc", "n_mandalorian03_rm.tga"})
 
     def test_robe_sizes_share_textures_within_each_set(self):
         source = self.files["gear"] = self.home / "Robes K1"

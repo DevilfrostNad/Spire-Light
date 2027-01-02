@@ -10,7 +10,7 @@ import (
 // effects, arbitrary W_* models, or the K2 version of T3-M4 (P_T3M4).
 const (
 	armorModels   = `p[fm]b[c-h][sml]|n_sithsoldier`
-	armorTextures = `p[fm]b(?:[cfh]0[1-7]|[de]0[1-8]|g0[1-6])|n_sithsoldier0[1-3]`
+	armorTextures = `p[fm]b(?:[cfh]0[1-7]|[de]0[1-8]|g0[1-6])|n_(?:sithsoldier|mandalorian)0[1-3]`
 
 	robeModels   = `p[fm]bi[sml]`
 	robeTextures = `p[fm]bi0[1-4]`

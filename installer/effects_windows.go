@@ -29,6 +29,34 @@ func (s *session) cycleRoomLight() {
 	s.settings["display.preset"] = "custom"
 }
 
+// The existing boolean remains the ordinary shadow guard for older profiles.
+func (s *session) cycleRoomGuard() {
+	switch {
+	case !s.p.RoomGuard:
+		s.p.RoomGuard, s.p.RoomContrast = true, false
+	case !s.p.RoomContrast && s.base.Enhanced && s.edgeSupport:
+		s.p.RoomContrast = true
+	default:
+		s.p.RoomGuard, s.p.RoomContrast = false, false
+	}
+}
+
+func (s session) roomGuardLabel() (string, string) {
+	switch {
+	case s.p.RoomGuard && s.p.RoomContrast:
+		if !s.fillSupported() {
+			return "Пауза", "Для контраста выберите улучшенное освещение и подсветку 35 % или 70 %."
+		}
+		return "Контраст", "Свет на стенах и полу учитывает исходный оттенок и яркость поверхности."
+	case s.p.RoomGuard && s.roomValue() == "0.00":
+		return "Да", "Для защиты теней выберите подсветку 35 % или 70 % в тёмных зонах."
+	case s.p.RoomGuard:
+		return "Да", "Защита теней ограничивает подсветку тёмных поверхностей, сохраняя свет на лицах."
+	default:
+		return "Нет", "Защита сохраняет глубокие тени при подсветке тёмных помещений."
+	}
+}
+
 func (h *hub) effectsPage() {
 	h.head(effects, "Эффекты", "Настройки применяются при следующем запуске игры.")
 	for j, row := range effectRows {
@@ -45,7 +73,7 @@ func (h *hub) effectsPage() {
 		h.clearMeasurement()
 	})
 	h.pair(effects, "roomGuard", "Беречь глубокие тени", 264, 319, 328, func() {
-		h.change(func(s *session) { s.p.RoomGuard = !s.p.RoomGuard })
+		h.change((*session).cycleRoomGuard)
 		h.clearMeasurement()
 	})
 	h.btn(effects, "metalFill", "", 622, 319, 328, 40, "", func() {
@@ -91,10 +119,9 @@ func (h *hub) refreshEffects() {
 		h.put(row.key, row.label(h.s.settings[row.key]))
 	}
 	h.put(roomFill.key, roomFill.label(h.s.roomValue()))
-	h.put("roomGuard", choose(h.s.p.RoomGuard, "Да", "Нет"))
-	h.put("roomGuardHint", choose(h.s.p.RoomGuard && h.s.roomValue() == "0.00",
-		"Для защиты теней выберите подсветку 35 % или 70 % в тёмных зонах.",
-		"Защита теней ограничивает подсветку тёмных поверхностей, сохраняя свет на лицах."))
+	shadow, shadowHint := h.s.roomGuardLabel()
+	h.put("roomGuard", shadow)
+	h.put("roomGuardHint", shadowHint)
 	status, hint := h.s.metalLabel()
 	h.put("metalFill", "Подсветка металла   ·   "+status)
 	h.put("metalHint", hint)

@@ -32,6 +32,8 @@ type preferences struct {
 	Geometry, Ship, Haze, Characters             bool
 	Detail                                       modelDetail
 	LightmapGuard, RoomGuard, WaterGuard         bool                 `json:",omitempty"`
+	BeforeK1Light                                *lightBackup         `json:",omitempty"`
+	RoomContrast                                 bool                 `json:",omitempty"`
 	MetalFill, FaceFill, MaskFill, HairFill      bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
@@ -47,6 +49,7 @@ type preferences struct {
 type session struct {
 	edgeSupport, lensSupport, speechSupport, guardSupport bool
 	tapSupport, stockHeadsSupport, stockPeopleSupport     bool
+	stockGearSupport                                      bool
 	root                                                  string
 	base                                                  installation
 	p                                                     preferences
@@ -80,7 +83,8 @@ func loadSession(root string, i installation) (session, error) {
 	s.guardSupport = guardedPlayer(variant)
 	s.tapSupport = tapPlayer(variant)
 	s.stockHeadsSupport = supportsStockHeads(variant)
-	s.stockPeopleSupport = variant == stockPeopleVersion
+	s.stockGearSupport = variant == stockGearVersion
+	s.stockPeopleSupport = variant == stockPeopleVersion || s.stockGearSupport
 	s.lensSupport = variant == testLens || combinedPlayer(variant)
 	s.speechSupport = variant == testSpeech || combinedPlayer(variant)
 	if !i.Enhanced {
@@ -523,7 +527,8 @@ func (s session) shaders() shading.Guards {
 	active := s.p.WaterGuard && s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
 		(mode == "" || mode == "enhanced") && (msaa || selectedScale(aa) != "")
 	return shading.Guards{
-		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Metal: s.metalFill(), Face: s.faceFill(), Hair: s.hairFill(), Masked: s.p.MaskFill && s.faceFill(),
+		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Contrast: s.p.RoomGuard && s.p.RoomContrast && s.fillSupported(),
+		Metal: s.metalFill(), Face: s.faceFill(), Hair: s.hairFill(), Masked: s.p.MaskFill && s.faceFill(),
 		Water: active, FullDepth: active && msaa, Layers: s.layerGuard(),
 	}
 }

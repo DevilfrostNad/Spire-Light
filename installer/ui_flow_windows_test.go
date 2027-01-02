@@ -153,6 +153,8 @@ func TestSetupEXE(t *testing.T) {
 	}
 	click("Добавить модели…")
 	control("STATIC", "Броня, оружие, дроиды")
+	button("Upscale+ · Папка…")
+	button("Upscale+ · ZIP…")
 	click("Готово")
 	click("Высокая")
 	control("STATIC", "Эндар Спайр Full   ·   отражения в полном разрешении   ·   высокие тени и объёмный свет")
@@ -192,6 +194,7 @@ func TestSetupEXE(t *testing.T) {
 	click("Назад")
 	button("Время в Steam")
 	click("Графика")
+	findControl("BUTTON", "Включить свет K1", state.supportsK1Light())
 	click("Лёгкая")
 	control("STATIC", "Сглаживание моделей")
 	control("STATIC", "Кожа, глаза и волосы")
@@ -289,6 +292,12 @@ func TestSetupEXE(t *testing.T) {
 	button("35 %")
 	click("Нет")
 	button("Да")
+	if state.edgeSupport {
+		click("Да")
+		click("Контраст")
+		click("Нет")
+		button("Да")
+	}
 	click("Свет и вода")
 	control("STATIC", "Экспозиция")
 	if state.edgeSupport {
@@ -478,6 +487,8 @@ func TestSetupEXE(t *testing.T) {
 	click("Назад к модам")
 	click("До и после")
 	button("Папка сравнений")
+	findControl("BUTTON", "Сравнить волосы", i.Enhanced)
+	findControl("BUTTON", "Сравнить Карта", false)
 	for _, name := range []string{"PFHC01", "PMHB05", "PFHA01"} {
 		findControl("BUTTON", "Сравнить "+name, i.Enhanced)
 		click("Добавить " + name)
@@ -498,6 +509,8 @@ func TestSetupEXE(t *testing.T) {
 		button("Включить")
 		click("До и после")
 	}
+	// The comparison generates its own maps even after disabling the pack.
+	findControl("BUTTON", "Сравнить волосы", i.Enhanced)
 	// Disabling Carth's material must keep both maps for the next launch.
 	for _, name := range []string{"p_carthh01_slp.tga", "p_carthh01_n.tga"} {
 		file, err := os.Stat(filepath.Join(s.root, "User", "Addons", "sl-carth-hair", "Override", name))
@@ -511,6 +524,8 @@ func TestSetupEXE(t *testing.T) {
 	button("Свет по маскам  ·  Выкл.")
 	click("К выбору моделей")
 	control("STATIC", "Броня, оружие, дроиды")
+	button("Upscale+ · Папка…")
+	button("Upscale+ · ZIP…")
 	button("Редактор масок")
 	click("Речь  ·  Выкл.")
 	button("Речь  ·  Вкл.")

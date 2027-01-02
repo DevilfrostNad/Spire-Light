@@ -109,8 +109,9 @@ FACIAL_PRESETS = {hashlib.sha256(data).hexdigest(): data for data in (
 
 
 def gear_pattern(root, model="", texture=""):
-    """Capture the shared root of one K1 model and its texture variants."""
-    return re.compile(rf"({root})(?:{model}\.(?:mdl|mdx)|{texture}(?:_n|_rm|_e|_h)?\.(?:tga|tpc|txi))")
+    """Capture the shared K1 root. Use model=None for texture-only sets."""
+    mesh = "" if model is None else rf"{model}\.(?:mdl|mdx)|"
+    return re.compile(rf"({root})(?:{mesh}{texture}(?:_n|_rm|_e|_h)?\.(?:tga|tpc|txi))")
 
 
 # Mirror installer/characters. Restrict model numbers and texture numbers
@@ -121,6 +122,7 @@ GEAR = {
         gear_pattern(r"p[fm]b[de]", "[sml]", "0[1-8]"),
         gear_pattern(r"p[fm]bg", "[sml]", "0[1-6]"),
         gear_pattern("n_sithsoldier", texture="0[1-3]"),
+        gear_pattern("n_mandalorian", model=None, texture="0[1-3]"),
     ),
     "robes": (gear_pattern(r"p[fm]bi", "[sml]", "0[1-4]"),),
     "weapons": (
@@ -249,40 +251,43 @@ def skip_folder(key, name):
             or (key == "gear" and (name.endswith((" ", ".")) or GEAR_PATCHER.search(name) is not None)))
 
 
-def scan(key, path, stack):
+def scan(keys, path, stack):
+    """Read one directory or archive once, retaining independent source rules."""
     archive = None
-    root = path.name if path.is_dir() else path.stem
-    require(not skip_folder(key, root.lower()), "Выбери папку или ZIP с моделями для KOTOR I.")
-    if path.is_dir():
-        # A parent above the game folder may contain packs for both games.
-        if path.name.strip().lower() == "override":
-            parent = path.parent.name.lower()
-            require(not skip_folder(key, parent),
+    directory = path.is_dir()
+    root = path.name if directory else path.stem
+    for key in keys:
+        require(not skip_folder(key, root.lower()), "Выбери папку или ZIP с моделями для KOTOR I.")
+        if directory and path.name.strip().lower() == "override":
+            require(not skip_folder(key, path.parent.name.lower()),
                     "Выбери папку Override из комплекта для KOTOR I.")
+    if directory:
         items = walk(path)
     else:
         require(path.suffix.lower() == ".zip" and zipfile.is_zipfile(path),
                 "Выбери папку или ZIP. Архивы 7z и RAR сначала распакуй.")
         archive = stack.enter_context(zipfile.ZipFile(path))
         items = zip_entries(archive)
-    seen = {}
+    groups = {key: {} for key in keys}
     for count, (raw, size, item) in enumerate(items, 1):
         require(count <= MAX_ENTRIES, "Слишком много файлов. Выбери папку одного мода.")
-        if key == "gear" and not raw.rsplit("/", 1)[-1].isascii():
-            continue
         *dirs, name = raw.lower().split("/")
-        if any(skip_folder(key, s) for s in dirs):
-            continue
-        family = classify(key, name)
-        if not family:
-            continue
-        require(name not in seen, f"{key} содержит несколько вариантов {name}. Выбери одну версию или подпапку.")
-        require(0 < size <= MAX_FILE, f"Нулевой или слишком большой файл. {name}")
-        if archive:
-            require(not (item.flag_bits & 1), f"Зашифрованный файл. {name}")
-        seen[name] = Entry(name, key, family, "/".join(dirs), size, item, archive)
-    require(seen, f"{INPUTS[key]['label']} — в источнике нет поддерживаемых файлов K1.")
-    return seen
+        for key, seen in groups.items():
+            if key == "gear" and not raw.rsplit("/", 1)[-1].isascii():
+                continue
+            if any(skip_folder(key, s) for s in dirs):
+                continue
+            family = classify(key, name)
+            if not family:
+                continue
+            require(name not in seen, f"{key} содержит несколько вариантов {name}. Выбери одну версию или подпапку.")
+            require(0 < size <= MAX_FILE, f"Нулевой или слишком большой файл. {name}")
+            if archive:
+                require(not (item.flag_bits & 1), f"Зашифрованный файл. {name}")
+            seen[name] = Entry(name, key, family, "/".join(dirs), size, item, archive)
+    for key, seen in groups.items():
+        require(seen, f"{INPUTS[key]['label']} — в источнике нет поддерживаемых файлов K1.")
+    return groups
 
 
 def validate_group(files, key, family):
@@ -507,7 +512,7 @@ def build(sources, out, dry_run=False, progress=print):
     dest = raw.resolve()
     require(dest.parent.is_dir(), "Сначала выбери существующую родительскую папку.")
     with ExitStack() as stack:
-        available = {}
+        by_path = {}
         for key in INPUTS:
             if key not in sources:
                 continue
@@ -515,8 +520,12 @@ def build(sources, out, dry_run=False, progress=print):
             require(path.exists() and not link(path), f"Не найден обычный источник. {key}")
             path = path.resolve(strict=True)
             require(not dest.is_relative_to(path), "Папка результата должна быть вне источника.")
-            progress(INPUTS[key]["label"] + " · проверка")
-            available[key] = scan(key, path, stack)
+            # Compare exact paths, including on case-sensitive Windows volumes.
+            by_path.setdefault(str(path), []).append(key)
+        available = {}
+        for path, keys in by_path.items():
+            progress(" + ".join(INPUTS[key]["label"] for key in keys) + " · проверка")
+            available.update(scan(keys, Path(path), stack))
         selected, decisions = choose(available, progress)
         sizes = {name: f.size for name, f in selected.items()}
         used = sorted({f.source for f in selected.values()})
@@ -700,6 +709,8 @@ def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for key, info in INPUTS.items():
         cli.add_argument("--" + key, type=Path, help=info["label"] + " · папка или ZIP")
+    cli.add_argument("--upscale", type=Path, help="общая папка или ZIP для героя, жителей и экипировки. "
+                                                    "Отдельные параметры этих групп имеют приоритет")
     cli.add_argument("--out", type=Path, required=True, help="папка комплекта")
     modes = cli.add_mutually_exclusive_group()
     modes.add_argument("--dry-run", action="store_true", help="только проверить выбранные источники")
@@ -709,6 +720,9 @@ def main(argv=None):
     a = cli.parse_args(argv)
     require(not a.against or a.verify, "Для сравнения папок укажи --verify и --against.")
     sources = {k: getattr(a, k) for k in INPUTS if getattr(a, k) is not None}
+    if a.upscale:
+        for key in ("redrob", "citizens", "gear"):
+            sources.setdefault(key, a.upscale)
     if a.install or a.verify:
         require(not sources, "Не указывай исходники при проверке или установке готовой папки.")
         if a.against:
