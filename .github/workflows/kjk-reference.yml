@@ -28,7 +28,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: kjk-engine/kjk
-          ref: 5a13aa7ed31306242c46bd0d2c51ba545148d944
+          # KJK reads its version from git describe. Check the full commit
+          # before running any code from this tag.
+          ref: refs/tags/v0.26.1
           path: upstream
           persist-credentials: false
       - name: Build unmodified KJK with the same compiler and features
@@ -45,6 +47,8 @@ jobs:
           def verify_tree():
               revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True)
               build.require(revision.strip() == build.COMMIT, "Unexpected reference revision")
+              tag = subprocess.check_output(["git", "describe", "--tags", "--match", "v*", "--abbrev=0"], cwd=repo, text=True)
+              build.require(tag.strip() == f"v{build.ENGINE}", "Missing KJK version tag")
               subprocess.run(["git", "diff", "--exit-code", "HEAD", "--"], cwd=repo, check=True)
 
           verify_tree()
@@ -53,7 +57,9 @@ jobs:
           exe = out / "kjk.exe"
           build.check_exe(exe)
           version = subprocess.check_output([exe, "--version"], cwd=out, text=True)
-          build.require(build.COMMIT in version and f"v{build.ENGINE}" in version, "Incorrect reference stamp")
+          print(version.strip())
+          build.require(build.COMMIT in version and f"v{build.ENGINE}" in version
+                        and "-dirty" not in version, "Incorrect reference stamp")
           files = {name: build.sha(out / name) for name in build.FILES[:-1]}
           metadata = dict(engine=build.ENGINE, commit=build.COMMIT, features=build.FEATURES, files=files)
           (out / "REFERENCE.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
