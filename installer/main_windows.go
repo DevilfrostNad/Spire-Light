@@ -96,27 +96,27 @@ func (u *ui) layout() {
 	u.label(0, "Установка   ·   "+u.root, 32, 461, 714, 24, 14, dim, false)
 
 	u.label(1, "Модели сообщества", 32, 102, 416, 32, 22, ink, true)
-	u.label(1, "Имя автора открывает сайт мода. Распакуйте 7z и RAR. Мантии добавляйте в последней строке.", 32, 137, 721, 24, 14, dim, false)
+	u.label(1, "Распакуйте 7z и RAR. Одну папку можно выбрать в нескольких строках. Мантии — в последней.", 32, 137, 721, 24, 14, dim, false)
 	for j, src := range characters.Sources {
-		y := 167 + j*40
-		u.label(1, src.Label, 32, y, 189, 34, 15, ink, true)
+		y := 165 + j*36
+		u.label(1, src.Label, 32, y, 189, 32, 15, ink, true)
 		if src.URL == "" {
-			u.label(1, src.Author, 235, y, 127, 34, 15, dim, false)
+			u.label(1, src.Author, 235, y, 127, 32, 15, dim, false)
 		} else {
-			u.button(1, src.Author+"  ↗", 223, y, 139, 34, "link", func() { browse(u.hwnd, src.URL) })
+			u.button(1, src.Author+"  ↗", 223, y, 139, 32, "link", func() { browse(u.hwnd, src.URL) })
 		}
-		u.paths[src.Key] = u.label(1, "—", 375, y, 164, 34, 14, dim, false)
-		u.button(1, "Папка", 545, y, 76, 34, "normal", func() {
+		u.paths[src.Key] = u.label(1, "—", 375, y, 164, 32, 14, dim, false)
+		u.button(1, "Папка", 545, y, 76, 32, "normal", func() {
 			if p := desktop.Folder(u.hwnd, src.Label); p != "" {
 				u.assign(src.Key, p)
 			}
 		})
-		u.button(1, "ZIP", 628, y, 59, 34, "normal", func() {
+		u.button(1, "ZIP", 628, y, 59, 32, "normal", func() {
 			if p := desktop.Zip(u.hwnd, src.Label); p != "" {
 				u.assign(src.Key, p)
 			}
 		})
-		u.button(1, "×", 694, y, 54, 34, "normal", func() { u.assign(src.Key, "") })
+		u.button(1, "×", 694, y, 54, 32, "normal", func() { u.assign(src.Key, "") })
 	}
 	u.keep = u.check(1, "Сохранить ранее установленные модели", 32, 452, 489, u.installed.Models, func() {
 		if checked(u.keep) {
@@ -143,9 +143,8 @@ func (u *ui) assign(key, p string) {
 		delete(u.inputs, key)
 		set(u.paths[key], "—")
 	} else {
-		if len(u.inputs) == 0 {
-			toggle(u.geometry, false)
-		}
+		// Keep the requested smoothing setting. effectiveDetail pauses it only
+		// when the active pack actually contains conflicting meshes.
 		u.inputs[key] = p
 		set(u.paths[key], filepath.Base(p))
 		toggle(u.keep, false)

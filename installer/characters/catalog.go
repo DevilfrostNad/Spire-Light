@@ -19,11 +19,16 @@ type Source struct {
 
 const deadlyStream = "https://deadlystream.com/files/file/"
 
+// Two independent selections from the same upstream release.
+func upscaleSource(key, label string) Source {
+	return Source{key, label, "redrob41", "4x Upscale+ Character Textures & Model Fixes",
+		deadlyStream + "2659-4x-upscale-character-textures-model-fixes/", "0.52.0"}
+}
+
 var Sources = []Source{
 	{"jc", "Форма Республики", "JCarter426", "JC's Republic Soldier Fix for K1",
 		deadlyStream + "1180-jcs-republic-soldier-fix-for-k1/", "1.4.0"},
-	{"redrob", "Герой и экипаж", "redrob41", "4x Upscale+ Character Textures & Model Fixes",
-		deadlyStream + "2659-4x-upscale-character-textures-model-fixes/", "0.52.0"},
+	upscaleSource("redrob", "Герой и экипаж"),
 	{"trask", "Лицо Траска", "K1CP team", "KOTOR 1 Community Patch",
 		"https://github.com/KOTORCommunityPatches/K1_Community_Patch", "local"},
 	{"carth", "Голова и волосы Карта", "Elayerfawkes45", "Carth head remesh higher poly and retextured (v2)",
@@ -32,6 +37,7 @@ var Sources = []Source{
 		deadlyStream + "1273-party-model-fixes-and-hd-bastila/", "1.0.0"},
 	{"dorak", "Мастер Дорак", "Elayerfawkes45", "(Kotor 1) Master Dorak remesh and retextured",
 		deadlyStream + "2844-kotor-1-master-dorak-remesh-and-retextured/", "1.0.0"},
+	upscaleSource("citizens", "Жители планет"),
 	{"gear", "Броня, оружие, дроиды", "Свой набор", "Броня, оружие, дроиды", "", "local"},
 }
 
@@ -67,6 +73,13 @@ func family(name, stem string, providers ...string) rule {
 	return rule{name, regexp.MustCompile(pattern), providers}
 }
 
+// These optional families have only the listed K1 texture variants. Keep the
+// model stem in capture 1 so companion validation can locate the matching MDL.
+func citizenFamily(name, model, variant string) rule {
+	pattern := "^(" + model + `)(?:\.md[lx]|` + variant + `\.(?:tga|tpc|txi))$`
+	return rule{name, regexp.MustCompile(pattern), []string{"citizens"}}
+}
+
 var rules = []rule{
 	family("uniform", "n_repsold(_f)?", "jc", "redrob"),
 	family("trask", "n_traskh", "trask", "redrob"),
@@ -86,6 +99,10 @@ var rules = []rule{
 	family("player_head", "p[fm]h[abc]0[1-5]", "redrob"),
 	family("player_cloth", "p[fm]bb[sml]", "redrob"),
 	family("soldier_head", "n_repsold(_f)?h", "redrob"),
+	citizenFamily("bith", "n_bith", "01"),
+	citizenFamily("selkath", "n_selkath", "0(?:1b?|[23])"),
+	citizenFamily("dustil_head", "n_dustilh", "01"),
+	citizenFamily("yuthura_head", "n_uthurah", ""),
 	gearFamily("armor", armorModels, armorTextures),
 	gearFamily("robes", robeModels, robeTextures),
 	gearFamily("weapons", weaponNames, weaponNames),
@@ -103,7 +120,8 @@ func HeadModel(name string) bool {
 		if r.match.MatchString(name) {
 			switch r.name {
 			case "trask", "carth_head", "bastila_head", "cand_head", "jolee_head",
-				"juhani_head", "mission_head", "dorak", "player_head", "soldier_head":
+				"juhani_head", "mission_head", "dorak", "player_head", "soldier_head",
+				"dustil_head", "yuthura_head":
 				return true
 			}
 			return false
@@ -155,6 +173,10 @@ func classify(key, parent, name string) string {
 type entries map[string]*entry
 
 func companionBase(stem string) (string, bool) {
+	// Only this specific legacy bump name is tied to a diffuse texture.
+	if stem == "n_selkath01b" {
+		return "n_selkath01", true
+	}
 	for _, suffix := range []string{"_n", "_rm", "_e", "_h", "_slp"} {
 		if base, ok := strings.CutSuffix(stem, suffix); ok {
 			return base, true

@@ -56,27 +56,27 @@ func (h *hub) modPages() {
 			}, err
 		})
 	})
-	h.head(models, "Модели сообщества", "Имя автора открывает сайт мода. Распакуйте 7z и RAR. Мантии добавляйте в последней строке.")
+	h.head(models, "Модели сообщества", "Распакуйте 7z и RAR. Одну папку можно выбрать в нескольких строках. Мантии — в последней.")
 	for j, src := range characters.Sources {
-		y := 148 + 42*j
-		h.txt(models, "", src.Label, 264, y, 199, 38, 15, snow, true)
+		y := 148 + 37*j
+		h.txt(models, "", src.Label, 264, y, 199, 33, 15, snow, true)
 		if src.URL == "" {
-			h.txt(models, "", src.Author, 478, y, 131, 38, 15, soft, false)
+			h.txt(models, "", src.Author, 478, y, 131, 33, 15, soft, false)
 		} else {
-			h.btn(models, "", src.Author+" ↗", 465, y, 144, 38, "small", func() { browse(h.hwnd, src.URL) })
+			h.btn(models, "", src.Author+" ↗", 465, y, 144, 33, "small", func() { browse(h.hwnd, src.URL) })
 		}
-		h.txt(models, "file"+src.Key, "—", 623, y, 120, 38, 14, soft, false)
-		h.btn(models, "", "Папка", 750, y, 82, 38, "small", func() {
+		h.txt(models, "file"+src.Key, "—", 623, y, 120, 33, 14, soft, false)
+		h.btn(models, "", "Папка", 750, y, 82, 33, "small", func() {
 			if p := desktop.Folder(h.hwnd, src.Label); p != "" {
 				h.selectInput(src.Key, p)
 			}
 		})
-		h.btn(models, "", "ZIP", 840, y, 57, 38, "small", func() {
+		h.btn(models, "", "ZIP", 840, y, 57, 33, "small", func() {
 			if p := desktop.Zip(h.hwnd, src.Label); p != "" {
 				h.selectInput(src.Key, p)
 			}
 		})
-		h.btn(models, "", "×", 905, y, 45, 38, "", func() { h.selectInput(src.Key, "") })
+		h.btn(models, "", "×", 905, y, 45, 33, "", func() { h.selectInput(src.Key, "") })
 	}
 	h.btn(models, "modelSpeech", "", 264, 444, 158, 36, "", func() {
 		h.modelSpeech = !h.modelSpeech

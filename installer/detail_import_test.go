@@ -9,6 +9,36 @@ import (
 	"testing"
 )
 
+func TestCitizenInstallerSmoothing(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		for _, mesh := range []bool{false, true} {
+			setup, o := testInstaller(t)
+			putDetailEngine(t, setup, stockHeadsVersion)
+			src := portraitInputs(t)["redrob"]
+			putTest(t, filepath.Join(src, "n_selkath01.tga"), readTest(t, filepath.Join(src, "n_repsold01.tga")))
+			if mesh {
+				for _, ext := range []string{".mdl", ".mdx"} {
+					putTest(t, filepath.Join(src, "n_selkath"+ext), readTest(t, filepath.Join(src, "N_TraskH"+ext)))
+				}
+			}
+			o.Geometry, o.Inputs = enabled, map[string]string{"citizens": src}
+			record := installTest(t, setup, o)
+			s, err := loadSession(setup.root, record)
+			testOK(t, err)
+			if !s.p.Characters || s.p.Geometry != enabled || s.effective().Geometry != (enabled && !mesh) {
+				t.Fatalf("unexpected smoothing after install (enabled=%v mesh=%v)", enabled, mesh)
+			}
+			s.p.Characters = false
+			testOK(t, s.store(""))
+			s, err = loadSession(setup.root, record)
+			testOK(t, err)
+			if s.effective().Geometry != enabled {
+				t.Fatal("disabled citizen pack changed smoothing preference")
+			}
+		}
+	}
+}
+
 func TestSelectiveHeadDetail(t *testing.T) {
 	s := session{
 		stockHeadsSupport: true, base: installation{Enhanced: true},
@@ -28,11 +58,13 @@ func TestSelectiveHeadDetail(t *testing.T) {
 	}
 	const all = "people,armor,weapons,droids"
 	const protected = "people-stock-heads,armor,weapons,droids"
-	for _, head := range []string{"p_carthh", "N_TRASKH", "p_bastilah", "n_dorakh", "p_candh", "p_joleeh", "p_juhanih", "p_missionh", "n_repsoldh", "n_repsold_fh", "pfhc01", "pmha05"} {
+	for _, head := range []string{"p_carthh", "N_TRASKH", "p_bastilah", "n_dorakh", "p_candh", "p_joleeh", "p_juhanih", "p_missionh",
+		"n_repsoldh", "n_repsold_fh", "pfhc01", "pmha05", "N_DustilH", "N_UthuraH"} {
 		s.p.ModelFiles = map[string]string{"Override/" + head + ".MDL": "mesh", "Override/" + head + ".mdx": "data"}
 		check(protected, false)
 	}
-	for _, body := range []string{"p_bastilabb", "p_candbb", "p_joleebb", "p_juhanibb", "p_missionbb", "n_repsold_f", "p_carthbb", "pmhxx1", "p_unknownh"} {
+	for _, body := range []string{"p_bastilabb", "p_candbb", "p_joleebb", "p_juhanibb", "p_missionbb", "n_repsold_f", "p_carthbb",
+		"pmhxx1", "p_unknownh", "n_bith", "n_selkath"} {
 		s.p.ModelFiles = map[string]string{"Override/p_carthh.mdl": "head", "Override/" + body + ".mdl": "body"}
 		check("armor,weapons,droids", false)
 	}
@@ -129,7 +161,7 @@ func TestSelectivePeopleDetail(t *testing.T) {
 		}
 	}
 	const protected = "people-stock-only,armor,weapons,droids"
-	for _, body := range []string{"N_RepSold", "p_carthbb", "PFBBM", "p_missionbb", "pmbim", "p_unknownh"} {
+	for _, body := range []string{"N_RepSold", "p_carthbb", "PFBBM", "p_missionbb", "pmbim", "p_unknownh", "N_Bith", "N_Selkath"} {
 		s.p.ModelFiles = map[string]string{"Override/" + body + ".MDL": "mesh", "Override/" + body + ".mdx": "buffer"}
 		check(protected)
 		s.p.ModelFiles["Override/P_CarthH.mdl"] = "head"
@@ -139,6 +171,7 @@ func TestSelectivePeopleDetail(t *testing.T) {
 		s.p.Detail = all
 	}
 	s.p.ModelFiles = map[string]string{"Override/n_traskh.mdl": "head", "Override/P_CarthH.mdl": "head",
+		"Override/n_dustilh.mdl": "head", "Override/N_UthuraH.MDL": "head",
 		"Override/n_repsold01.tga": "cloth", "Override/n_repsold.mdx": "sidecar"}
 	check("people-stock-heads,armor,weapons,droids")
 	s.p.ModelFiles["Override/n_repsold.mdl"] = "body"

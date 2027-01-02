@@ -38,10 +38,11 @@ SOURCES = {
     "dorak": dict(label="Мастер Дорак", author="Elayerfawkes45", name="(Kotor 1) Master Dorak remesh and retextured",
                   version="1.0.0", url=DS + "2844-kotor-1-master-dorak-remesh-and-retextured/"),
 }
-# Keep the six author links in the standalone Tk window unchanged. The local
-# input is available in the CLI and the native launcher's model selector.
+# Keep the six author links in the standalone Tk window unchanged. Extra
+# inputs are available in the CLI and the native launcher's model selector.
 INPUTS = {
     **SOURCES,
+    "citizens": dict(SOURCES["redrob"], label="Жители планет"),
     "gear": dict(label="Броня, оружие, дроиды", author="Свой набор", name="Броня, оружие, дроиды",
                  version="local", url=""),
 }
@@ -79,6 +80,14 @@ RULES = {
     "player_head": (r"p[fm]h[abc]0[1-5]", ("redrob",)),
     "player_cloth": (r"p[fm]bb[sml]", ("redrob",)),
     "soldier_head": (r"n_repsold(?:_f)?h", ("redrob",)),
+}
+# Exact K1 model and texture stems. These families do not take generic
+# numbered variants or extra material sidecars.
+CITIZENS = {
+    "bith": ("n_bith", ("n_bith01",)),
+    "selkath": ("n_selkath", ("n_selkath01", "n_selkath01b", "n_selkath02", "n_selkath03")),
+    "dustil_head": ("n_dustilh", ("n_dustilh01",)),
+    "yuthura_head": ("n_uthurah", ("n_uthurah",)),
 }
 EXT = ("mdl", "mdx", "tga", "tpc", "txi")
 MAX_FILE = 256 << 20
@@ -146,6 +155,14 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def map_base(stem):
+    if stem == "n_selkath01b":
+        return "n_selkath01"
+    if stem.endswith(MAP_SUFFIXES):
+        return stem.rpartition("_")[0]
+    return None
+
+
 def classify(source, name):
     """Match complete K1 resource names. Ignore scripts, portraits and tables."""
     if source == "gear":
@@ -158,6 +175,14 @@ def classify(source, name):
         if suffix == "slp" and (ext != "tga" or not MASK_TEXTURE.fullmatch(stem)):
             return None
     if ext not in EXT or not re.fullmatch(r"[a-z0-9_]{1,16}", stem):
+        return None
+    if source == "citizens":
+        if companion:
+            return None
+        for family, (model, textures) in CITIZENS.items():
+            allowed = (model,) if ext in ("mdl", "mdx") else textures
+            if stem in allowed:
+                return family
         return None
     for family, (pattern, providers) in RULES.items():
         if source not in providers:
@@ -284,14 +309,14 @@ def validate_group(files, key, family):
         require(files[stem + ".txi"].parent == images[stem].parent,
                 f"TXI и текстура {stem} должны лежать рядом.")
     for stem, image in images.items():
-        if stem.endswith(MAP_SUFFIXES):
-            base = stem.rpartition("_")[0]
+        if base := map_base(stem):
             require(not (stem.endswith("_slp") and base + "_rm" in images),
                     f"Для {base} выбери одну карту. Маска _slp.tga несовместима с _rm.")
             require(base in images and images[base].parent == image.parent,
                     f"Для карты {stem} нужна базовая текстура {base} в той же папке. Выбери текстуру из того же комплекта.")
             if key != "gear":
-                model = re.match(RULES[family][0], base).group()
+                model = (CITIZENS[family][0] if key == "citizens"
+                         else re.match(RULES[family][0], base).group())
                 require(model not in models or files[model + ".mdl"].parent == image.parent,
                         f"Карта {stem} и модель {model} должны лежать рядом.")
     if key == "jc":
@@ -312,6 +337,7 @@ def validate_group(files, key, family):
 def choose(available, progress):
     chosen, decisions = {}, []
     families = {family: providers for family, (_, providers) in RULES.items()}
+    families.update(dict.fromkeys(CITIZENS, ("citizens",)))
     families.update(dict.fromkeys(GEAR, ("gear",)))
     for family, providers in families.items():
         sources = []
@@ -453,8 +479,7 @@ def transfer(entry, dest, sizes, shapes):
 
 def validate_maps(shapes):
     for stem, (w, h, grey, cube) in shapes.items():
-        if stem.endswith(MAP_SUFFIXES):
-            base = stem.rpartition("_")[0]
+        if base := map_base(stem):
             bw, bh, _, bcube = shapes[base]
             require(not (cube or bcube) and w * bh == h * bw,
                     f"Проверь пропорции и формат карты {stem} ({w}×{h}) для текстуры {base} ({bw}×{bh}). "

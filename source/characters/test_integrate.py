@@ -141,6 +141,92 @@ class Pack(unittest.TestCase):
                     for row in doc["files"] if row["source"] == "redrob"}
         self.assertEqual(selected, expected)
 
+    def test_citizens_cli_shared_zip(self):
+        source = self.home / "NPCs.zip"
+        groups = {
+            "bith": ("n_bith", ("n_bith01",)),
+            "selkath": ("n_selkath", ("n_selkath01", "n_selkath01b", "n_selkath02", "n_selkath03")),
+            "dustil_head": ("n_dustilh", ("n_dustilh01",)),
+            "yuthura_head": ("n_uthurah", ("n_uthurah",)),
+        }
+        expected = {"n_repsoldh01.tga": ("redrob", "soldier_head"), "pfbg03.tga": ("gear", "armor")}
+        with zipfile.ZipFile(source, "x") as archive:
+            archive.writestr("n_repsoldh01.tga", fixture.tga())
+            archive.writestr("pfbg03.tga", fixture.tga())
+            for family, (model, textures) in groups.items():
+                mdl, mdx = fixture.triangle(model, textures[0])
+                files = {model + ".mdl": mdl, model + ".mdx": mdx}
+                for stem in textures:
+                    files[stem + ".txi"] = b"mipmap 1\n"
+                    if stem.endswith("b"):
+                        files[stem + ".tga"] = fixture.tga()
+                    else:
+                        files[stem + ".tpc"] = fixture.tpc()
+                    for ext in (".tga", ".tpc", ".txi"):
+                        self.assertEqual(app.classify("citizens", stem + ext), family)
+                for name, blob in files.items():
+                    archive.writestr("K1/Override/" + name.upper(), blob)
+                    archive.writestr("KOTOR II/Override/" + name, b"ignored")
+                    expected[name] = ("citizens", family)
+                    for key in app.INPUTS.keys() - {"citizens"}:
+                        self.assertIsNone(app.classify(key, name), (key, name))
+            for name in ("n_bith_low.mdx", "n_bith01.mdl", "n_bith.tga", "n_bith02.tpc", "n_bith01_n.tga",
+                         "n_selkath01cr.tpc", "n_selkath01_b.tga", "n_selkath02b.txi", "n_selkath04.tga",
+                         "n_dustilh_low.mdl", "n_dustilh01_slp.tga", "n_dustilh02.tpc", "n_uthurahcr.mdl",
+                         "n_uthurah01.tpc", "n_uthurah_rm.tpc", "n_yuthurah.mdl"):
+                archive.writestr("K1/Override/" + name, b"ignored")
+        with redirect_stdout(io.StringIO()):
+            app.main(["--redrob", str(source), "--citizens", str(source), "--gear", str(source),
+                      "--out", str(self.dest)])
+            app.main(["--verify", "--out", str(self.dest)])
+        manifest = self.dest / app.REPORT
+        doc = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertNotIn("citizens", app.SOURCES)
+        self.assertEqual(doc["sources"]["citizens"], dict(app.SOURCES["redrob"], label="Жители планет"))
+        self.assertEqual([row["family"] for row in doc["decisions"]], ["soldier_head", *groups, "armor"])
+        self.assertEqual({row["name"]: (row["source"], row["family"]) for row in doc["files"]}, expected)
+        next(row for row in doc["files"] if row["name"] == "n_uthurah.mdl")["source"] = "redrob"
+        manifest.write_text(json.dumps(doc), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Недопустимый ресурс"):
+            app.verify(self.dest)
+
+    def test_citizens_independent_paths(self):
+        choices = {"redrob": "pmha01.tga", "citizens": "n_selkath01.tga", "gear": "pfbg03.tga"}
+        for i, key in enumerate(choices):
+            folder = self.files[key] = self.home / key
+            folder.mkdir()
+            for name in choices.values():
+                (folder / name).write_bytes(fixture.tga(50 + i))
+        for key, name in choices.items():
+            dest = self.home / ("Only " + key)
+            app.build({key: self.files[key]}, dest, progress=lambda *_: None)
+            self.assertEqual([p.name for p in (dest / "Override").iterdir()], [name])
+        self.build(*choices)
+        app.verify(self.dest, progress=lambda *_: None)
+        for key, name in choices.items():
+            self.assertEqual((self.override / name).read_bytes(), (self.files[key] / name).read_bytes())
+
+    def test_citizens_refusals(self):
+        source = self.files["citizens"] = self.home / "NPCs.zip"
+        mdl, mdx = fixture.triangle("n_selkath", "n_selkath01")
+        images = {"n_selkath01.tpc": fixture.tpc(), "n_selkath01b.tga": fixture.tga()}
+        wide = struct.pack("<2xB9xHHBB6x", 2, 2, 1, 24, 0)
+        for reason, files in [
+                ("MDL/MDX", {"n_selkath.mdl": mdl, "n_selkath_low.mdx": mdx}),
+                ("лежать рядом", {"n_selkath.mdl": mdl, "other/n_selkath.mdx": mdx}),
+                ("TXI", {"n_uthurah.txi": b"mipmap 1"}),
+                ("базовая", {"n_selkath01b.tga": fixture.tga(), "n_selkath02.tpc": fixture.tpc()}),
+                ("базовая", {"n_selkath01b.tga": fixture.tga(), "other/n_selkath01.tpc": fixture.tpc()}),
+                ("модель", {**images, "other/n_selkath.mdl": mdl, "other/n_selkath.mdx": mdx}),
+                ("пропорции", {**images, "n_selkath01b.tga": wide})]:
+            with self.subTest(reason=reason, names=list(files)):
+                with zipfile.ZipFile(source, "w") as archive:
+                    for name, data in files.items():
+                        archive.writestr(name, data)
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.build("citizens")
+                self.assertFalse(self.dest.exists())
+
     def test_redrob_companion_parts_are_independent(self):
         folder = self.files["redrob"] = self.home / "Crew"
         folder.mkdir()
