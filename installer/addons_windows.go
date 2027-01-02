@@ -56,7 +56,7 @@ func (h *hub) modPages() {
 			}, err
 		})
 	})
-	h.head(models, "Модели сообщества", "Распакуйте 7z и RAR. Одну папку можно выбрать в нескольких строках. Мантии — в последней.")
+	h.head(models, "Модели сообщества", "Распакуйте 7z и RAR. Папку можно указать повторно. Мантии — в строке брони.")
 	for j, src := range characters.Sources {
 		y := 148 + 37*j
 		h.txt(models, "", src.Label, 264, y, 199, 33, 15, snow, true)

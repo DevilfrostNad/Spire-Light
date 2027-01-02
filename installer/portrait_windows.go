@@ -18,7 +18,7 @@ type playerMaterial struct {
 
 var playerMaterials = [...]playerMaterial{
 	{"pfhc01", "PFHC01", "Волосы, кожа и глаза", mods.PFHC01ID, compare.PFHC01, mods.AddPFHC01},
-	{"pmhb05", "PMHB05", "Стрижка, кожа и глаза", mods.PMHB05ID, compare.PMHB05, mods.AddPMHB05},
+	{"pmhb05", "PMHB05", "Волосы, кожа и глаза", mods.PMHB05ID, compare.PMHB05, mods.AddPMHB05},
 	{"pfha01", "PFHA01", "Чёлка, кожа и глаза", mods.PFHA01ID, compare.PFHA01, mods.AddPFHA01},
 }
 
