@@ -6,7 +6,7 @@ import struct
 import tempfile
 import unittest
 
-from build_qa import HORDE, HORDE_SHA, OBSERVE, OBSERVE_SHA, PACE, PACE_SHA
+from build_qa import HORDE, HORDE_SHA, OBSERVE, OBSERVE_SHA, PACE, PACE_SHA, PRERAID, PRERAID_SHA
 from build_qa import APPROACH, APPROACH_SHA, NEXT, NEXT_SHA, ROOT, ROUND, ROUND_SHA, STEER, STEER_SHA, TRACE, TRACE_SHA, rules
 from run_chain import count_experiments, verify_binary
 
@@ -91,6 +91,25 @@ class CampaignBuild(unittest.TestCase):
             self.assertIn(guard, blob)
         self.assertEqual(blob.count(b"set_global("), 1)
         self.assertLess(blob.index(b"set_global("), blob.index(b"spire-horde ms="))
+
+    def test_preraid_is_local_to_one_dialogue(self):
+        blob = PRERAID.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), PRERAID_SHA)
+        self.assertEqual(rules(preraid=True).SPIRE, rules(horde=True).SPIRE + ".preraid." + PRERAID_SHA[:12])
+        self.assertEqual([s for s in blob.splitlines() if s.startswith(b"+++ ")], [
+            b"+++ b/crates/session/src/library.rs", b"+++ b/crates/sim/src/script/mod.rs",
+            b"+++ b/crates/sim/src/script/dialogue.rs", b"+++ b/crates/sim/src/script/engine.rs"])
+        added = b"\n".join(s[1:] for s in blob.splitlines() if s.startswith(b"+"))
+        for guard in (b"KJK_SPIRE_K1_PRERAID", b"KJK_SPIRE_ROUTE_TRACE", b'arg == "--hybrid"',
+                      b'arg == "--stale"', b'data.game != "k1"', b'data.name != "tar_m02aa"',
+                      b'!spire_redirect_candidate(&mut alternative.ncs)', b'hash.update(&alternative.ncs.write())',
+                      b'matches!(heard, Heard::Area)', b'dialog.eq_ignore_ascii_case("tar02_preraid")',
+                      b'self.script.eq_ignore_ascii_case("k_def_endconv")', b'self.depth == 0',
+                      b'self.event.ai == Some(caller)', b'script.eq_ignore_ascii_case("k_ai_master")',
+                      b'script_var == 1011', b'spire_preraid: false'):
+            self.assertIn(guard, added)
+        self.assertNotIn(b"INSTRUCTION_BUDGET", blob)
+        self.assertNotIn(b"programs.insert", added)
 
     def test_pace_is_local_to_the_hybrid_driver(self):
         blob = PACE.read_bytes().replace(b"\r\n", b"\n")
@@ -200,6 +219,17 @@ class CampaignBuild(unittest.TestCase):
             verify_binary(player, qa.sha(player), trace=True, next_candidate=True)
             with self.assertRaisesRegex(ValueError, "Engine metadata"):
                 prepare.verify_player(stage / "horde.zip", standard=False)
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                verify_binary(player, qa.sha(player), trace=True, preraid=True)
+            rules(preraid=True).pack(stage, stage / "preraid.zip")
+            for other in ({}, {"trace": True}, {"trace": True, "preraid": True},
+                          {"trace": True, "angled": True}, {"trace": True, "next_candidate": True}):
+                verify_binary(player, qa.sha(player), **other)
+            for other in ({}, {"trace": True, "angled": True}, {"trace": True, "next_candidate": True}):
+                with self.assertRaisesRegex(ValueError, "isolated preraid"):
+                    verify_binary(player, qa.sha(player), preraid=True, **other)
+            with self.assertRaisesRegex(ValueError, "Engine metadata"):
+                prepare.verify_player(stage / "preraid.zip", standard=False)
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 verify_binary(player, "0" * 64)
             (stage / "SPIRE-ENGINE.json").write_text("{}")

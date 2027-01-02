@@ -21,6 +21,8 @@ PACE = Path(__file__).with_name("Spire-Light-Pace-K1.patch")
 PACE_SHA = "f02f4188292240db7176867ff396b484993b03707e8e02685e066e5d3e39afec"
 HORDE = Path(__file__).with_name("Spire-Light-Horde-K1.patch")
 HORDE_SHA = "9bf9a9b0048186b6c2de5cec8d3ae84b47d795524bc6dc4326f2ab7cec3613d0"
+PRERAID = Path(__file__).with_name("Spire-Light-Preraid-K1.patch")
+PRERAID_SHA = "9d05d46d99d6f31482c4e50184591a459a76623b7efd72c64026223d9caaa76d"
 OBSERVE = Path(__file__).with_name("Spire-Light-Observe-K1.patch")
 OBSERVE_SHA = "016a53b7daa0d20a468e7b6a660bcc7bb3b15a2fa330a7398e8655950f10da91"
 APPROACH = Path(__file__).with_name("Spire-Light-Approach-K1.patch")
@@ -28,7 +30,8 @@ APPROACH_SHA = "1229bf8c8b3c466986198b51be08d457b299383088486e11831e3aa77bcd9aa2
 
 
 def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, approach=False, observe=False,
-          pace=False, horde=False):
+          pace=False, horde=False, preraid=False):
+    horde = horde or preraid
     pace = pace or horde
     observe = observe or pace
     approach = approach or observe
@@ -57,6 +60,8 @@ def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, appro
         module.SPIRE += ".pace." + PACE_SHA[:12]
     if horde:
         module.SPIRE += ".horde." + HORDE_SHA[:12]
+    if preraid:
+        module.SPIRE += ".preraid." + PRERAID_SHA[:12]
     flags, features = module.FEATURES[:-1], module.FEATURES[-1]
     module.require(flags == ["--no-default-features", "--features"] and "checks" not in features.split(","),
                    "Review the player feature list before building the campaign tool")
@@ -65,7 +70,7 @@ def rules(*, trace=False, next_candidate=False, rounds=False, steer=False, appro
 
 
 def main():
-    build = rules(horde=True)
+    build = rules(preraid=True)
     build.require(sys.platform == "win32", "Build the QA tool on Windows x64")
     out = ROOT / "artifacts" / "Spire-Light-Campaign-QA.zip"
     out.parent.mkdir(exist_ok=True)
@@ -83,6 +88,7 @@ def main():
         build.apply_checked(source, OBSERVE, OBSERVE_SHA, "trigger and consumable observations")
         build.apply_checked(source, PACE, PACE_SHA, "hybrid driver medpac cadence")
         build.apply_checked(source, HORDE, HORDE_SHA, "command-deck global observations")
+        build.apply_checked(source, PRERAID, PRERAID_SHA, "Taris raid dialogue experiment")
         build.compile_player(source, stage)
         build.smoke(stage, work)
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("KJK_")}

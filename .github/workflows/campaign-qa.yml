@@ -14,6 +14,7 @@ on:
       - 'testing/campaign/Spire-Light-Observe-K1.patch'
       - 'testing/campaign/Spire-Light-Pace-K1.patch'
       - 'testing/campaign/Spire-Light-Horde-K1.patch'
+      - 'testing/campaign/Spire-Light-Preraid-K1.patch'
 permissions:
   contents: read
 

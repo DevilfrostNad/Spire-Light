@@ -22,7 +22,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def verify_binary(exe, expected, *, trace=False, next_candidate=False, angled=False):
+def verify_binary(exe, expected, *, trace=False, next_candidate=False, angled=False, preraid=False):
     build = rules()
     require(exe.name.lower() == "kjk.exe" and not exe.is_symlink() and exe.is_file() and
             build.sha(exe) == expected.lower(), "Check the trusted QA player SHA-256.")
@@ -41,6 +41,10 @@ def verify_binary(exe, expected, *, trace=False, next_candidate=False, angled=Fa
     if angled:
         allowed = {rules(approach=True).SPIRE, rules(observe=True).SPIRE, rules(pace=True).SPIRE}
     allowed.add(rules(horde=True).SPIRE)
+    if preraid:
+        require(trace and not (next_candidate or angled), "Expected an isolated preraid trace.")
+        allowed.clear()
+    allowed.add(rules(preraid=True).SPIRE)
     spire = manifest.get("spire") if isinstance(manifest, dict) else None
     require(isinstance(spire, str) and spire in allowed, "Expected a matching campaign QA manifest.")
     require(manifest == dict(engine=build.ENGINE, spire=spire, commit=build.COMMIT,
@@ -189,6 +193,42 @@ def count_experiments(runs):
     return count
 
 
+PRERAID = re.compile(rb"spire-qa k1-preraid selected owner=(\d{1,10}) at=(\d{1,16})ms")
+
+
+def preraid_counts(runs, names):
+    """Distinguish a prepared level from selection at one end-dialogue event."""
+    seen, owners = set(), set()
+    ready, time = 0, None
+    for log in runs.glob("*/*.log"):
+        require(log.resolve(strict=True).is_relative_to(runs) and log.is_file()
+                and log.stat().st_size <= 64 << 20, "Unsafe campaign log path.")
+        if log.stem not in names:
+            continue
+        require(log.stem not in seen, "Duplicate route log.")
+        seen.add(log.stem)
+        with log.open("rb") as stream:
+            for line in stream:
+                require(b"spire-qa k1-next applied" not in line, "Unexpected global AI experiment.")
+                if b"spire-qa k1-preraid" not in line:
+                    continue
+                line = line.rstrip(b"\r\n")
+                if line == b"spire-qa k1-preraid ready":
+                    if log.stem == "taris_upper_city":
+                        ready += 1
+                    continue
+                event = PRERAID.fullmatch(line)
+                require(log.stem == "taris_upper_city" and ready and event,
+                        "Unexpected preraid selection or missing library marker.")
+                owner, ms = map(int, event.groups())
+                require(owner < 2**32 and owner not in owners and ms > 0 and ms % 8 == 0
+                        and time in (None, ms), "Inconsistent preraid event.")
+                owners.add(owner)
+                time = ms
+    require(seen == names and owners, "Expected every route log and a Taris preraid selection.")
+    return {"loads": ready, "selected": len(owners), "at_ms": time}
+
+
 APPROACH = re.compile(rb"spire-qa approach ms=(\d+) actor=(\d+) foe=(\d+) angle=(0|-?8|-?16)")
 
 
@@ -222,15 +262,16 @@ def main(args=None):
     cli.add_argument("--sha256", required=True, help="trusted SHA-256 of the QA executable")
     cli.add_argument("--hybrid", action="store_true", help="alternate combat modes, no loadable saves")
     cli.add_argument("--trace-events", action="store_true", help="log QA script and combat events locally")
-    cli.add_argument("--next-candidate", action="store_true", help="test one K1 AI branch in hybrid QA only")
-    cli.add_argument("--angled", action="store_true", help="test short walkable approaches in hybrid QA only")
+    experiment = cli.add_mutually_exclusive_group()
+    experiment.add_argument("--next-candidate", action="store_true", help="test one K1 AI branch in hybrid QA only")
+    experiment.add_argument("--angled", action="store_true", help="test short walkable approaches in hybrid QA only")
+    experiment.add_argument("--preraid", action="store_true", help="test only the Taris raid end-dialogue event")
     cli.add_argument("--plan-only", action="store_true", help="run the engine dry run only")
     a = cli.parse_args(args)
-    if a.angled and (a.next_candidate or not (a.hybrid and a.trace_events)):
-        cli.error("--angled requires --hybrid and --trace-events with the original AI")
-    if a.next_candidate and not (a.hybrid and a.trace_events):
-        cli.error("--next-candidate requires --hybrid and --trace-events")
-    verify_binary(a.kjk, a.sha256, trace=a.trace_events, next_candidate=a.next_candidate, angled=a.angled)
+    if (a.angled or a.next_candidate or a.preraid) and not (a.hybrid and a.trace_events):
+        cli.error("campaign experiments require --hybrid and --trace-events")
+    checks = dict(trace=a.trace_events, next_candidate=a.next_candidate, angled=a.angled, preraid=a.preraid)
+    verify_binary(a.kjk, a.sha256, **checks)
     data = routes(a.routes)
     names = {Path(key).stem for key in data if key.endswith(".route")}
     out, env = prepare(a.out, a.game, a.ja, data)
@@ -238,6 +279,8 @@ def main(args=None):
         env["KJK_SPIRE_ROUTE_TRACE"] = "1"
     if a.next_candidate:
         env["KJK_SPIRE_K1_NEXT"] = "1"
+    if a.preraid:
+        env["KJK_SPIRE_K1_PRERAID"] = "1"
     if a.angled:
         env.update(KJK_SPIRE_K1_APPROACH="1", KJK_SPIRE_K1_EDGE="1")
     cmd = [str(a.kjk.resolve()), "chain", "k1", "--no-cache", "--jobs", "2",
@@ -250,7 +293,7 @@ def main(args=None):
     print("Validated the plan for 29 K1 routes.", flush=True)
     if a.plan_only:
         return
-    verify_binary(a.kjk, a.sha256, trace=a.trace_events, next_candidate=a.next_candidate, angled=a.angled)
+    verify_binary(a.kjk, a.sha256, **checks)
     saves = out / "saves"
     require(not saves.is_symlink() and saves.resolve() == saves and not any(saves.iterdir()),
             "Test saves folder must still be empty.")
@@ -268,6 +311,8 @@ def main(args=None):
         summary["next_candidate_loads"] = applications
     if a.angled:
         summary["approach_angles"] = approach_counts(out / "kjk-artifacts/runs", names)
+    if a.preraid:
+        summary["preraid"] = preraid_counts(out / "kjk-artifacts/runs", names)
     if any(diagnostics[k] for k in diagnostics if k != "goals"):
         print("Story goals met with script diagnostics. Check the local route reports.")
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

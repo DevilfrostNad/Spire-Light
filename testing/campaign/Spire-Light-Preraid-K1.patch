@@ -1,0 +1,220 @@
+diff --git a/crates/session/src/library.rs b/crates/session/src/library.rs
+--- a/crates/session/src/library.rs
++++ b/crates/session/src/library.rs
+@@ -927,5 +927,6 @@
+     .with_k1_force_regeneration(static_lib.k1_force_regeneration)
+     .with_influence(static_lib.influence.clone())
+-    .with_presentation(static_lib.presentation.clone());
++    .with_presentation(static_lib.presentation.clone())
++    .with_spire_preraid(data);
+     Some(Library {
+         library,
+diff --git a/crates/sim/src/script/mod.rs b/crates/sim/src/script/mod.rs
+--- a/crates/sim/src/script/mod.rs
++++ b/crates/sim/src/script/mod.rs
+@@ -726,4 +726,6 @@
+     routines: Routines,
+     programs: BTreeMap<String, Program>,
++    // QA only. No added resref, no replacement of the installed script.
++    spire_preraid: Option<Program>,
+     /// BLAKE3 of each program's compiled bytes, by script name: what a
+     /// saved continuation of it is checked against (`script_digest`).
+@@ -891,4 +893,13 @@
+ // original library, replay or save can be mistaken for this experiment.
+ fn spire_next_candidate(ncs: &mut Ncs) {
++    if std::env::var("KJK_SPIRE_K1_NEXT").as_deref() == Ok("1")
++        && std::env::var("KJK_SPIRE_K1_PRERAID").as_deref() != Ok("1")
++        && spire_redirect_candidate(ncs)
++    {
++        eprintln!("spire-qa k1-next applied");
++    }
++}
++
++fn spire_redirect_candidate(ncs: &mut Ncs) -> bool {
+     use fmt_odyssey::ncs::Op;
+     const BEFORE: &str = "7487ffd71a0ca06fe9936fdd9d1d28a6ab36461f6053abfd45dfdea707002867";
+@@ -897,11 +908,9 @@
+     const REPEAT: u32 = 0x13f39;
+     const NEXT: u32 = 0x13f3f;
+-    if std::env::var("KJK_SPIRE_K1_NEXT").as_deref() != Ok("1")
+-        || blake3::hash(&ncs.write()).to_hex().as_str() != BEFORE
+-    {
+-        return;
++    if blake3::hash(&ncs.write()).to_hex().as_str() != BEFORE {
++        return false;
+     }
+     let Ok(i) = ncs.code.binary_search_by_key(&TEST, |ins| ins.offset) else {
+-        return;
++        return false;
+     };
+     let original = Op::Jz((REPEAT - TEST) as i32);
+@@ -909,15 +918,67 @@
+         || ncs.code.binary_search_by_key(&NEXT, |ins| ins.offset).is_err()
+     {
+-        return;
++        return false;
+     }
+     ncs.code[i].op = Op::Jz((NEXT - TEST) as i32);
+     if blake3::hash(&ncs.write()).to_hex().as_str() != AFTER {
+         ncs.code[i].op = original;
+-        return;
+-    }
+-    eprintln!("spire-qa k1-next applied");
++        return false;
++    }
++    true
++}
++
++fn spire_preraid_requested() -> bool {
++    if std::env::var("KJK_SPIRE_K1_PRERAID").as_deref() != Ok("1")
++        || std::env::var("KJK_SPIRE_ROUTE_TRACE").as_deref() != Ok("1")
++        || std::env::var("KJK_SPIRE_K1_NEXT").as_deref() == Ok("1")
++        || std::env::var("KJK_SPIRE_K1_APPROACH").as_deref() == Ok("1")
++        || std::env::var_os("KJK_SPIRE_K1_MEDPAC").is_some()
++    {
++        return false;
++    }
++    // A chain launches each route in a separate playthrough process.
++    let mut args = std::env::args_os().skip(1);
++    if !args.next().is_some_and(|arg| arg == "playthrough")
++        || !args.next().is_some_and(|arg| arg == "k1")
++    {
++        return false;
++    }
++    let mut hybrid = false;
++    for arg in args {
++        if arg == "--stale" || arg == "--coop" || arg == "--saves" {
++            return false;
++        }
++        hybrid |= arg == "--hybrid";
++    }
++    hybrid
+ }
+ 
+ impl Library {
++    /// Isolate the checked alternative to one QA level, including its digest.
++    pub fn with_spire_preraid(mut self, data: &crate::module::ModuleData) -> Self {
++        if data.game != "k1"
++            || data.name != "tar_m02aa"
++            || !spire_preraid_requested()
++            || !self.dialogues.contains_key("tar02_preraid")
++            || !self.programs.contains_key("k_def_endconv")
++        {
++            return self;
++        }
++        let Some(mut alternative) = self.programs.get("k_ai_master").cloned() else {
++            return self;
++        };
++        if !spire_redirect_candidate(&mut alternative.ncs) {
++            return self;
++        }
++        let mut hash = blake3::Hasher::new();
++        hash.update(&self.digest);
++        hash.update(b"spire-qa/k1/tar_m02aa/tar02_preraid/k_def_endconv/1011/v1");
++        hash.update(&alternative.ncs.write());
++        self.digest = *hash.finalize().as_bytes();
++        self.spire_preraid = Some(alternative);
++        eprintln!("spire-qa k1-preraid ready");
++        self
++    }
++
+     /// `scripts` by lowercase resref.
+     pub fn new(catalog: Catalog, mut scripts: BTreeMap<String, Ncs>, talents: Talents) -> Library {
+@@ -1013,4 +1074,5 @@
+         Library {
+             routines: Routines::new(Arc::new(catalog)),
++            spire_preraid: None,
+             programs: scripts
+                 .into_iter()
+@@ -1150,4 +1212,7 @@
+         hasher.update(&self.digest);
+         for (name, mut dlg) in dialogues {
++            if name == "tar02_preraid" {
++                self.spire_preraid = None;
++            }
+             dialogue::fixes::apply(&name, &mut dlg);
+             let mut out = crate::wire::Writer::default();
+@@ -1232,4 +1297,7 @@
+     pub fn with_dialogue(mut self, name: &str, dlg: Dlg) -> Library {
+         let name = name.to_ascii_lowercase();
++        if name == "tar02_preraid" {
++            self.spire_preraid = None;
++        }
+         let mut out = crate::wire::Writer::default();
+         crate::pack::encode_dlg(&dlg, &mut out);
+@@ -2305,4 +2373,7 @@
+     /// editor run where nothing names it yet (`kjk try-script`).
+     pub fn with_script(mut self, name: &str, mut ncs: Ncs) -> Library {
++        if matches!(key(name).as_str(), "k_ai_master" | "k_def_endconv") {
++            self.spire_preraid = None;
++        }
+         if name.eq_ignore_ascii_case("k_ai_master") {
+             spire_next_candidate(&mut ncs);
+@@ -3672,4 +3743,6 @@
+ #[derive(Debug, Clone, Default)]
+ pub(super) struct Event {
++    // Set on the immediate end hook only. Never queued or serialized.
++    pub spire_preraid: bool,
+     pub entering: Option<ObjectId>,
+     pub number: i32,
+diff --git a/crates/sim/src/script/dialogue.rs b/crates/sim/src/script/dialogue.rs
+--- a/crates/sim/src/script/dialogue.rs
++++ b/crates/sim/src/script/dialogue.rs
+@@ -1849,5 +1849,11 @@
+         self.call_action(&call, id, owner, pc);
+         if !aborted {
+-            self.heard_end(owner, heard);
++            let preraid = self.library.spire_preraid.is_some()
++                && had_node
++                && matches!(heard, Heard::Area)
++                && dialog.eq_ignore_ascii_case("tar02_preraid")
++                && self.view.module.game == "k1"
++                && self.view.module.name == "tar_m02aa";
++            self.heard_end(owner, heard, preraid);
+         }
+         let missed = self.state.talk.missed_script.remove(&id);
+@@ -1890,5 +1896,5 @@
+     /// the conversation, attack as it ends (`k_def_endconv` →
+     /// `k_ai_master`).
+-    fn heard_end(&mut self, owner: ObjectId, heard: Heard) {
++    fn heard_end(&mut self, owner: ObjectId, heard: Heard, preraid: bool) {
+         let mut hearers: Vec<(bool, u32, ObjectId)> = match heard {
+             Heard::Owner => vec![(false, 0, owner)],
+@@ -1913,4 +1919,5 @@
+             let ai = super::engine::own_ai(self.view, who, &script);
+             let event = Event {
++                spire_preraid: preraid && ai && script.eq_ignore_ascii_case("k_def_endconv"),
+                 ai: ai.then_some(who),
+                 ..Event::default()
+diff --git a/crates/sim/src/script/engine.rs b/crates/sim/src/script/engine.rs
+--- a/crates/sim/src/script/engine.rs
++++ b/crates/sim/src/script/engine.rs
+@@ -6288,4 +6288,22 @@
+         counted(&mut self.report.runs, script);
+         self.trace_run(script, caller, false);
++        // Only this synchronous entry may take the corrected branch. The
++        // script table and deferred entry points keep their original code.
++        let program = if self.event.spire_preraid
++            && self.depth == 0
++            && self.event.ai == Some(caller)
++            && self.script.eq_ignore_ascii_case("k_def_endconv")
++            && script.eq_ignore_ascii_case("k_ai_master")
++            && script_var == 1011
++            && let Some(other) = library.spire_preraid.as_ref()
++        {
++            eprintln!(
++                "spire-qa k1-preraid selected owner={} at={}ms",
++                caller.0, self.view.now_ms
++            );
++            other
++        } else {
++            program
++        };
+         let mut nested = Engine {
+             library,
+@@ -6300,4 +6318,5 @@
+             script,
+             event: Event {
++                spire_preraid: false,
+                 script_var,
+                 ..self.event.clone()

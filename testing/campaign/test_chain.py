@@ -1,4 +1,5 @@
 """Exercise the chain harness without launching any process or reading game data."""
+import io
 import json
 import os
 from pathlib import Path
@@ -119,6 +120,58 @@ class ChainTest(unittest.TestCase):
         duplicate.mkdir()
         (duplicate / "two.log").write_bytes(row)
         self.assertRaises(ValueError, check)
+
+    def test_preraid_cli(self):
+        args = ["--kjk", "kjk.exe", "--sha256", "0" * 64, "--game", str(self.game),
+                "--ja", str(self.ja), "--routes", "synthetic.zip", "--out", str(self.out)]
+        both = ["--hybrid", "--trace-events"]
+        with patch("sys.stderr", new_callable=io.StringIO), patch.object(c, "verify_binary") as verify:
+            for other in ([], ["--hybrid"], ["--trace-events"], [*both, "--angled"],
+                          [*both, "--next-candidate"]):
+                with self.subTest(other=other), self.assertRaises(SystemExit) as stopped:
+                    c.main([*args, "--preraid", *other])
+                self.assertEqual(stopped.exception.code, 2)
+            verify.assert_not_called()
+        self.assertFalse(self.out.exists())
+        plan = b"".join(f"{name} after other kjk playthrough k1\n".encode() for name in self.names)
+        with (patch.dict(os.environ, KJK_SPIRE_K1_NEXT="1", KJK_SPIRE_K1_MEDPAC="skip",
+                         KJK_SPIRE_K1_APPROACH="1", KJK_SPIRE_K1_PRERAID="1"),
+              patch.object(c, "verify_binary") as verify, patch.object(c, "routes", return_value=self.data),
+              patch.object(c.subprocess, "run") as process, patch("sys.stdout", new_callable=io.StringIO)):
+            process.return_value.stdout, process.return_value.stderr = plan, b""
+            for flags in ([], ["--preraid"]):
+                dest = self.out if not flags else self.root / "candidate"
+                c.main([*args[:-1], str(dest), *both, "--plan-only", *flags])
+                self.assertEqual(verify.call_args.kwargs["preraid"], bool(flags))
+                env = process.call_args.kwargs["env"]
+                self.assertEqual(env["KJK_SPIRE_ROUTE_TRACE"], "1")
+                self.assertEqual(env.get("KJK_SPIRE_K1_PRERAID"), "1" if flags else None)
+                self.assertFalse(any(k in env for k in ("KJK_SPIRE_K1_NEXT", "KJK_SPIRE_K1_MEDPAC",
+                                                         "KJK_SPIRE_K1_APPROACH")))
+                self.assertIn("--hybrid", process.call_args.args[0])
+                self.assertNotIn("--saves", process.call_args.args[0])
+
+    def test_preraid_requires_one_observed_event(self):
+        logs = self.root / "batch"
+        logs.mkdir()
+        upper = logs / "taris_upper_city.log"
+        other = logs / "taris_lower_city.log"
+        names = {upper.stem, other.stem}
+        ready = b"spire-qa k1-preraid ready\r\n"
+        event = b"spire-qa k1-preraid selected owner=466 at=305896ms\n"
+        second = event.replace(b"466", b"467")
+        upper.write_bytes(ready + event + second)
+        self.assertRaises(ValueError, c.preraid_counts, self.root, names)
+        other.write_bytes(b"other\n")
+        self.assertEqual(c.preraid_counts(self.root, names), dict(loads=1, selected=2, at_ms=305896))
+        for bad in (b"", ready, event, ready + event + event, ready + event + second.replace(b"896", b"888"),
+                    ready + event.replace(b"896", b"895"), ready + event.replace(b"466", b"bad"),
+                    ready + event + b"spire-qa k1-next applied\n"):
+            upper.write_bytes(bad)
+            self.assertRaises(ValueError, c.preraid_counts, self.root, names)
+        upper.write_bytes(ready + event)
+        other.write_bytes(ready + second)
+        self.assertRaises(ValueError, c.preraid_counts, self.root, names)
 
     def test_require_both_modes(self):
         counts = dict.fromkeys(c.HYBRID_COUNTS, 1)
