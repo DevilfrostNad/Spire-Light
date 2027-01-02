@@ -6,18 +6,18 @@
 
 В этой сборке в разделе «Эффекты» доступен режим [«Полутона» для тёмных помещений](field-tests.md#полутона-и-материалы). В разделе «Свет и вода» доступны [детали теней с AgX](field-tests.md#детали-теней-с-agx) и отдельные настройки затенения и бликов. В разделе «Моды» лаунчер [распознаёт повторный импорт Protocol Droid HD](../installer/README.md#моды). В [фоторежиме](../installer/README.md#фоторежим) доступны семь пейзажей K1. Тест FPS [подбирает профиль для цели 30, 40, 60, 90 или 120 FPS](../installer/benchmark/README.md#выбор-цели-fps) в одной или трёх сценах. Изменения применяются после подтверждения. В Classic [ускорили расчёт поз](../experimental/motion/README.md#результаты-dev17). Опция [«Мягкие вспышки»](../experimental/flashes/README.md) доступна с TAA и раздельными слоями. Эксперименты с походкой, диагностикой хвата и ИИ в этот EXE не входят.
 
-В main после `bf44d49` добавлены [пена волн](../testing/water/README.md#пена-на-волнах) и [настройки геймпада](../installer/README.md#геймпад). В архиве ниже их ещё нет.
+Для открытого моря можно отдельно включить [пену волн](../testing/water/README.md#пена-на-волнах). В разделе «Боевая система» появились [настройки геймпада](../installer/README.md#геймпад).
 
 ## Проверка сборки
 
-[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758109/artifacts/18486244336) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758109) · [Исходники bf44d49](https://github.com/DevilfrostNad/Spire-Light/tree/bf44d49818911e09f3a851cae165e461d96261f8)
+[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53353958353/artifacts/18487444403) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53353958353) · [Исходники 089cbd6](https://github.com/DevilfrostNad/Spire-Light/tree/089cbd6edb4c88907e7b3c97da37d01a65d0cdf2)
 
 Для скачивания войди в GitHub. Архив Actions хранится ограниченное время. Внутри только EXE и `SHA256SUMS`. После распаковки открой PowerShell в папке с файлами.
 
 ```powershell
 $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
 $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($sha -cne 'cad9766bcbcc9b6729375631075ebf150913b5262a444cd375f0361d7d6e63cc' -or
+if ($sha -cne '816f10b708fd1fdc9e551c8a28f0f750828d39b6e13beb877b654689e7308a7e' -or
     (Get-Content -Raw -LiteralPath SHA256SUMS).TrimEnd() -cne "$sha  $file") {
     throw 'Контрольные суммы не совпали'
 }
@@ -25,7 +25,7 @@ if ($sha -cne 'cad9766bcbcc9b6729375631075ebf150913b5262a444cd375f0361d7d6e63cc'
 
 В отдельной копии на dev.17 загрузили сохранение с Тариса, перенесённое из тестовой копии dev.15. В Classic при 1600 × 900 с TAA после выбора ответа Бастиле диалог продолжился. Хеш слота после выхода не изменился. Движок сохранил заменённые модели головы и куртки Карта и детализировал штатное оружие.
 
-Новый EXE совпал с локальной сборкой по SHA-256. В тесте [отката и повторного запуска](../installer/upgrade_smoke_windows_test.go) использована синтетическая старая установка. Отдельно проверен [переход с Preview 1](field-tests.md#переход-с-preview-1-на-preview-2). У него нет цифровой подписи. На том же коммите прошли [проверки лаунчера и инструментов](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758037) и [сцен](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758043).
+Новый EXE без цифровой подписи совпал с локальной сборкой по SHA-256. В тесте [отката и повторного запуска](../installer/upgrade_smoke_windows_test.go) использована синтетическая старая установка. Отдельно проверен [переход с Preview 1](field-tests.md#переход-с-preview-1-на-preview-2). На том же коммите прошли [проверки лаунчера и инструментов](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53353958406).
 
 В **Тест FPS** можно сравнить три профиля в одной сцене или [подобрать профиль сразу для трёх сцен](../installer/benchmark/README.md#подбор-в-трёх-сценах). Лаунчер ждёт готовности отрисовки перед прогревом. Профиль меняется только после подтверждения.
 
