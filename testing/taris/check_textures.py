@@ -48,15 +48,19 @@ def profile_order(profile, name):
         require(layer["path"] == prefix + layer["name"], "Check mod path.")
 
 
-def state(f, label, mode):
+def validate_scene(f, mode, tick):
     sim, pipes = f["sim"], f["pipelines"]
-    require(sim["module"] == "tar_m02ac" and sim["tick"] == TICKS[label]
+    require(sim["module"] == "tar_m02ac" and sim["tick"] == tick
             and not sim["script_faults"] and not sim["cap_hits"]
             and re.fullmatch("[0-9a-f]{64}", sim["hash"]), "Wrong scene, tick or simulation error.")
     require(pipes["total"] > 0 and pipes["waiting"] == pipes["failed"] == 0
             and f["ui"]["window"] == [960, 540] and not f["ui"]["refusals"], "Capture not ready.")
     modes = {("advanced", "kjk.kotor.classic_rtwp"): "classic", ("ja", None): "ja"}
     require(modes.get((f["duel"]["rules"], f["rtwp"]["mode"])) == mode, "Wrong combat mode.")
+
+
+def state(f, label, mode):
+    validate_scene(f, mode, TICKS[label])
     roster = f["characters"]["roster"]
     if label in ("med", "shop"):
         slot, tag = (3, "tar02_medicaldrd") if label == "med" else (14, "tar02_shopdroid")
@@ -71,7 +75,7 @@ def state(f, label, mode):
             require("vfx/v_bem_drainlife" in fx["held"] and linked, "No live Drain Life beam.")
         if label in ("start", "finish", "s0", "s4"):
             require("vfx/v_bem_drainlife" not in fx["held"] and not linked, "Unexpected live beam.")
-    return sim["hash"]
+    return f["sim"]["hash"]
 
 
 def read_run(folder, profiles, name, mode, drain):
