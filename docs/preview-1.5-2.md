@@ -1,19 +1,19 @@
 # Spire Light 1.5 Preview 2
 
-**[Кандидат с dev.14](../installer/engine/README.md#проверка-архива-dev14) для Windows x64** · [Сборка из исходников](../installer/README.md#сборка-для-разработчиков) · [Выпущенная Preview 1](preview-1.5.md) · [Стабильная 1.3.0](../installer/README.md)
+**[Кандидат с dev.15](../installer/engine/README.md#проверка-архива-dev15) для Windows x64** · [Сборка из исходников](../installer/README.md#сборка-для-разработчиков) · [Выпущенная Preview 1](preview-1.5.md) · [Стабильная 1.3.0](../installer/README.md)
 
 Для одиночной кампании первой KOTOR нужны обе установленные KOTOR. Для режима боя Jedi Academy потребуется также своя копия Jedi Academy. Классический бой доступен отдельно. Пакеты с моделями, перевод и K1R необязательны.
 
 ## Проверка сборки
 
-[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53296502250/artifacts/18464353782) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53296502250) · [Исходники 811f72b](https://github.com/DevilfrostNad/Spire-Light/tree/811f72b130f83970ae91d97f12515eb523177d66)
+[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53298562273/artifacts/18465254256) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53298562273) · [Исходники d355ce9](https://github.com/DevilfrostNad/Spire-Light/tree/d355ce9929e5c9c6feeb14e7396f854a4f3520e2)
 
 Для скачивания войди в GitHub. Архив Actions хранится ограниченное время. Внутри только EXE и `SHA256SUMS`. После распаковки открой PowerShell в папке с файлами.
 
 ```powershell
 $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
 $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($sha -cne 'ce16af82b59fdfc366ed1903ae8f4dd9d9ab8824b9e45f62afaf26b7c0acc116' -or
+if ($sha -cne 'ce0e5118e75804e55c4cb99f91ca53b3210361eecad69cbe5e3dd2c3bd47ee93' -or
     (Get-Content -Raw -LiteralPath SHA256SUMS).TrimEnd() -cne "$sha  $file") {
     throw 'Контрольные суммы не совпали'
 }
@@ -21,7 +21,7 @@ if ($sha -cne 'ce16af82b59fdfc366ed1903ae8f4dd9d9ab8824b9e45f62afaf26b7c0acc116'
 
 Новый EXE совпал с локальной сборкой по SHA-256. В установщике и лаунчере появилась отдельная строка [Жители планет](community-checks.md#жители-планет). В Windows проверили выбор папки и отмену. В обоих случаях галочка сглаживания сохранилась. Для [мантий джедаев](community-checks.md#мантии-джедаев) выбери **Моды → Выбрать модели… → Броня, оружие, дроиды**. В окне **Проверить конфликты** теперь отдельно указаны пакеты на паузе.
 
-В dev.14 при замене только головы сохраняется детализация штатных моделей одежды и других лиц. Если набор меняет одежду, лаунчер приостановит группу **Персонажи и одежда** до отключения набора. Выбор сохраняется. [Восемь проверок с Картом v2 и без него](../installer/engine/README.md#проверка-архива-dev14) охватывают оба режима боя. Для [четырёх новых спутников](community-checks.md#спутники-и-форма-redrob41) открой **Моды → Выбрать модели… → Герой и экипаж**.
+Включи **Графика → Детализация моделей → Персонажи и одежда**. Если мод заменяет одежду, dev.15 продолжает детализировать исходные головы. При замене головы сохраняется детализация исходной одежды. Если мод меняет обе модели, движок сохраняет обе сетки. Базовое сглаживание при замене остаётся на паузе. [12 запусков с Картом](../installer/engine/README.md#проверка-архива-dev15) охватывают Classic и Jedi Academy. Для [четырёх новых спутников](community-checks.md#спутники-и-форма-redrob41) открой **Моды → Выбрать модели… → Герой и экипаж**.
 
 В отдельной игровой копии с этим движком и 12 активными пакетами проверили два сохранения в Classic при 720p с MSAA 4×. Через **Solo → Switch Characters** доступны обе группы. На «Эндар Спайр» дошли до крупного плана Траска после первого ответа героини. На «Эбеновом ястребе» загрузился разговор с Бастилой. При переходе между версиями движок обновил сведения о локациях без добавления, удаления или смещения объектов.
 

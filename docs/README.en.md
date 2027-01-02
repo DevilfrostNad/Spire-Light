@@ -44,7 +44,7 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 
 ## Source builds
 
-**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53296502250) · Manual installation only.
+**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53298562273) · Manual installation only.
 
 Open **Моды → Материалы K1…** to [add up to twelve materials](preview-1.5-2.md#материалы-k1) for the original characters, equipment, droids and instruments. The launcher checks your graphics settings and installed replacements first. You can disable each pack separately. Preview the highlights on [PFHA01’s bangs and skin](preview-1.5-2.md#материал-pfha01) before adding her material. [Trask’s hair mask](../installer/README.md#волосы-траска) adds a highlight at the crown.
 
@@ -54,7 +54,7 @@ The [Republic uniform material pack](../installer/README.md#отделка-ис�
 
 Use **Моды → Из ZIP…** to import one [High Quality Cockpit Skyboxes archive by Sithspecter](community-checks.md#вид-из-кабины). We checked all four sizes at Kashyyyk and seven more destinations with the medium pack. The installer contains no third-party mod files.
 
-The [dev.14 build](../installer/engine/README.md#проверка-архива-dev14) preserves replacement head meshes while refining stock outfits. Both builders support [four more companions from redrob41’s pack](community-checks.md#спутники-и-форма-redrob41), [K1 Jedi robes](community-checks.md#мантии-джедаев) and a separate [planet residents](community-checks.md#жители-планет) option for Bith, Selkath, Yuthura and Dustil. The conflict report now counts active and paused packs separately.
+The [dev.15 build](../installer/engine/README.md#проверка-архива-dev15) refines stock heads and outfits independently. Replacing Carth’s jacket keeps his original face detailed. Replacing both preserves both custom meshes. Both builders support [four more companions from redrob41’s pack](community-checks.md#спутники-и-форма-redrob41), [K1 Jedi robes](community-checks.md#мантии-джедаев) and a separate [planet residents](community-checks.md#жители-планет) option for Bith, Selkath, Yuthura and Dustil. The conflict report now counts active and paused packs separately.
 
 The previous [dev.13 candidate](field-tests.md#кандидат-preview-2-с-dev13) passed dialogue and smoke checks in Classic and Jedi Academy with TAA and FSR Quality. At 120% text scale, the two combat menu labels now fit between their arrows. In Classic, equip a weapon in a hand slot. In Jedi Academy, use [Switch Weapons](../testing/taris/weapons.md#смена-оружия-в-dev10) to swap sets. To change modes, press [F7](field-tests.md#короткое-нажатие-в-dev12) during play or open **Esc → Gameplay → Combat Mode**. The help text follows your key binding. In Equipment, [click an item on the left](../testing/taris/weapons.md#результат-в-dev7) to see its description. Choose OK to confirm or Esc to cancel. The first import shows progress for file checks and voice processing. If the cache cannot be written, [you can retry the import](field-tests.md#восстановление-импорта-в-dev6). We [loaded a dev.6 save](field-tests.md#экипировка-в-окне-dev7), spoke to Trask and changed weapons. The stable and Preview 1 downloads above are unchanged.
 
