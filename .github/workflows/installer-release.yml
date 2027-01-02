@@ -8,12 +8,13 @@ on:
         default: false
   push:
     branches: [main]
-    # Rebuild the test EXE for runtime changes on main. Documentation
-    # and test-only commits do not need a second Windows package.
+    # A fix to the installed EXE smoke test must be able to produce the
+    # previously blocked archive. Other test-only changes skip packaging.
     paths:
       - '.github/workflows/installer-release.yml'
       - 'installer/**/*.go'
       - '!installer/**/*_test.go'
+      - 'installer/ui_flow_windows_test.go'
       - 'installer/**/*.html'
       - 'installer/**/*.wesl'
       - 'installer/mods/**/*.toml'
