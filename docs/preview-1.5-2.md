@@ -6,14 +6,14 @@
 
 ## Проверка сборки
 
-[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53298562273/artifacts/18465254256) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53298562273) · [Исходники d355ce9](https://github.com/DevilfrostNad/Spire-Light/tree/d355ce9929e5c9c6feeb14e7396f854a4f3520e2)
+[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53300806144/artifacts/18466737064) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53300806144) · [Исходники 349e451](https://github.com/DevilfrostNad/Spire-Light/tree/349e451cfddef96deb4a928ad2bfe3a3463cbb43)
 
 Для скачивания войди в GitHub. Архив Actions хранится ограниченное время. Внутри только EXE и `SHA256SUMS`. После распаковки открой PowerShell в папке с файлами.
 
 ```powershell
 $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
 $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($sha -cne 'ce0e5118e75804e55c4cb99f91ca53b3210361eecad69cbe5e3dd2c3bd47ee93' -or
+if ($sha -cne '666ea2dd5eb0a7f6d9f440f8241f6797ca95186ab5e5489eaeea70aac90e5745' -or
     (Get-Content -Raw -LiteralPath SHA256SUMS).TrimEnd() -cne "$sha  $file") {
     throw 'Контрольные суммы не совпали'
 }
@@ -115,6 +115,8 @@ if ($sha -cne 'ce0e5118e75804e55c4cb99f91ca53b3210361eecad69cbe5e3dd2c3bd47ee93'
 В кантине Тариса на dev.15 проверили три ракурса и возврат к первой камере. В восьми парах в Classic и Jedi Academy совпали состояние игры, камера, поза и число активных источников света. Условия проверки — 1280 × 720, Enhanced, MSAA 4× и PBR, без SSR, детализации сеток и колебаний волос. На такте 375 модель смотрела в разные стороны в зависимости от режима боя. Кадры сравнивали внутри каждого режима.
 
 На крупном плане изменение небольшое. В прямоугольнике волос 128 × 92 от (509, 79) в Classic разница превысила 3 из 255 хотя бы в одном канале у 541 пикселя. В Jedi Academy в такой же области от (525, 100) насчитали 23 пикселя. На лбу максимальная разница составила 1 и 2 соответственно. Отдельные отличия видны и на контурах вне волос, поэтому всю разницу между кадрами приписать рельефу нельзя.
+
+В отдельной копии лаунчера в Windows обновили маску 0.1.0 через **Моды → До и после**. Сохранились порядок пакетов и профиль из 12 материалов. В Classic загрузили сюжетное сохранение на Тарисе, выбрали первый ответ, проверили крупные планы Бастилы и Карта и выход из игры. Журнал подтвердил работу материалов волос, глаз и маски головы Карта. В профиле с детализацией голова получила 490 дополнительных вершин, куртка — 570.
 
 **Исходная проверка 0.1.0**
 

@@ -44,13 +44,13 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 
 ## Source builds
 
-**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53298562273) · Manual installation only.
+**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53300806144) · Manual installation only.
 
 Open **Моды → Материалы K1…** to [add up to twelve materials](preview-1.5-2.md#материалы-k1) for the original characters, equipment, droids and instruments. The launcher checks your graphics settings and installed replacements first. You can disable each pack separately. Preview the highlights on [PFHA01’s bangs and skin](preview-1.5-2.md#материал-pfha01) before adding her material. [Trask’s hair mask](../installer/README.md#волосы-траска) adds a highlight at the crown.
 
 The launcher offers separate speech and eyelid options for imported heads. Two optional lighting packs cover the Great Walkway and Upper Shadowlands on Kashyyyk. The [Sith armour material](../installer/README.md#броня-ситхов) in `main` targets the original third texture variant. The optional [war droid finish](preview-1.5-2.md#боевые-дроиды-дантуина) changes reflections on Dantooine’s guards while preserving their original paint and wear.
 
-The [Republic uniform material pack](../installer/README.md#отделка-исходной-формы) adds separate finishes for the shoulder trim, belt and cuffs on the original male uniform. Carth’s original head has an [optional hair mask](../installer/README.md#маска-волос-карта). Use **Моды → Окружение** to add distant haze to the Valley of the Dark Lords or the Dune Sea independently. **До и после** compares Carth’s original head with a [locally installed community model](community-checks.md#голова-карта) and highlights differences between the two frames.
+The [Republic uniform material pack](../installer/README.md#отделка-исходной-формы) adds separate finishes for the shoulder trim, belt and cuffs on the original male uniform. Carth’s original head has an [optional hair mask and normal map](../installer/README.md#маска-волос-карта). Upgrade the original mask separately via **Моды → До и после → Обновить волосы Карта**. Use **Моды → Окружение** to add distant haze to the Valley of the Dark Lords or the Dune Sea independently. **До и после** compares Carth’s original head with a [locally installed community model](community-checks.md#голова-карта) and highlights differences between the two frames.
 
 Use **Моды → Из ZIP…** to import one [High Quality Cockpit Skyboxes archive by Sithspecter](community-checks.md#вид-из-кабины). We checked all four sizes at Kashyyyk and seven more destinations with the medium pack. The installer contains no third-party mod files.
 
