@@ -1,0 +1,204 @@
+diff --git a/crates/game/src/cast.rs b/crates/game/src/cast.rs
+--- a/crates/game/src/cast.rs
++++ b/crates/game/src/cast.rs
+@@ -5227,3 +5227,3 @@
+         if let Look::Retargeted { gait: bound, .. } = &mut look {
+-            *bound = gait.map(|clips| crate::gait::Gait::bound(placed, &clips, &nodes));
++            *bound = gait.map(|clips| crate::gait::Gait::bound(placed, &clips, &nodes, scene.game));
+         }
+diff --git a/crates/game/src/gait.rs b/crates/game/src/gait.rs
+--- a/crates/game/src/gait.rs
++++ b/crates/game/src/gait.rs
+@@ -209 +209,37 @@
++// In a three-way interruption two old clips can both lose a full step
++// while only one gains it. Once native clips have fully covered the JA
++// pose, keep that coverage across native changes. Keep the last divisor
++// on a real handoff so JA returns from the pose actually on screen.
++struct SpireFade {
++    full: bool,
++    divisor: f32,
++}
++
++impl SpireFade {
++    const START: Self = Self {
++        full: false,
++        divisor: 1.0,
++    };
++
++    fn advance(&mut self, found: bool, layers: &[Layer]) {
++        if layers.is_empty() {
++            *self = Self::START;
++        } else if !found {
++            self.full = false;
++        } else {
++            let total: f32 = layers.iter().map(|layer| smoothstep(layer.weight)).sum();
++            if self.full || total >= self.divisor {
++                if self.divisor >= 0.999 && total < 0.999 {
++                    bevy::log::debug!(
++                        "Spire Light gait overlap layers={} native={total:.6}",
++                        layers.len()
++                    );
++                }
++                self.full = true;
++                self.divisor = total.clamp(f32::EPSILON, 1.0);
++            }
++        }
++    }
++}
++
+ /// A body's gait: its own clips bound to its nodes, and the clips it shows
+@@ -216,2 +252,3 @@
+     layers: Vec<Layer>,
++    spire: Option<SpireFade>,
+     /// The fade under way: the name of the clip it fades in (none when JA's
+@@ -234,2 +271,3 @@
+         nodes: &[bevy::prelude::Entity],
++        game: Option<vfs::Game>,
+     ) -> Box<Gait> {
+@@ -239,3 +277,11 @@
+         });
+-        Box::new(Gait::new(bound, clips.strides))
++        let mut gait = Gait::new(bound, clips.strides);
++        let switch = std::env::var("KJK_SPIRE_TRANSITIONS").ok();
++        gait.spire_transitions(game, switch.as_deref());
++        Box::new(gait)
++    }
++
++    pub(crate) fn spire_transitions(&mut self, game: Option<vfs::Game>, switch: Option<&str>) {
++        self.spire = (game == Some(vfs::Game::Kotor1) && switch == Some("on"))
++            .then_some(SpireFade::START);
+     }
+@@ -247,2 +293,3 @@
+             layers: Vec::new(),
++            spire: None,
+             fade: None,
+@@ -321,2 +368,6 @@
+         let shown = kept_shown;
++        // A missing binding takes the same exit as a genuine JA action.
++        if let Some(fade) = &mut self.spire {
++            fade.advance(shown.is_some(), &self.layers);
++        }
+         let still_active = !self.layers.is_empty();
+@@ -476,3 +527,4 @@
+             .sum();
+-        let mut laid = (1.0 - total).max(0.0);
++        let divisor = self.spire.as_ref().map_or(1.0, |fade| fade.divisor);
++        let mut laid = (divisor - total).max(0.0);
+         let mut shown = Vec::new();
+diff --git a/crates/game/src/gait_probes.rs b/crates/game/src/gait_probes.rs
+--- a/crates/game/src/gait_probes.rs
++++ b/crates/game/src/gait_probes.rs
+@@ -369,3 +369,113 @@
+         format!("weights {seen:?}, wanted {wanted:?}"),
+     )
+ }
++
++#[cfg(test)]
++mod spire_transitions {
++    use super::*;
++    use sim::motion::Anim;
++    use vfs::Game;
++
++    fn sample(body: &mut Gait, ms: f64, role: Option<usize>) -> f32 {
++        let motion = Motion {
++            speed: match role {
++                Some(gait::WALK) => 1.5,
++                Some(gait::RUN) => RUN_MPS,
++                _ => 0.0,
++            },
++            travel: 0.0,
++            legs: 0.0,
++        };
++        body.follow(role, motion, true, ms, &mut Vec::new());
++        // As in cast::place before any action overlays.
++        body.shown().iter().map(|(_, _, w)| 1.0 - *w).product()
++    }
++
++    fn near(actual: f32, expected: f32) {
++        assert!((actual - expected).abs() < 1e-5, "{actual} != {expected}");
++    }
++
++    fn interrupted(body: &mut Gait) -> f32 {
++        let own = |anim| gait::of_body(anim, anim);
++        near(sample(body, 0.0, own(Anim::BOTH_STAND1)), 1.0);
++        near(sample(body, 125.0, own(Anim::BOTH_STAND1)), 0.5);
++        near(sample(body, 250.0, own(Anim::BOTH_STAND1)), 0.0);
++        near(sample(body, 375.0, own(Anim::BOTH_WALK1)), 0.0);
++        let under = sample(body, 437.5, own(Anim::BOTH_RUN1));
++        for name in gait::NAMES {
++            near(weight_of(body, name), 0.25);
++        }
++        under
++    }
++
++    #[test]
++    fn only_k1_opt_in_covers_the_interruption() {
++        let mut stock = plain_gait();
++        near(interrupted(&mut stock), 0.53125);
++        for (game, switch, expected) in [
++            (Some(Game::Kotor1), None, 0.53125),
++            (Some(Game::Kotor1), Some("off"), 0.53125),
++            (Some(Game::Kotor2), Some("on"), 0.53125),
++            (None, Some("on"), 0.53125),
++            (Some(Game::Kotor1), Some("on"), 0.0),
++        ] {
++            let mut body = plain_gait();
++            body.spire_transitions(game, switch);
++            near(interrupted(&mut body), expected);
++            for name in gait::NAMES {
++                assert_eq!(at_of(&body, name), at_of(&stock, name));
++            }
++            near(sample(&mut body, 625.0, Some(gait::RUN)), 0.0);
++        }
++    }
++
++    #[test]
++    fn incomplete_native_entry_keeps_the_ja_pose_underneath() {
++        let mut body = plain_gait();
++        body.spire_transitions(Some(Game::Kotor1), Some("on"));
++        let mut stock = plain_gait();
++        for (ms, role) in [
++            (0.0, gait::PAUSE),
++            (125.0, gait::PAUSE),
++            (187.5, gait::WALK),
++            (218.75, gait::RUN),
++            (468.75, gait::RUN),
++        ] {
++            let from = sample(&mut stock, ms, Some(role));
++            near(sample(&mut body, ms, Some(role)), from);
++        }
++    }
++
++    #[test]
++    fn real_handoff_after_interruption_releases_and_resets() {
++        let mut body = plain_gait();
++        body.spire_transitions(Some(Game::Kotor1), Some("on"));
++        near(interrupted(&mut body), 0.0);
++        let back = gait::of_body(Anim::BOTH_WALKBACK1, Anim::BOTH_WALKBACK1);
++        assert!(back.is_none());
++        near(sample(&mut body, 437.5, back), 0.0);
++        near(sample(&mut body, 468.75, back), 0.725);
++        near(sample(&mut body, 500.0, back), 1.0);
++        assert!(body.shown().is_empty());
++        near(sample(&mut body, 625.0, Some(gait::WALK)), 0.5);
++        near(sample(&mut body, 750.0, Some(gait::WALK)), 0.0);
++        near(sample(&mut body, 875.0, back), 0.5);
++        near(sample(&mut body, 1000.0, back), 1.0);
++    }
++
++    #[test]
++    fn missing_run_is_a_handoff_even_with_a_requested_role() {
++        let mut body = Gait::new(
++            [Some(clip("pause1", 2.0)), Some(clip("walk", 1.2)), None],
++            [1.5, 4.0],
++        );
++        body.spire_transitions(Some(Game::Kotor1), Some("on"));
++        sample(&mut body, 0.0, Some(gait::PAUSE));
++        sample(&mut body, 250.0, Some(gait::PAUSE));
++        sample(&mut body, 375.0, Some(gait::WALK));
++        near(sample(&mut body, 437.5, Some(gait::RUN)), 0.6875);
++        near(sample(&mut body, 500.0, Some(gait::RUN)), 1.0);
++        assert!(body.shown().is_empty());
++        near(sample(&mut body, 625.0, Some(gait::PAUSE)), 0.5);
++    }
++}

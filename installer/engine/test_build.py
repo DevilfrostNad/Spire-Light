@@ -1,5 +1,7 @@
 """Offline checks for packaging. Tests never run the synthetic PE header."""
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+import io
 import json
 from pathlib import Path
 import struct
@@ -120,9 +122,61 @@ class WindowsPlayer(unittest.TestCase):
         build.pack(self.stage, self.home / "dev16.zip", combined=True)
         baseline = json.loads((self.stage / build.FILES[-1]).read_bytes())
         self.assertNotIn("clip_catalog_sha256", baseline)
+        self.assertNotIn("transitions_sha256", baseline)
         build.pack(self.stage, self.home / "dev17.zip", combined=True, clips=True)
         experimental = json.loads((self.stage / build.FILES[-1]).read_bytes())
         self.assertEqual(experimental, dict(baseline, spire="1.3.0-dev.17", clip_catalog_sha256=build.CLIP_SHA))
+
+    def test_transition_patch_follows_catalog_and_is_pinned(self):
+        data = build.TRANSITIONS.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(data).hexdigest(), build.TRANSITIONS_SHA)
+        self.assertNotIn("probes", build.FEATURES[-1].split(","))
+        with patch.object(build, "checkout"), patch.object(build, "apply_checked") as apply:
+            build.checkout_combined(self.home, transitions=True)
+            self.assertEqual([x.args[1:3] for x in apply.call_args_list[-3:]], [
+                (build.STOCK_GEAR, build.STOCK_GEAR_SHA),
+                (build.CLIP_CATALOG, build.CLIP_SHA),
+                (build.TRANSITIONS, build.TRANSITIONS_SHA),
+            ])
+        with self.assertRaisesRegex(ValueError, "combined"):
+            build.pack(self.stage, self.home / "invalid.zip", transitions=True)
+        edited = self.home / "edited.patch"
+        edited.write_bytes(data + b"\n")
+        with patch.object(build.subprocess, "run") as git:
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                build.apply_checked(self.home, edited, build.TRANSITIONS_SHA, "transitions")
+            git.assert_not_called()
+
+    def test_player_commands_match_checkout_manifest_and_checksum(self):
+        def fake_compile(source, stage):
+            for path in self.stage.iterdir():
+                (stage / path.name).write_bytes(path.read_bytes())
+
+        with (patch.object(build.sys, "platform", "win32"),
+              patch.object(build, "checkout_combined") as checkout,
+              patch.object(build, "compile_player", fake_compile),
+              patch.object(build, "smoke"), redirect_stdout(io.StringIO())):
+            for flags, version in [([], 16), (["--clip-catalog"], 17), (["--transitions"], 18)]:
+                out = self.home / f"dev{version}.zip"
+                with patch.object(build.sys, "argv", ["build.py", *flags, "--out", str(out)]):
+                    build.main()
+                self.assertEqual(checkout.call_args.kwargs, dict(clips=version == 17, transitions=version == 18))
+                with zipfile.ZipFile(out) as archive:
+                    doc = json.loads(archive.read("SPIRE-ENGINE.json"))
+                if version == 16:
+                    expected = doc.copy()
+                if version == 17:
+                    expected["clip_catalog_sha256"] = build.CLIP_SHA
+                if version == 18:
+                    expected["transitions_sha256"] = build.TRANSITIONS_SHA
+                self.assertEqual(doc, dict(expected, spire=f"1.3.0-dev.{version}"))
+                self.assertEqual(out.with_suffix(".zip.sha256").read_text(),
+                                 f"{build.sha(out)}  {out.name}\n")
+            with (patch.object(build.sys, "argv", ["build.py", "--out", "ambiguous.zip",
+                                                   "--clip-catalog", "--transitions"]),
+                  redirect_stderr(io.StringIO()), self.assertRaises(SystemExit)):
+                build.main()
+            self.assertEqual(checkout.call_count, 3)
 
     def test_modified_edges_rejected_before_application(self):
         path = self.home / "edited.patch"
