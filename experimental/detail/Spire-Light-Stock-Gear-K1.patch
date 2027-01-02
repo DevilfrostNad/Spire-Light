@@ -1,0 +1,377 @@
+diff --git a/crates/game/src/armory.rs b/crates/game/src/armory.rs
+--- a/crates/game/src/armory.rs
++++ b/crates/game/src/armory.rs
+@@ -271,7 +271,10 @@
+             return;
+         }
+         self.failed.clear();
+-        if let Ok(mut cache) = self.cache.lock() {
++        if viewer::stock_weapons_only() {
++            // An old loading task must not refill the new module's cache.
++            self.cache = Arc::default();
++        } else if let Ok(mut cache) = self.cache.lock() {
+             cache.clear();
+         }
+     }
+@@ -296,9 +299,9 @@
+         Some(AsyncComputeTaskPool::get().spawn(async move {
+             let started = Instant::now();
+             let resolver = resources.get().ok_or("no resources")?;
+-            let found = {
++            let (found, stock) = {
+                 let mut cache = cache.lock().map_err(|_| "the model cache lock")?;
+-                weapons::sheet_models(&resolver, &mut cache, &sheet, &worn)?
++                weapons::scene_sheet_models(&resolver, &mut cache, &sheet, &worn)?
+             };
+             if found.iter().all(Option::is_none) && sheet.weapons.iter().any(Option::is_some) {
+                 return Err(format!("no weapon model ({worn:?})"));
+@@ -311,7 +314,7 @@
+             });
+             let mut blades = Vec::new();
+             let arms = viewer::arm_for_scene(
+-                show_detail.then_some(resolver.game),
++                (show_detail.then_some(resolver.game), stock),
+                 &mut models,
+                 &mut blades,
+                 slots,
+diff --git a/crates/game/src/made.rs b/crates/game/src/made.rs
+--- a/crates/game/src/made.rs
++++ b/crates/game/src/made.rs
+@@ -577,7 +577,7 @@
+             };
+             let (mut blades, mut notes) = (Vec::new(), Vec::new());
+             let arms = viewer::arm_for_scene(
+-                (!view.hologram).then_some(resolver.game),
++                ((!view.hologram).then_some(resolver.game), view.stock_weapons),
+                 &mut models,
+                 &mut blades,
+                 view.weapons,
+diff --git a/crates/game/src/play.rs b/crates/game/src/play.rs
+--- a/crates/game/src/play.rs
++++ b/crates/game/src/play.rs
+@@ -325,6 +325,8 @@
+ pub struct BodyScene {
+     /// Each seat's models and its weapons among them, as the run loaded.
+     pub models: Vec<SeatModels>,
++    // Redressing reuses these same two weapon models for each seat.
++    pub(crate) stock_weapons: [Option<u64>; 2],
+     pub seats: u8,
+     /// With every saber shader the blades may use.
+     pub textures: BTreeMap<String, TextureIr>,
+@@ -473,7 +475,7 @@
+     let mut arms = BTreeMap::new();
+     for view in &creature_views {
+         let held = viewer::arm_for_scene(
+-            if view.hologram { None } else { game },
++            (if view.hologram { None } else { game }, view.stock_weapons),
+             &mut models,
+             &mut blades,
+             view.weapons,
+@@ -487,7 +489,7 @@
+     let seated = place_seats(&mut models, &body.models, &dressed, body.seats);
+     for (seat, (first, held, seat_sabers)) in (0..).zip(seated) {
+         let held = viewer::arm_for_scene(
+-            game,
++            (game, body.stock_weapons),
+             &mut models,
+             &mut blades,
+             held,
+@@ -1006,9 +1008,9 @@
+         .get()
+         .ok_or_else(|| base.err().unwrap_or_else(String::new));
+     let mut cache = BTreeMap::new();
+-    let weapon_models = timed("weapons", || match &resolver {
+-        Ok(resolver) => weapons::sheet_models(resolver, &mut cache, &options.sheet, &[None, None]),
+-        Err(_) => Ok([None, None]),
++    let (weapon_models, stock_weapons) = timed("weapons", || match &resolver {
++        Ok(resolver) => weapons::scene_sheet_models(resolver, &mut cache, &options.sheet, &[None, None]),
++        Err(_) => Ok(([None, None], [None; 2])),
+     })?;
+     if let Some(recording) = replay {
+         recording.check_level(&stage.level).map_err(|error| {
+@@ -1257,6 +1259,7 @@
+     let label: Vec<&str> = wears.iter().map(|wear| wear.body.as_str()).collect();
+     let body = BodyScene {
+         models: seat_models,
++        stock_weapons,
+         seats,
+         textures,
+         missing,
+diff --git a/crates/game/src/viewer.rs b/crates/game/src/viewer.rs
+--- a/crates/game/src/viewer.rs
++++ b/crates/game/src/viewer.rs
+@@ -30,6 +30,27 @@
+ use crate::weapons::{Arms, Owner};
+ 
+ mod spire_models;
++pub(crate) use spire_models::stock_weapons_only;
++
++fn spire_stock_pair(resolver: &Resolver, name: &str) -> bool {
++    let origin = |kind| {
++        resolver.find(name, kind).map(|file| {
++            (file.layer.rank, file.layer.name.as_str())
++        })
++    };
++    spire_models::stock_head_pair(origin(ResType::MDL), origin(ResType::MDX))
++}
++
++pub(crate) fn spire_weapon_id(resolver: &Resolver, name: &str, ir: &ModelIr) -> Option<u64> {
++    if resolver.game != Game::Kotor1 || !stock_weapons_only() {
++        return None;
++    }
++    let id = spire_models::stock_weapon_id(name, ir, |key| spire_stock_pair(resolver, key));
++    if id.is_none() {
++        bevy::log::info!("Spire Light preserved weapon {name} source=external-or-unknown");
++    }
++    id
++}
+ 
+ fn spire_refine(
+     model: &mut ModelIr,
+@@ -67,15 +88,12 @@
+     };
+     // Use the resource requested by this wardrobe, not the name inside
+     // the MDL. Resolve the two components independently for each model.
+-    let stock_pair = |name: &str| {
+-        let origin = |kind| {
+-            resolver.find(name, kind).map(|file| {
+-                (file.layer.rank, file.layer.name.as_str())
+-            })
+-        };
+-        spire_models::stock_head_pair(origin(ResType::MDL), origin(ResType::MDX))
+-    };
+-    let keep_body = spire_models::stock_bodies_only() && !stock_pair(body_name);
++    let stock_pair = |name: &str| spire_stock_pair(resolver, name);
++    let keep_body = spire_models::stock_bodies_only()
++        && (spire_models::enabled(DetailKind::Body)
++            || spire_models::enabled(DetailKind::Droid)
++            || *MODE != Mode::Off)
++        && !stock_pair(body_name);
+     let body = &mut placed.ir;
+     let locks = loose.and_then(|m| m.hair.as_ref());
+     let sheet = loose.and_then(|m| m.sheet());
+@@ -84,8 +102,11 @@
+     let simulated = |mesh, node| locked(node) || sheet.is_some_and(|s| s.meshes.contains(&mesh));
+     if let Some(head) = rest.first_mut().filter(|model| model.envmap.is_some()) {
+         let head = &mut head.ir;
++        let keep_head = spire_models::stock_heads_only()
++            && (spire_models::people_enabled() || *MODE != Mode::Off)
++            && !head_name.is_some_and(stock_pair);
+         if spire_models::people_enabled() {
+-            if spire_models::stock_heads_only() && !head_name.is_some_and(stock_pair) {
++            if keep_head {
+                 bevy::log::info!("Spire Light preserved head {} source=external-or-unknown", head.name);
+             } else {
+                 // loose_wear inserts one root between the body and the head.
+@@ -95,9 +116,9 @@
+         } else if *MODE != Mode::Off && asset_ja::rig::is_humanoid(body) {
+             let counts = spire_models::apply(*MODE, body, head, |on_head, mesh, combined| {
+                 if on_head {
+-                    locked(combined)
++                    keep_head || locked(combined)
+                 } else {
+-                    simulated(mesh, combined)
++                    keep_body || simulated(mesh, combined)
+                 }
+             });
+             if counts != [0; 3] {
+@@ -127,7 +148,7 @@
+ /// Only refine the placed weapon left by arm(). A replacement Jedi Academy
+ /// hilt keeps the KOTOR name but has a different ModelIr identity.
+ pub(crate) fn arm_for_scene(
+-    game: Option<Game>,
++    (game, stock): (Option<Game>, [Option<u64>; 2]),
+     models: &mut [Placed],
+     blades: &mut Vec<BladeSpec>,
+     slots: [Option<usize>; 2],
+@@ -138,18 +159,18 @@
+     use spire_models::DetailKind;
+ 
+     let originals = if game == Some(Game::Kotor1) && spire_models::enabled(DetailKind::Weapon) {
+-        slots.map(|slot| {
+-            let index = slot?;
++        [0, 1].map(|hand| {
++            let index = slots[hand]?;
+             let id = models.get(index)?.ir.id;
+-            (id != 0).then_some((index, id))
++            (id != 0).then_some((index, id, stock[hand]))
+         })
+     } else {
+         [None; 2]
+     };
+     let arms = crate::weapons::arm(models, blades, slots, lightsabers, sabers, notes);
+-    for (index, id) in originals.into_iter().flatten() {
++    for (index, id, source) in originals.into_iter().flatten() {
+         let ir = &mut models[index].ir;
+-        if ir.id == id {
++        if spire_models::same_weapon(id, ir.id, source) {
+             spire_refine(ir, DetailKind::Weapon, |_, _| false);
+         }
+     }
+@@ -705,6 +726,7 @@
+     pub clips: CreatureClips,
+     /// The models of the weapons in its right and left weapon slots.
+     pub weapons: [Option<usize>; 2],
++    pub(crate) stock_weapons: [Option<u64>; 2],
+     /// Whether each weapon slot holds a lightsaber, `None` when that is not
+     /// known (`weapons::arm`).
+     pub weapon_sabers: [Option<bool>; 2],
+@@ -6486,8 +6508,9 @@
+             );
+         }
+         let mut held = [None; 2];
++        let mut stock_weapons = [None; 2];
+         for (slot, weapon, node, world) in weapons {
+-            match load_weapon_model(loaded, resolver, &weapon)? {
++            match scene_weapon(loaded, resolver, &weapon, &mut stock_weapons[slot])? {
+                 Some(ir) => {
+                     held[slot] = Some(models.len());
+                     models.push(Placed {
+@@ -6518,6 +6541,7 @@
+             humanoid,
+             clips,
+             weapons: held,
++            stock_weapons,
+             weapon_sabers: look.weapon_sabers,
+             cry,
+             sound_set: look.sound_set,
+@@ -6722,10 +6746,20 @@
+     resolver: &Resolver,
+     name: &str,
+ ) -> Result<Option<ModelIr>, String> {
++    scene_weapon(loaded, resolver, name, &mut None)
++}
++
++fn scene_weapon(
++    loaded: &mut BTreeMap<String, Option<ModelIr>>,
++    resolver: &Resolver,
++    name: &str,
++    stock: &mut Option<u64>,
++) -> Result<Option<ModelIr>, String> {
+     let explicit_null = name.to_ascii_lowercase().starts_with("g_w_null");
+     if let Some(ir) = cached(loaded, resolver, name)?
+         && (!ir.meshes.is_empty() || explicit_null)
+     {
++        *stock = spire_weapon_id(resolver, name, &ir);
+         return Ok(Some(ir));
+     }
+     let Some(fallback) = weapon_fallback_name(name) else {
+@@ -6737,7 +6771,9 @@
+         fallback = %fallback,
+         "equipped weapon model missing or has no meshes; falling back to default variation"
+     );
+-    Ok(cached(loaded, resolver, &fallback)?.filter(|ir| !ir.meshes.is_empty()))
++    let ir = cached(loaded, resolver, &fallback)?.filter(|ir| !ir.meshes.is_empty());
++    *stock = ir.as_ref().and_then(|ir| spire_weapon_id(resolver, &fallback, ir));
++    Ok(ir)
+ }
+ 
+ pub fn cached(
+diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
+--- a/crates/game/src/viewer/spire_models.rs
++++ b/crates/game/src/viewer/spire_models.rs
+@@ -323,6 +323,7 @@
+     people: bool,
+     stock_heads: bool,
+     stock_bodies: bool,
++    stock_only: bool,
+     armor: bool,
+     weapons: bool,
+     droids: bool,
+@@ -332,7 +333,15 @@
+     fn parse(value: &str) -> Self {
+         let mut d = Self::default();
+         for token in value.split(',') {
++            if d.stock_only {
++                return Self::default(); // stock-only must be last
++            }
+             let item = match token {
++                "stock-only" if !d.stock_heads && (d.people || d.armor || d.weapons || d.droids) => {
++                    d.stock_heads = true;
++                    d.stock_bodies = true;
++                    &mut d.stock_only
++                }
+                 "people" | "people-stock-heads" | "people-stock-only" => {
+                     d.stock_heads = token != "people";
+                     d.stock_bodies = token == "people-stock-only";
+@@ -366,6 +375,24 @@
+ 
+ pub(crate) fn stock_bodies_only() -> bool {
+     DETAIL.stock_bodies
++}
++
++pub(crate) fn stock_weapons_only() -> bool {
++    DETAIL.stock_only && DETAIL.weapons
++}
++
++// Remember the identity of the requested resource, not the name stored in
++// its header. A later hands or hilt replacement must match that identity.
++pub(crate) fn stock_weapon_id(
++    name: &str,
++    ir: &ModelIr,
++    stock_pair: impl FnOnce(&str) -> bool,
++) -> Option<u64> {
++    (stock_weapons_only() && ir.id != 0 && stock_pair(name)).then_some(ir.id)
++}
++
++pub(crate) fn same_weapon(before: u64, after: u64, stock: Option<u64>) -> bool {
++    before != 0 && before == after && (!stock_weapons_only() || stock == Some(before))
+ }
+ 
+ // The two character creation RIMs also supply original player assets.
+diff --git a/crates/game/src/weapons.rs b/crates/game/src/weapons.rs
+--- a/crates/game/src/weapons.rs
++++ b/crates/game/src/weapons.rs
+@@ -2062,8 +2062,19 @@
+     sheet: &Sheet,
+     worn: &[Option<String>; 2],
+ ) -> Result<[Option<ModelIr>; 2], String> {
++    scene_sheet_models(resolver, cache, sheet, worn).map(|(models, _)| models)
++}
++
++// Record the resource that actually loaded in each hand, including fallback.
++pub(crate) fn scene_sheet_models(
++    resolver: &Resolver,
++    cache: &mut BTreeMap<String, Option<ModelIr>>,
++    sheet: &Sheet,
++    worn: &[Option<String>; 2],
++) -> Result<([Option<ModelIr>; 2], [Option<u64>; 2]), String> {
+     let source = viewer::ResolverSource(resolver);
+     let mut models = [None, None];
++    let mut stock = [None; 2];
+     for (slot, weapon) in sheet.weapons.iter().enumerate() {
+         let Some(weapon) = weapon else {
+             continue;
+@@ -2079,7 +2090,10 @@
+         let mut loaded = None;
+         if let Some(name) = &preferred {
+             match viewer::cached(cache, resolver, name) {
+-                Ok(Some(ir)) if !ir.meshes.is_empty() || explicit_null => loaded = Some(ir),
++                Ok(Some(ir)) if !ir.meshes.is_empty() || explicit_null => {
++                    stock[slot] = viewer::spire_weapon_id(resolver, name, &ir);
++                    loaded = Some(ir);
++                }
+                 Ok(Some(_)) => {
+                     warn!(
+                         target: "armory",
+@@ -2115,7 +2129,10 @@
+             && preferred.as_deref() != Some(default_name.as_str())
+         {
+             match viewer::cached(cache, resolver, &default_name) {
+-                Ok(Some(ir)) => loaded = Some(ir),
++                Ok(Some(ir)) => {
++                    stock[slot] = viewer::spire_weapon_id(resolver, &default_name, &ir);
++                    loaded = Some(ir);
++                }
+                 Ok(None) => {
+                     warn!(
+                         target: "armory",
+@@ -2139,7 +2156,7 @@
+         }
+         models[slot] = loaded;
+     }
+-    Ok(models)
++    Ok((models, stock))
+ }
+ 
+ /// The KOTOR weapon nodes of the right and left hands.

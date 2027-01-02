@@ -65,7 +65,8 @@ class WindowsPlayer(unittest.TestCase):
                              (build.TAP, build.TAP_SHA),
                              (build.ARROWS, build.ARROWS_SHA),
                              (build.STOCK_HEADS, build.STOCK_HEADS_SHA),
-                             (build.STOCK_PEOPLE, build.STOCK_PEOPLE_SHA)]:
+                             (build.STOCK_PEOPLE, build.STOCK_PEOPLE_SHA),
+                             (build.STOCK_GEAR, build.STOCK_GEAR_SHA)]:
             self.assertEqual(hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest(), digest)
         with patch.object(build, "checkout") as baseline, patch.object(build, "apply_checked") as apply:
             build.checkout_combined(self.home)
@@ -81,11 +82,13 @@ class WindowsPlayer(unittest.TestCase):
                               (build.TAP, build.TAP_SHA),
                               (build.ARROWS, build.ARROWS_SHA),
                               (build.STOCK_HEADS, build.STOCK_HEADS_SHA),
-                              (build.STOCK_PEOPLE, build.STOCK_PEOPLE_SHA)])
+                              (build.STOCK_PEOPLE, build.STOCK_PEOPLE_SHA),
+                              (build.STOCK_GEAR, build.STOCK_GEAR_SHA)])
         self.assertNotIn("checks", build.FEATURES[-1].split(","))
         build.pack(self.stage, self.home / "combo.zip", combined=True)
         doc = json.loads((self.stage / build.FILES[-1]).read_bytes())
-        self.assertEqual(doc["spire"], "1.3.0-dev.15")
+        self.assertEqual(doc["spire"], "1.3.0-dev.16")
+        self.assertEqual(doc["stock_gear_sha256"], build.STOCK_GEAR_SHA)
         self.assertEqual(doc["stock_people_sha256"], build.STOCK_PEOPLE_SHA)
         self.assertEqual(doc["stock_heads_sha256"], build.STOCK_HEADS_SHA)
         self.assertEqual(doc["arrows_sha256"], build.ARROWS_SHA)

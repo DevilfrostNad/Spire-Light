@@ -71,6 +71,8 @@ fn main() {
         return;
     }
     let mask: u8 = std::env::args().nth(1).unwrap().parse().unwrap();
+    #[cfg(feature = "stock-gear")]
+    gear_check::check(mask);
     #[cfg(feature = "stock-people")]
     assert_eq!(spire_models::stock_bodies_only(), mask & 32 != 0);
     #[cfg(feature = "stock-heads")]
@@ -192,5 +194,130 @@ fn main() {
             _ => m.uv2.truncate(3),
         }
         assert_eq!(trial(&mut gun, Weapon), 0, "case {case}");
+    }
+}
+
+// The two paths below are absolute in the viewer's source.
+#[cfg(feature = "stock-gear")]
+use gear_check::{loose_parts, weapons};
+
+#[cfg(feature = "stock-gear")]
+mod gear_check {
+    use super::{ModelIr, curved, pair, spire_models};
+    use std::sync::LazyLock;
+    use vfs::resolver::Rank;
+
+    #[derive(Clone, Copy, PartialEq)]
+    enum Game { Kotor1, Kotor2 }
+    enum ResType { MDL, MDX }
+    struct Layer { rank: Rank, name: String }
+    struct File { layer: Layer }
+    struct Resolver { game: Game, original: File, external: File }
+
+    impl Resolver {
+        fn find(&self, name: &str, part: ResType) -> Option<&File> {
+            use ResType::*;
+            match (name, part) {
+                ("stock", _) | ("mod-mdl", MDX) | ("mod-mdx", MDL) => Some(&self.original),
+                ("mod-mdl", MDL) | ("mod-mdx", MDX) => Some(&self.external),
+                _ => None,
+            }
+        }
+    }
+
+    struct Placed { ir: ModelIr, envmap: Option<()> }
+    type BladeSpec = ();
+    type Arms = ();
+    pub(crate) mod weapons {
+        pub struct Sabers;
+        // Simulate JA replacing the first hilt but retaining its KOTOR name.
+        pub(super) fn arm(
+            models: &mut [super::Placed], _: &mut Vec<()>, _: [Option<usize>; 2],
+            sabers: [Option<bool>; 2], _: &Sabers, _: &mut Vec<String>,
+        ) {
+            if sabers[0] == Some(true) {
+                models[0].ir.id = 99;
+            }
+        }
+    }
+    pub(crate) mod loose_parts {
+        pub struct Lock { pub mesh_node: usize }
+        pub struct Hair { pub locks: Vec<Lock> }
+        pub struct Sheet { pub meshes: Vec<usize> }
+        pub struct Model { pub hair: Option<Hair> }
+        impl Model {
+            pub fn sheet(&self) -> Option<&Sheet> { None }
+        }
+    }
+    mod asset_ja {
+        pub mod rig {
+            pub fn is_humanoid(_: &crate::ModelIr) -> bool { true }
+        }
+    }
+    include!("gear.rs");
+
+    fn grew(model: &Placed) -> bool {
+        model.ir.meshes[0].positions.len() > 4
+    }
+
+    pub(super) fn check(mask: u8) {
+        let resolver = Resolver {
+            game: Game::Kotor1,
+            original: File { layer: Layer { rank: Rank::Key, name: "chitin.key".into() } },
+            external: File { layer: Layer { rank: Rank::Directory, name: "Override".into() } },
+        };
+        let stock_only = mask & 64 != 0;
+        let armed = mask & 4 != 0;
+        assert_eq!(stock_weapons_only(), stock_only && armed);
+        // Requested names intentionally differ from the internal MDL names.
+        for request in ["stock", "mod-mdl", "mod-mdx", "missing"] {
+            let original = request == "stock";
+            let refine_body = original || mask & 32 == 0;
+            let refine_head = original || mask & 16 == 0;
+            for (name, group, rigid) in [("PMBCM", 2, false), ("c_drdwar", 8, true)] {
+                let mut actor = [Placed { ir: curved(name, rigid), envmap: Some(()) }];
+                spire_detail(&resolver, request, None, &mut actor, None);
+                assert_eq!(grew(&actor[0]), refine_body && mask & group != 0, "{request} {name}");
+            }
+            // A replacement body must never cancel an unrelated stock head,
+            // and the inverse must work too, including older selective modes.
+            for (body, head, b, h) in [
+                (request, "stock", refine_body, true),
+                ("stock", request, true, refine_head),
+            ] {
+                let (torso, face) = pair();
+                let mut actor = [
+                    Placed { ir: torso, envmap: Some(()) },
+                    Placed { ir: face, envmap: Some(()) },
+                ];
+                spire_detail(&resolver, body, Some(head), &mut actor, None);
+                assert_eq!(grew(&actor[0]), b && mask & 1 != 0);
+                assert_eq!(grew(&actor[1]), h && mask & 1 != 0);
+            }
+            for (replacement, ja) in [(false, false), (true, false), (false, true)] {
+                let gun = |id| {
+                    let mut ir = curved("W_BlstrPstl_001", true);
+                    ir.id = id;
+                    Placed { ir, envmap: None }
+                };
+                let mut held = [gun(15), gun(16)];
+                let proof = [
+                    spire_weapon_id(&resolver, request, &held[0].ir),
+                    spire_weapon_id(&resolver, "stock", &held[1].ir),
+                ];
+                if replacement {
+                    held[0] = gun(17);
+                }
+                arm_for_scene(
+                    (Some(Game::Kotor1), proof), &mut held, &mut vec![], [Some(0), Some(1)],
+                    [Some(ja), None], &weapons::Sabers, &mut vec![],
+                );
+                let allowed = !stock_only || original && !replacement;
+                assert_eq!(grew(&held[0]), armed && !ja && allowed, "{request} swap={replacement} ja={ja}");
+                assert_eq!(grew(&held[1]), armed);
+            }
+        }
+        assert!(!spire_models::same_weapon(0, 0, Some(0)));
+        assert!(!spire_models::same_weapon(15, 99, Some(15)));
     }
 }
