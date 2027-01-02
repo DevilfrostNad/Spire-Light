@@ -162,12 +162,52 @@ diff --git a/crates/game/src/cast.rs b/crates/game/src/cast.rs
 diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
 --- a/crates/game/src/play_view.rs
 +++ b/crates/game/src/play_view.rs
-@@ -3764,6 +3764,8 @@
-                     "stock_from_shoulder_m": sight.stock_m,
-                     "aside_of_middle_m": sight.aside_m,
-                     "support_gap_m": sight.support_gap_m,
-+                    "support_actual_gap_m": sight.support_actual_gap_m,
-+                    "support_slide_m": sight.support_slide_m,
-                     "face_off_target_deg": sight.face_off_target_deg,
-                     "face_roll_deg": sight.face_roll_deg,
-                     "face_from_seat_m": sight.face_from_seat_m,
+@@ -3751,24 +3751,30 @@
+                 "own_rewrites": view.own.rewrites,
+                 "own_rewritten": view.own.rewritten,
+                 // The own gun against the point under the crosshair.
+-                "sight": view.cast.sight.map(|sight| serde_json::json!({
+-                    "raise": sight.raise,
+-                    "muzzle_m": sight.muzzle.to_array(),
+-                    "target_m": sight.target.to_array(),
+-                    "target_distance_m": sight.muzzle.distance(sight.target),
+-                    "barrel_off_deg": sight.barrel_off_deg,
+-                    "head_off_gun_deg": sight.head_off_gun_deg,
+-                    "head_off_target_deg": sight.head_off_target_deg,
+-                    "push_back_m": sight.push_back_m,
+-                    "shoulder_deg": sight.shoulder_deg,
+-                    "stock_from_shoulder_m": sight.stock_m,
+-                    "aside_of_middle_m": sight.aside_m,
+-                    "support_gap_m": sight.support_gap_m,
+-                    "face_off_target_deg": sight.face_off_target_deg,
+-                    "face_roll_deg": sight.face_roll_deg,
+-                    "face_from_seat_m": sight.face_from_seat_m,
+-                    "jaw_over_seat_m": sight.jaw_over_seat_m,
+-                })),
++                "sight": view.cast.sight.map(|sight| {
++                    // Keep the extra fields out of the nested JSON macro.
++                    let mut data = serde_json::json!({
++                        "raise": sight.raise,
++                        "muzzle_m": sight.muzzle.to_array(),
++                        "target_m": sight.target.to_array(),
++                        "target_distance_m": sight.muzzle.distance(sight.target),
++                        "barrel_off_deg": sight.barrel_off_deg,
++                        "head_off_gun_deg": sight.head_off_gun_deg,
++                        "head_off_target_deg": sight.head_off_target_deg,
++                        "push_back_m": sight.push_back_m,
++                        "shoulder_deg": sight.shoulder_deg,
++                        "stock_from_shoulder_m": sight.stock_m,
++                        "aside_of_middle_m": sight.aside_m,
++                        "support_gap_m": sight.support_gap_m,
++                        "face_off_target_deg": sight.face_off_target_deg,
++                        "face_roll_deg": sight.face_roll_deg,
++                        "face_from_seat_m": sight.face_from_seat_m,
++                        "jaw_over_seat_m": sight.jaw_over_seat_m,
++                    });
++                    data["support_actual_gap_m"] = serde_json::json!(sight.support_actual_gap_m);
++                    data["support_slide_m"] = serde_json::json!(sight.support_slide_m);
++                    data
++                }),
+             }),
+         );
+     }
