@@ -44,7 +44,7 @@ Classic combat with tactical pause is the default. Real-time combat requires Jed
 
 ## Source builds
 
-**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53339783502) · Manual installation only. Includes [faster Classic pose evaluation](../experimental/motion/README.md#результаты-dev17), [optional flash control](../experimental/flashes/README.md), room midtones, separate ambient occlusion and specular controls, and a three-preset benchmark for a 60 FPS target.
+**[1.5 Preview 2 for Windows x64 (RU)](preview-1.5-2.md#проверка-сборки)** · [Test installer and SHA256SUMS on GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53343267233) · Manual installation only. Includes [faster Classic pose evaluation](../experimental/motion/README.md#результаты-dev17), [optional flash control](../experimental/flashes/README.md), room midtones, separate ambient occlusion and specular controls, and [60 FPS recommendations for one or three scenes](../installer/benchmark/README.md#подбор-в-трёх-сценах).
 
 Open **Моды → Материалы K1…** to [add up to twelve materials](preview-1.5-2.md#материалы-k1) for the original characters, equipment, droids and instruments. The launcher checks your graphics settings and installed replacements first. You can disable each pack separately. Preview the highlights on [PFHA01’s bangs and skin](preview-1.5-2.md#материал-pfha01) before adding her material. [Trask’s hair mask](../installer/README.md#волосы-траска) adds a highlight at the crown.
 

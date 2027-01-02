@@ -103,7 +103,13 @@ func (h *hub) lightPairs(page, y, step int, rows []lightOption) {
 }
 
 func (h *hub) colourPage() {
-	h.head(colour, "Свет и вода", "Сила отражений и объёмного света действует при включённых эффектах.")
+	h.head(colour, "Свет и вода", "")
+	h.line(colour, "colourHint", "", 111)
+	h.btn(colour, "shadowDetail", "", 622, 57, 328, 40, "", func() {
+		if h.s.shadowSupport && h.s.base.Enhanced {
+			h.change(func(s *session) { s.p.ShadowDetail = !s.p.ShadowDetail })
+		}
+	})
 	const top, step = 142, 44
 	h.lightPairs(colour, top, step, colourRows)
 	h.lightPairs(colour, top+3*step, step, surfaceRows)
@@ -192,7 +198,32 @@ func (s *session) setUltra(on bool) {
 	s.settings["display.preset"] = "custom"
 }
 
+func (s session) shadowLabel() (string, string) {
+	switch {
+	case !s.shadowSupport || !s.base.Enhanced:
+		return "Недоступно", "Для деталей теней нужен движок Spire Light dev.17."
+	case !s.p.ShadowDetail:
+		return "Выкл.", "Сила отражений и объёмного света действует при включённых эффектах."
+	case !s.enhancedLight():
+		return "На паузе", "Для деталей теней включите улучшенное освещение."
+	case !s.shadowDetail():
+		return "На паузе", "Для деталей теней выберите обычный AgX в строке «Цветопередача»."
+	default:
+		return "Вкл.", "В тени лучше видна фактура поверхностей. Яркие области сохраняют свой цвет."
+	}
+}
+
 func (h *hub) refreshColour() {
+	shadow, colourHint := h.s.shadowLabel()
+	h.put("shadowDetail", "Детали теней   ·   "+shadow)
+	h.put("colourHint", colourHint)
+	detail := h.fields["shadowDetail"]
+	h.active[detail] = h.s.shadowDetail()
+	var allow uintptr
+	if !h.busy && h.s.shadowSupport && h.s.base.Enhanced {
+		allow = 1
+	}
+	enableWin.Call(detail, allow)
 	for _, rows := range [][]lightOption{colourRows, rayRows} {
 		for _, row := range rows {
 			h.put(row.key, row.label(h.s.lightValue(row)))

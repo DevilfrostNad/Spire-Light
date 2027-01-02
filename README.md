@@ -46,7 +46,7 @@
 
 ## Новое в исходниках
 
-**[1.5 Preview 2 для Windows x64](docs/preview-1.5-2.md#проверка-сборки)** · [EXE и SHA256SUMS в GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53339783502) · Тестовая сборка для ручной установки. В Classic [ускорили расчёт поз](experimental/motion/README.md#результаты-dev17). Добавлены [«Мягкие вспышки»](experimental/flashes/README.md), [«Полутона»](docs/field-tests.md#полутона-и-материалы), настройки затенения и бликов и [подбор профиля для 60 FPS](installer/benchmark/README.md#подбор-для-60-fps).
+**[1.5 Preview 2 для Windows x64](docs/preview-1.5-2.md#проверка-сборки)** · [EXE и SHA256SUMS в GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53343267233) · Тестовая сборка для ручной установки. В Classic [ускорили расчёт поз](experimental/motion/README.md#результаты-dev17). Добавлены [«Мягкие вспышки»](experimental/flashes/README.md), [«Полутона»](docs/field-tests.md#полутона-и-материалы), настройки затенения и бликов и [подбор профиля для 60 FPS в одной или трёх сценах](installer/benchmark/README.md#подбор-в-трёх-сценах).
 
 В **Моды → Материалы K1…** можно [добавить до двенадцати материалов](docs/preview-1.5-2.md#материалы-k1) для исходных персонажей, экипировки, дроидов и корабельных приборов. Список зависит от выбранной графики и установленных замен. Каждый пакет отключается отдельно. Для [героини PFHA01](docs/preview-1.5-2.md#материал-pfha01) можно сравнить блики на чёлке и коже ещё до установки материала. У [Траска](installer/README.md#волосы-траска) отдельная маска добавляет блик на макушке.
 

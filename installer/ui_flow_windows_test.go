@@ -305,6 +305,14 @@ func TestSetupEXE(t *testing.T) {
 	click("Свет и вода")
 	control("STATIC", "Сила затенения")
 	control("STATIC", "Блики материалов")
+	if state.shadowSupport {
+		click("Детали теней   ·   Выкл.")
+		button("Детали теней   ·   Вкл.")
+		click("AgX")
+		button("Детали теней   ·   На паузе")
+	} else {
+		findControl("BUTTON", "Детали теней   ·   Недоступно", false)
+	}
 	control("STATIC", "Экспозиция")
 	if state.edgeSupport {
 		click("Глубокая вода   ·   Выкл.")
@@ -322,6 +330,9 @@ func TestSetupEXE(t *testing.T) {
 	button("+0,3 EV")
 	click("Сбросить цвет")
 	button("0 EV")
+	if state.shadowSupport {
+		button("Детали теней   ·   Вкл.")
+	}
 	click("Трассировка лучей")
 	button("Сравнить отражения RT")
 	control("STATIC", reflectionHint("half"))
@@ -599,6 +610,9 @@ func TestSetupEXE(t *testing.T) {
 	}
 	if state.p.MetalFill != state.edgeSupport || state.p.FaceFill != state.edgeSupport || !state.p.RoomGuard || state.settings["display.dark_room_light"] != "0.35" {
 		t.Fatal("room light did not persist")
+	}
+	if state.p.ShadowDetail != state.shadowSupport {
+		t.Fatal("shadow detail choice did not persist")
 	}
 	if state.p.SoftFlashes != state.guardSupport || state.softFlashes() {
 		t.Fatal("flash choice must be remembered but paused")

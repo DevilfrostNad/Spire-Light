@@ -15,31 +15,31 @@ import (
 // FPS and MeanMS cover the entire window. KJK retains the last Samples
 // frame times (up to 4000) for its median and 95th percentile.
 type Result struct {
-	Scene                                Scene
-	FPS, MeanMS, P50MS, P95MS, Seconds   float64
-	Frames, Samples                      int
-	P99MS, MaxMS, ResidentMiB            float64
-	Hitches                              int
-	Size                                 string
-	BakedFallback                        bool
-	EdgeFilters, Motion                  string
-	LightmapGuard, RoomGuard, WaterGuard bool
-	RoomContrast, RoomMidtones           bool
-	ReflectionSample                     bool
-	ReflectionsRequested                 bool
-	measuredSize                         string
-	measurementIssue                     string
-	MetalFill, FaceFill, HairFill        bool
-	RaysRequested, RaysActive            bool
-	RayOptions                           string
-	MergeTransparency, GuardTransparency bool
-	GuardObserved, SoftFlashes           bool
-	WaterActive, WaterSSR, DepthFull     bool
-	FSRRequested, FSRReady               bool
-	PoseMS, Posed                        float64
-	TrackedBytes                         uint64
-	smoke                                smokeSummary
-	smokeTrace                           [32]byte
+	Scene                                    Scene
+	FPS, MeanMS, P50MS, P95MS, Seconds       float64
+	Frames, Samples                          int
+	P99MS, MaxMS, ResidentMiB                float64
+	Hitches                                  int
+	Size                                     string
+	BakedFallback                            bool
+	EdgeFilters, Motion                      string
+	LightmapGuard, RoomGuard, WaterGuard     bool
+	RoomContrast, RoomMidtones               bool
+	ReflectionSample                         bool
+	ReflectionsRequested                     bool
+	measuredSize                             string
+	measurementIssue                         string
+	MetalFill, FaceFill, HairFill            bool
+	RaysRequested, RaysActive                bool
+	RayOptions                               string
+	MergeTransparency, GuardTransparency     bool
+	GuardObserved, SoftFlashes, ShadowDetail bool
+	WaterActive, WaterSSR, DepthFull         bool
+	FSRRequested, FSRReady                   bool
+	PoseMS, Posed                            float64
+	TrackedBytes                             uint64
+	smoke                                    smokeSummary
+	smokeTrace                               [32]byte
 }
 
 func (r Result) String() string {
@@ -82,6 +82,9 @@ func (r Result) String() string {
 	}
 	if r.MetalFill {
 		line += "\nВыбрана подсветка металла в тени."
+	}
+	if r.ShadowDetail {
+		line += "\nВыбраны детали теней с AgX."
 	}
 	if r.SoftFlashes {
 		line += "\nВыбрано смягчение ярких вспышек."

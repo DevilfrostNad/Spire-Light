@@ -22,7 +22,7 @@ type textureSet struct {
 // downloads, installer scripts or third-party assets ship with the launcher.
 var textureSets = [...]textureSet{
 	{
-		"ds-k1-2056", "Protocol Droid HD", "1.0.0", "Dark Hope",
+		protocolID, "Protocol Droid HD", "1.0.0", "Dark Hope",
 		"https://deadlystream.com/files/file/2056-protocol-droid-hd/",
 		map[string]pinnedFile{
 			"c_drdprot01.tga": {16777260, "93fe462de96090b9183445c7a54f9456259189a7d5e49aa42637559058dc09b4"},

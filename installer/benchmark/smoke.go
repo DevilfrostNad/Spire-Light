@@ -166,6 +166,7 @@ func (r Result) CompareSplit(split Result) (string, bool) {
 		split.smokeTrace != r.smokeTrace || split.EdgeFilters != r.EdgeFilters || split.Motion != r.Motion ||
 		split.LightmapGuard != r.LightmapGuard || split.RoomGuard != r.RoomGuard || split.RoomContrast != r.RoomContrast ||
 		split.RoomMidtones != r.RoomMidtones || split.WaterGuard != r.WaterGuard || split.SoftFlashes != r.SoftFlashes ||
+		split.ShadowDetail != r.ShadowDetail ||
 		split.FaceFill != r.FaceFill || split.HairFill != r.HairFill || split.MetalFill != r.MetalFill {
 		msg := "Сравнение недоступно. Настройки или ход сцены различаются."
 		if split.Scene == Smoke && split.Frames == green.Frames {
@@ -222,6 +223,9 @@ func (r Result) smokeText() string {
 		lines = append(lines, "Сравните этот участок с режимом «С защитой», если он доступен.")
 	default:
 		lines = append(lines, "Проверьте дым за первой дверью в игре. Если вспышки видны, попробуйте MSAA 4×.")
+	}
+	if r.ShadowDetail {
+		lines = append(lines, "Выбраны детали теней с AgX.")
 	}
 	if r.SoftFlashes {
 		lines = append(lines, "Выбрано смягчение ярких вспышек.")

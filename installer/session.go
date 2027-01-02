@@ -37,6 +37,7 @@ type preferences struct {
 	MetalFill, FaceFill, MaskFill, HairFill      bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
+	ShadowDetail                                 bool                 `json:",omitempty"`
 	SoftFlashes                                  bool                 `json:",omitempty"`
 	GuardTransparency                            bool                 `json:",omitempty"`
 	MergeTransparency                            bool                 `json:",omitempty"`
@@ -50,7 +51,7 @@ type preferences struct {
 type session struct {
 	edgeSupport, lensSupport, speechSupport, guardSupport bool
 	tapSupport, stockHeadsSupport, stockPeopleSupport     bool
-	stockGearSupport                                      bool
+	stockGearSupport, shadowSupport                       bool
 	root                                                  string
 	base                                                  installation
 	p                                                     preferences
@@ -85,6 +86,7 @@ func loadSession(root string, i installation) (session, error) {
 	s.tapSupport = tapPlayer(variant)
 	s.stockHeadsSupport = supportsStockHeads(variant)
 	s.stockGearSupport = supportsStockGear(variant)
+	s.shadowSupport = variant == clipCatalogVersion
 	s.stockPeopleSupport = variant == stockPeopleVersion || s.stockGearSupport
 	s.lensSupport = variant == testLens || combinedPlayer(variant)
 	s.speechSupport = variant == testSpeech || combinedPlayer(variant)
@@ -247,17 +249,25 @@ func (s session) profilePacks() []mods.Pack {
 		if s.p.LocalModels {
 			path = localPack
 		}
-		layer("spire-light-characters", path)
+		layer(mods.CharactersID, path)
 	}
 	return packs
 }
 
-func (s session) overlapReport(ctx context.Context) (string, error) {
+func (s session) checkedPacks() ([]mods.Pack, error) {
 	packs := s.profilePacks()
 	for _, pack := range packs {
 		if err := plain(s.root, pack.Path); err != nil {
-			return "", err
+			return nil, err
 		}
+	}
+	return packs, nil
+}
+
+func (s session) overlapReport(ctx context.Context) (string, error) {
+	packs, err := s.checkedPacks()
+	if err != nil {
+		return "", err
 	}
 	full := s.p.Ship && s.p.Preset != "lite"
 	items, err := mods.List(s.root)
@@ -337,7 +347,7 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 }
 
 // The report already knows which add-ons are enabled. At launch, let
-// LayersWithStock filter the current catalog under its own lock.
+// LayersWithPacks filter the current catalog under its own lock.
 func (s session) stockOptions(enabled map[string]bool) mods.StockOptions {
 	use := func(id string) bool { return enabled == nil || enabled[id] }
 	return mods.StockOptions{
@@ -357,7 +367,11 @@ func (s session) stockOptions(enabled map[string]bool) mods.StockOptions {
 }
 
 func (s session) addonLayers() (string, error) {
-	return mods.LayersWithStock(s.root, s.p.Ship && s.p.Preset != "lite", s.stockOptions(nil))
+	packs, err := s.checkedPacks()
+	if err != nil {
+		return "", err
+	}
+	return mods.LayersWithPacks(s.root, s.p.Ship && s.p.Preset != "lite", s.stockOptions(nil), packs)
 }
 
 func (s session) layers(extra string) (string, error) {
@@ -526,6 +540,14 @@ func (s session) hairFill() bool {
 	return s.p.HairFill && s.portraitFillAvailable()
 }
 
+// The rolloff shader only changes standard AgX. A missing key uses KJK's
+// AgX default. Keep the saved switch when the selected operator changes.
+func (s session) shadowDetail() bool {
+	mode := s.settings["display.tonemap"]
+	return s.p.ShadowDetail && s.shadowSupport && s.base.Enhanced &&
+		s.enhancedLight() && (mode == "" || mode == "agx")
+}
+
 // Share the exact same opt-in selection between play, comparison and FPS runs.
 // The water shader uses the bindings of the edge-enabled KJK builds.
 func (s session) shaders() shading.Guards {
@@ -539,6 +561,7 @@ func (s session) shaders() shading.Guards {
 		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Contrast: contrast, Midtones: contrast && s.p.RoomMidtones,
 		Metal: s.metalFill(), Face: s.faceFill(), Hair: s.hairFill(), Masked: s.p.MaskFill && s.faceFill(),
 		Water: active, FullDepth: active && msaa, Layers: s.layerGuard(), Flashes: s.softFlashes(),
+		ShadowDetail: s.shadowDetail(),
 	}
 }
 

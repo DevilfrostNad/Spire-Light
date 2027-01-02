@@ -233,6 +233,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.RoomContrast = cfg.Shaders.Room && cfg.Shaders.Contrast
 	res.RoomMidtones = res.RoomContrast && cfg.Shaders.Midtones
 	res.SoftFlashes = cfg.Shaders.Flashes
+	res.ShadowDetail = cfg.Shaders.ShadowDetail
 	res.MetalFill = cfg.Shaders.Metal
 	res.FaceFill = cfg.Shaders.Face && cfg.Portraits
 	res.HairFill = cfg.Shaders.Hair && cfg.Portraits

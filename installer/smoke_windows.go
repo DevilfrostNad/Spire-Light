@@ -13,6 +13,7 @@ func (s session) smokeSession() session {
 	// A paused guard must stay paused even if the test uses TAA.
 	s.p.GuardTransparency = s.layerGuard()
 	s.p.SoftFlashes = s.softFlashes()
+	s.p.ShadowDetail = s.shadowDetail()
 	s.settings = maps.Clone(s.settings)
 	if s.settings == nil {
 		s.settings = map[string]string{}

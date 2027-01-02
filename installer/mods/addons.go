@@ -348,6 +348,12 @@ func allStockOptions() StockOptions {
 // LayersWithStock leaves the stored order and enabled flags untouched.
 // Check replacements only for stock layers that would actually load.
 func LayersWithStock(root string, full bool, allowed StockOptions) (string, error) {
+	return LayersWithPacks(root, full, allowed, nil)
+}
+
+// LayersWithPacks also checks active launcher packs in the same order as
+// OverlapReportWithStock. The caller checks their paths for reparse points.
+func LayersWithPacks(root string, full bool, allowed StockOptions, builtins []Pack) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	dir, err := library(root, false)
@@ -361,13 +367,17 @@ func LayersWithStock(root string, full bool, allowed StockOptions) (string, erro
 	if c, _, err = c.resolveQuanon(dir, full); err != nil {
 		return "", err
 	}
+	pauseProtocol, _, err := c.protocolOverlap(root, dir, full, builtins)
+	if err != nil {
+		return "", err
+	}
 	stock, err := c.stockAvailable(dir, full, c.selectedStock(full, allowed))
 	if err != nil {
 		return "", err
 	}
 	var b strings.Builder
 	for _, item := range c.Items {
-		if !item.active(full) || !stock.allows(item.ID) {
+		if !item.active(full) || !stock.allows(item.ID) || (pauseProtocol && item.ID == protocolID) {
 			continue
 		}
 		if err = verify(dir, item); err != nil {

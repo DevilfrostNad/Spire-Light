@@ -53,7 +53,14 @@ const layersName = "legacy_blend.wesl"
 //go:embed legacy_blend.wesl
 var layers []byte
 
-type Guards struct{ Lightmap, Room, Contrast, Midtones, Metal, Face, Hair, Masked, Water, FullDepth, Layers, Flashes bool }
+const rolloffName = "rolloff.wesl"
+
+// KJK 5a13aa7 with local shadow detail before AgX. See rolloff.LICENSE.txt.
+//
+//go:embed rolloff.wesl
+var rolloff []byte
+
+type Guards struct{ Lightmap, Room, Contrast, Midtones, Metal, Face, Hair, Masked, Water, FullDepth, Layers, Flashes, ShadowDetail bool }
 
 // Compile one ambient shader for the requested combination. Only built-in
 // constants and fragments vary. No text from the player profile enters the source.
@@ -130,6 +137,9 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 			return err
 		}
 		wanted = append(wanted, shader{lightingName, body})
+	}
+	if g.ShadowDetail {
+		wanted = append(wanted, shader{rolloffName, rolloff})
 	}
 	if len(wanted) == 0 {
 		return nil

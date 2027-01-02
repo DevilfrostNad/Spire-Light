@@ -58,10 +58,14 @@ func OverlapReportWithStock(ctx context.Context, root string, full bool, builtin
 	if err != nil {
 		return "", noStock, err
 	}
+	pauseProtocol, protocol, err := c.protocolOverlap(root, dir, full, builtins)
+	if err != nil {
+		return "", noStock, err
+	}
 	stock := c.selectedStock(full, allowed)
 	packs := slices.Clone(builtins)
 	for _, item := range c.Items {
-		if item.active(full) {
+		if item.active(full) && !(pauseProtocol && item.ID == protocolID) {
 			packs = append(packs, Pack{item.ID, filepath.Join("User", "Addons", item.ID)})
 		}
 	}
@@ -122,6 +126,9 @@ func OverlapReportWithStock(ctx context.Context, root string, full bool, builtin
 	}
 	if relief != "" {
 		summary = relief + "\n" + summary
+	}
+	if protocol != "" {
+		summary = protocol + "\n" + summary
 	}
 	return summary, stock, nil
 }
