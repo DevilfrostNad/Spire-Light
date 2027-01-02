@@ -25,6 +25,7 @@ import (
 // it is so KJK resolves mod folders relative to the original TOML file.
 // Run reads Settings without changing it.
 type Config struct {
+	Cache                                Cache
 	Scene                                Scene
 	Exe, Profile, K1, K2                 string
 	Settings                             map[string]string
@@ -147,7 +148,13 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 			err = errors.Join(err, fmt.Errorf("Не удалось удалить временную папку теста. %w", e))
 		}
 	}()
-	for _, name := range []string{"home", "store", "saves"} {
+	folders := []string{"home", "saves"}
+	if cfg.Cache.dir == "" {
+		folders = append(folders, "store")
+	} else if !plainDir(cfg.Cache.dir) {
+		return res, errors.New("Кэш сравнения недоступен.")
+	}
+	for _, name := range folders {
 		if err := os.Mkdir(filepath.Join(work, name), 0700); err != nil {
 			return res, err
 		}
@@ -215,6 +222,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.LightmapGuard = cfg.Shaders.Lightmap
 	res.RoomGuard = cfg.Shaders.Room
 	res.RoomContrast = cfg.Shaders.Room && cfg.Shaders.Contrast
+	res.RoomMidtones = res.RoomContrast && cfg.Shaders.Midtones
 	res.MetalFill = cfg.Shaders.Metal
 	res.FaceFill = cfg.Shaders.Face && cfg.Portraits
 	res.HairFill = cfg.Shaders.Hair && cfg.Portraits
@@ -323,6 +331,10 @@ func (c Config) environment(work string) []string {
 			env = append(env, v)
 		}
 	}
+	store := c.Cache.dir
+	if store == "" {
+		store = filepath.Join(work, "store")
+	}
 	geometry, grass, detail := "off", c.Grass, c.Detail
 	if detail == "" {
 		detail = "off"
@@ -343,7 +355,7 @@ func (c Config) environment(work string) []string {
 		env = append(env, "KJK_JA="+ja)
 	}
 	return append(c.Edges.Environment(c.Motion.Environment(env)), discover.BlendEnv(c.MergeTransparency), discover.GuardEnv(c.MergeTransparency, c.GuardTransparency),
-		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+filepath.Join(work, "store"),
+		"KJK_HOME="+filepath.Join(work, "home"), "KJK_STORE="+store,
 		"KJK_SAVES="+filepath.Join(work, "saves"), "KJK_SETTINGS="+filepath.Join(work, "settings.json"),
 		"KJK_KOTOR1="+c.K1, "KJK_KOTOR2="+c.K2, "KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_DETAIL="+detail,
 		"KJK_SPIRE_GRASS="+grass, "KJK_SPIRE_PORTRAITS="+materials,

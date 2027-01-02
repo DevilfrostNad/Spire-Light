@@ -137,7 +137,9 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	if cfg.Shaders.Metal {
 		info = append(info, "Для обоих кадров выбрана подсветка металла в тени.")
 	}
-	if cfg.Shaders.Room && cfg.Shaders.Contrast {
+	if cfg.Shaders.Room && cfg.Shaders.Contrast && cfg.Shaders.Midtones {
+		info = append(info, "На обоих кадрах выбрана защита глубоких теней в режиме «Полутона».")
+	} else if cfg.Shaders.Room && cfg.Shaders.Contrast {
 		info = append(info, "На обоих кадрах выбрана защита глубоких теней в режиме «Контраст».")
 	} else if cfg.Shaders.Room {
 		info = append(info, "На обоих кадрах включена защита глубоких теней при подсветке.")

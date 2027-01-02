@@ -33,7 +33,7 @@ type preferences struct {
 	Detail                                       modelDetail
 	LightmapGuard, RoomGuard, WaterGuard         bool                 `json:",omitempty"`
 	BeforeK1Light                                *lightBackup         `json:",omitempty"`
-	RoomContrast                                 bool                 `json:",omitempty"`
+	RoomContrast, RoomMidtones                   bool                 `json:",omitempty"`
 	MetalFill, FaceFill, MaskFill, HairFill      bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
@@ -526,8 +526,9 @@ func (s session) shaders() shading.Guards {
 	msaa := aa == "2" || aa == "4"
 	active := s.p.WaterGuard && s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
 		(mode == "" || mode == "enhanced") && (msaa || selectedScale(aa) != "")
+	contrast := s.p.RoomGuard && s.p.RoomContrast && s.fillSupported()
 	return shading.Guards{
-		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Contrast: s.p.RoomGuard && s.p.RoomContrast && s.fillSupported(),
+		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Contrast: contrast, Midtones: contrast && s.p.RoomMidtones,
 		Metal: s.metalFill(), Face: s.faceFill(), Hair: s.hairFill(), Masked: s.p.MaskFill && s.faceFill(),
 		Water: active, FullDepth: active && msaa, Layers: s.layerGuard(),
 	}

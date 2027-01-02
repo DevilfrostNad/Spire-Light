@@ -67,7 +67,22 @@ func TestRoomContrastKeepsExistingProfilesAndRestoresAfterPause(t *testing.T) {
 	s.settings["display.lighting"] = "enhanced"
 	check("Контраст", true, true)
 	s.cycleRoomGuard()
+	check("Полутона", true, true)
+	if !s.shaders().Midtones {
+		t.Fatal("missing midtone recovery")
+	}
+	s.settings[roomFill.key] = "0.00"
+	check("Пауза", true, false)
+	if s.shaders().Midtones {
+		t.Fatal("midtones active without fill")
+	}
+	s.settings[roomFill.key] = "0.35"
+	check("Полутона", true, true)
+	s.cycleRoomGuard()
 	check("Нет", false, false)
+	if s.p.RoomMidtones || s.shaders().Midtones {
+		t.Fatal("midtones not reset")
+	}
 	s.edgeSupport = false
 	s.cycleRoomGuard()
 	check("Да", true, false)

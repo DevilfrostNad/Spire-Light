@@ -33,11 +33,13 @@ func (s *session) cycleRoomLight() {
 func (s *session) cycleRoomGuard() {
 	switch {
 	case !s.p.RoomGuard:
-		s.p.RoomGuard, s.p.RoomContrast = true, false
+		s.p.RoomGuard, s.p.RoomContrast, s.p.RoomMidtones = true, false, false
 	case !s.p.RoomContrast && s.base.Enhanced && s.edgeSupport:
-		s.p.RoomContrast = true
+		s.p.RoomContrast, s.p.RoomMidtones = true, false
+	case !s.p.RoomMidtones && s.base.Enhanced && s.edgeSupport:
+		s.p.RoomMidtones = true
 	default:
-		s.p.RoomGuard, s.p.RoomContrast = false, false
+		s.p.RoomGuard, s.p.RoomContrast, s.p.RoomMidtones = false, false, false
 	}
 }
 
@@ -45,7 +47,10 @@ func (s session) roomGuardLabel() (string, string) {
 	switch {
 	case s.p.RoomGuard && s.p.RoomContrast:
 		if !s.fillSupported() {
-			return "Пауза", "Для контраста выберите улучшенное освещение и подсветку 35 % или 70 %."
+			return "Пауза", "Выберите улучшенное освещение и подсветку 35 % или 70 %."
+		}
+		if s.p.RoomMidtones {
+			return "Полутона", "На тёмных стенах и полу лучше видны детали. Цвет света сохраняется."
 		}
 		return "Контраст", "Свет на стенах и полу учитывает исходный оттенок и яркость поверхности."
 	case s.p.RoomGuard && s.roomValue() == "0.00":

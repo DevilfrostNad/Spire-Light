@@ -78,6 +78,31 @@ func TestK1LightKeepsPlayerChanges(t *testing.T) {
 		t.Fatal(s.p, s.settings)
 	}
 }
+func TestMidtonesAndK1LightRestore(t *testing.T) {
+	for _, before := range []bool{false, true} {
+		s := k1LightSession()
+		s.settings["display.lighting"] = "enhanced"
+		s.settings["display.dark_room_light"] = "0.70"
+		s.p.RoomGuard, s.p.RoomContrast, s.p.RoomMidtones = before, before, before
+		s.enableK1Light()
+		if !s.shaders().Contrast || s.shaders().Midtones {
+			t.Fatal(s.shaders())
+		}
+		if !before {
+			s.cycleRoomGuard()
+		}
+		data, err := json.Marshal(s.p)
+		s.p = preferences{}
+		if err != nil || json.Unmarshal(data, &s.p) != nil {
+			t.Fatal("bad settings")
+		}
+		s.restoreK1Light()
+		if !s.shaders().Midtones || s.p.BeforeK1Light != nil {
+			t.Fatal(s.shaders())
+		}
+	}
+}
+
 func TestK1LightRespectsEngine(t *testing.T) {
 	s := k1LightSession()
 	s.stockGearSupport = false

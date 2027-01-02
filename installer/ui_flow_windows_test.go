@@ -295,10 +295,13 @@ func TestSetupEXE(t *testing.T) {
 	if state.edgeSupport {
 		click("Да")
 		click("Контраст")
+		click("Полутона")
 		click("Нет")
 		button("Да")
 	}
 	click("Свет и вода")
+	control("STATIC", "Сила затенения")
+	control("STATIC", "Блики материалов")
 	control("STATIC", "Экспозиция")
 	if state.edgeSupport {
 		click("Глубокая вода   ·   Выкл.")
@@ -545,6 +548,7 @@ func TestSetupEXE(t *testing.T) {
 	click("Освещение")
 	button("Скачать 1,36 ГБ")
 	click("Тест FPS")
+	button("Подбор для 60 FPS")
 	click("Эндар Спайр")
 	control("STATIC", "Коридор с Траском и дымом. Сюжетные события отключены.")
 	click("Манаан")

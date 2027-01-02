@@ -419,7 +419,7 @@ var speedScenes = [...]struct {
 }
 
 func (h *hub) speedPage() {
-	h.head(speed, "Тест производительности", "5 с прогрева    /    8 с измерения    /    текущий профиль графики")
+	h.head(speed, "Тест производительности", "В каждой сцене 5 с прогрева и 8 с измерения на профиль.")
 	x := 264
 	for _, item := range speedScenes {
 		h.btn(speed, item.key, item.scene.Name(), x, 149, item.width, 42, "", func() { h.selectScene(item.scene) })
@@ -429,9 +429,11 @@ func (h *hub) speedPage() {
 	h.line(speed, "", "VSync, генерация кадров и дополнительные карты света в тесте отключены.", 234)
 	h.line(speed, "", "Тест использует временные настройки и отдельную папку сохранений.", 264)
 	h.btn(speed, "", "Запустить тест", 264, 319, 204, 48, "accent", h.measure)
-	h.txt(speed, "rate", "", 490, 319, 463, 48, 21, gold, true)
-	h.line(speed, "frame", "Здесь появятся длительность кадра и результат замера.", 395)
-	h.line(speed, "samples", "", 428)
+	h.btn(speed, "tune60", "Подбор для 60 FPS", 484, 319, 216, 48, "", h.tuneQuality)
+	h.txt(speed, "", "Три теста без автосохранения", 713, 319, 237, 48, 15, soft, false)
+	h.txt(speed, "rate", "", 264, 373, 686, 38, 21, gold, true)
+	h.line(speed, "frame", "Здесь появятся длительность кадра и результат замера.", 416)
+	h.line(speed, "samples", "", 448)
 	h.line(speed, "note", "", 493)
 	h.selectScene(benchmark.Dantooine)
 }
@@ -461,6 +463,9 @@ func (h *hub) refreshScene() {
 }
 
 func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progress func(int, string)) (benchmark.Result, error) {
+	return s.measureWithCache(ctx, scene, progress, benchmark.Cache{})
+}
+func (s session) measureWithCache(ctx context.Context, scene benchmark.Scene, progress func(int, string), cache benchmark.Cache) (benchmark.Result, error) {
 	s.settings = maps.Clone(s.settings)
 	if choice := s.resolution(); scene != benchmark.Smoke && choice == (resolutionChoice{"borderless", ""}) {
 		screen, _ := displayModes()
@@ -472,7 +477,7 @@ func (s session) measureScene(ctx context.Context, scene benchmark.Scene, progre
 		var err error
 		exe := filepath.Join(s.root, playerPath)
 		result, err = benchmark.Run(ctx, benchmark.Config{
-			Scene: scene, Exe: exe, Profile: profile,
+			Scene: scene, Exe: exe, Profile: profile, Cache: cache,
 			MergeTransparency: i.mergeTransparency, GuardTransparency: i.guardTransparency, Edges: i.edges, Motion: i.motion,
 			Shaders: s.shaders(),
 			K1:      i.K1, K2: i.K2, Settings: s.settings,

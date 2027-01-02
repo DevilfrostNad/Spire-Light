@@ -4,9 +4,9 @@ package main
 // never copy installation paths, a whole profile or game-owned settings. The
 // previous values survive a restart and are immutable across session copies.
 type lightBackup struct {
-	Lighting, PBR, Lift, Preset   *string
-	Portraits, Face, Hair, Masked bool
-	Room, Contrast, Lightmap      bool
+	Lighting, PBR, Lift, Preset        *string
+	Portraits, Face, Hair, Masked      bool
+	Room, Contrast, Midtones, Lightmap bool
 }
 
 func (s session) lightBackup() lightBackup {
@@ -20,7 +20,7 @@ func (s session) lightBackup() lightBackup {
 	return lightBackup{
 		Lighting: read("lighting"), PBR: read("pbr"), Lift: read("dark_room_light"), Preset: read("preset"),
 		Portraits: p.Portraits, Face: p.FaceFill, Hair: p.HairFill, Masked: p.MaskFill,
-		Room: p.RoomGuard, Contrast: p.RoomContrast, Lightmap: p.LightmapGuard,
+		Room: p.RoomGuard, Contrast: p.RoomContrast, Midtones: p.RoomMidtones, Lightmap: p.LightmapGuard,
 	}
 }
 
@@ -42,7 +42,7 @@ func (s *session) enableK1Light() {
 	}
 	p := &s.p
 	p.FaceFill, p.HairFill, p.MaskFill = true, true, true
-	p.RoomGuard, p.RoomContrast, p.LightmapGuard = true, true, true
+	p.RoomGuard, p.RoomContrast, p.RoomMidtones, p.LightmapGuard = true, true, false, true
 }
 
 func (s *session) restoreK1Light() {
@@ -84,9 +84,9 @@ func (s *session) restoreK1Light() {
 	p.FaceFill = p.FaceFill && b.Face
 	p.HairFill = p.HairFill && b.Hair
 	p.MaskFill = p.MaskFill && b.Masked
-	// The guard is a three-way selector, not two independent checkboxes.
-	if p.RoomGuard && p.RoomContrast {
-		p.RoomGuard, p.RoomContrast = b.Room, b.Contrast
+	// Treat the guard as one selector. Only undo the preset's own mode.
+	if p.RoomGuard && p.RoomContrast && !p.RoomMidtones {
+		p.RoomGuard, p.RoomContrast, p.RoomMidtones = b.Room, b.Contrast, b.Midtones
 	}
 	p.LightmapGuard = p.LightmapGuard && b.Lightmap
 	p.BeforeK1Light = nil

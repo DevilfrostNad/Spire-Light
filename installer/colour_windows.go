@@ -1,5 +1,7 @@
 package main
 
+import "strings"
+
 // Values map directly to KJK 0.26.1's graphics menu. Read defaults without
 // populating absent keys or rewriting values selected in the game.
 type lightOption struct {
@@ -7,20 +9,77 @@ type lightOption struct {
 	initial string
 }
 
+func strengthOption(key, name string) lightOption {
+	return lightOption{graphicOption{key, name,
+		[]string{"0.25", "0.50", "0.75", "1.00", "1.25", "1.50"},
+		[]string{"25 %", "50 %", "75 %", "100 %", "125 %", "150 %"}}, "1.00"}
+}
+
 var colourRows = []lightOption{
 	{graphicOption{"display.water", "Вода", []string{"classic", "enhanced"}, []string{"Классика", "Улучш."}}, "enhanced"},
-	{graphicOption{"display.ssr_strength", "Сила отражений", []string{"0.25", "0.50", "0.75", "1.00", "1.25", "1.50"}, []string{"25 %", "50 %", "75 %", "100 %", "125 %", "150 %"}}, "1.00"},
+	strengthOption("display.ssr_strength", "Сила отражений"),
 	{graphicOption{"display.volumetrics_strength", "Объёмный свет", []string{"0.25", "0.50", "0.75", "1.00", "1.25", "1.50", "2.00"}, []string{"25 %", "50 %", "75 %", "100 %", "125 %", "150 %", "200 %"}}, "1.00"},
 	{graphicOption{"display.bloom", "Свечение", []string{"0.00", "0.25", "0.50", "0.75", "1.00", "1.25", "1.50", "2.00"}, []string{"Выкл.", "25 %", "50 %", "75 %", "100 %", "125 %", "150 %", "200 %"}}, "1.00"},
 	{graphicOption{"display.exposure_bias", "Экспозиция", []string{"-1.0", "-0.6", "-0.3", "0.0", "0.3", "0.6", "1.0"}, []string{"−1 EV", "−0,6 EV", "−0,3 EV", "0 EV", "+0,3 EV", "+0,6 EV", "+1 EV"}}, "0.0"},
 	{graphicOption{"display.tonemap", "Цветопередача", []string{"agx", "agx_punchy", "aces", "rolloff", "off"}, []string{"AgX", "AgX яркий", "ACES", "Rolloff", "Выкл."}}, "agx"},
 }
 
+const (
+	aoStrength  = "display.ao_strength"
+	pbrSpecular = "display.pbr_specular"
+)
+
+var surfaceRows = []lightOption{
+	strengthOption(aoStrength, "Сила затенения"),
+	strengthOption(pbrSpecular, "Блики материалов"),
+}
+
 var rayRows = []lightOption{
 	{graphicOption{"display.rt_direct", "Прямой свет", []string{"off", "auto", "all"}, []string{"Выкл.", "Авто", "Все"}}, "off"},
 	{graphicOption{"display.rt_reflections", "Отражения RT", []string{"false", "true"}, []string{"Выкл.", "Вкл."}}, "false"},
 	{graphicOption{"display.rt_gi", "Непрямой свет RT", []string{"false", "true"}, []string{"Выкл.", "Вкл."}}, "false"},
-	{graphicOption{"display.rt_gi_strength", "Сила непрямого света", []string{"0.25", "0.50", "0.75", "1.00", "1.25", "1.50"}, []string{"25 %", "50 %", "75 %", "100 %", "125 %", "150 %"}}, "1.00"},
+	strengthOption("display.rt_gi_strength", "Сила непрямого света"),
+}
+
+// Only AO needs temporal AA. KJK also accepts older boolean spellings for
+// both effects and defaults to PBR on and AO off when their keys are absent.
+func (s session) surfacePause(key string) string {
+	if key != aoStrength && key != pbrSpecular {
+		return ""
+	}
+	if !s.base.Enhanced {
+		return "Для затенения и бликов нужен новый движок Spire Light."
+	}
+	if !s.enhancedLight() {
+		return "Для затенения и бликов выберите Enhanced или Enhanced Lightmaps."
+	}
+	if key == pbrSpecular {
+		switch strings.ToLower(strings.TrimSpace(s.settings["display.pbr"])) {
+		case "false", "off", "0":
+			return "Для бликов включите PBR."
+		}
+		return ""
+	}
+	temporal := selectedScale(s.settings["display.msaa"]) != ""
+	switch strings.ToLower(strings.TrimSpace(s.settings["display.ambient_occlusion"])) {
+	case "low", "medium", "high", "on", "1", "true":
+		if !temporal {
+			return "Для затенения выберите TAA или FSR."
+		}
+		return ""
+	}
+	if !temporal {
+		return "Включите «Затенение в углах» и выберите TAA или FSR."
+	}
+	return "Включите «Затенение в углах» в разделе «Эффекты»."
+}
+
+func (s session) surfaceHint() string {
+	ao, spec := s.surfacePause(aoStrength), s.surfacePause(pbrSpecular)
+	if ao == spec {
+		return fallback(ao, "Сброс цвета сохраняет выбранную силу затенения и бликов.")
+	}
+	return strings.TrimSpace(ao + " " + spec)
 }
 
 func (s session) lightValue(row lightOption) string {
@@ -28,41 +87,47 @@ func (s session) lightValue(row lightOption) string {
 }
 
 func (s *session) cycleLight(row lightOption) {
+	if s.surfacePause(row.key) != "" {
+		return
+	}
 	s.settings[row.key] = row.next(s.lightValue(row))
 	s.settings["display.preset"] = "custom"
 }
 
-func (h *hub) lightPairs(page, y int, rows []lightOption) {
+func (h *hub) lightPairs(page, y, step int, rows []lightOption) {
 	for n, row := range rows {
-		h.pair(page, row.key, row.name, 264+n%2*358, y+n/2*53, 328, func() {
+		h.pair(page, row.key, row.name, 264+n%2*358, y+n/2*step, 328, func() {
 			h.change(func(s *session) { s.cycleLight(row) })
 		})
 	}
 }
 
 func (h *hub) colourPage() {
-	h.head(colour, "Свет и вода", "Сила отражений и объёмного света действует только при включённом эффекте.")
-	h.lightPairs(colour, 158, colourRows)
-	h.btn(colour, "deepWater", "", 264, 316, 328, 40, "", func() {
+	h.head(colour, "Свет и вода", "Сила отражений и объёмного света действует при включённых эффектах.")
+	const top, step = 142, 44
+	h.lightPairs(colour, top, step, colourRows)
+	h.lightPairs(colour, top+3*step, step, surfaceRows)
+	h.btn(colour, "deepWater", "", 264, top+4*step, 328, 40, "", func() {
 		if h.s.edgeSupport {
 			h.change(func(s *session) { s.p.WaterGuard = !s.p.WaterGuard })
 		}
 	})
-	h.btn(colour, "mapSeams", "", 622, 316, 328, 40, "", func() {
+	h.btn(colour, "mapSeams", "", 622, top+4*step, 328, 40, "", func() {
 		h.change(func(s *session) { s.p.LightmapGuard = !s.p.LightmapGuard })
 	})
-	h.pair(colour, "edgeSSR", "Отражения", 264, 365, 328, func() {
+	h.pair(colour, "edgeSSR", "Отражения", 264, top+5*step, 328, func() {
 		if h.s.edgeSupport {
 			h.change(func(s *session) { s.p.Edges.SSR = !s.p.Edges.SSR })
 		}
 	})
-	h.pair(colour, "edgeContact", "Контактные тени", 622, 365, 328, func() {
+	h.pair(colour, "edgeContact", "Контактные тени", 622, top+5*step, 328, func() {
 		if h.s.edgeSupport {
 			h.change(func(s *session) { s.p.Edges.Contact = !s.p.Edges.Contact })
 		}
 	})
-	h.line(colour, "edgeHint", "", 414)
-	h.line(colour, "depthHint", "", 441)
+	h.line(colour, "surfaceHint", "", 408)
+	h.line(colour, "edgeHint", "", 435)
+	h.line(colour, "depthHint", "", 462)
 	h.btn(colour, "", "К эффектам", 264, 497, 210, 43, "", func() { h.show(effects) })
 	h.btn(colour, "", "Сбросить цвет", 486, 497, 212, 43, "", func() {
 		h.change(func(s *session) { s.resetColour() })
@@ -93,7 +158,7 @@ func (h *hub) rayPage() {
 	h.btn(rays, "rayOff", "Тени · Высокие", 622, 158, 328, 43, "", func() {
 		h.change(func(s *session) { s.setUltra(false) })
 	})
-	h.lightPairs(rays, 226, rayRows)
+	h.lightPairs(rays, 226, 53, rayRows)
 	h.sub(rays, "Проверка работы", 344)
 	h.line(rays, "rayHint", "", 383)
 	h.line(rays, "raySSR", "", 411)
@@ -133,6 +198,16 @@ func (h *hub) refreshColour() {
 			h.put(row.key, row.label(h.s.lightValue(row)))
 		}
 	}
+	for _, row := range surfaceRows {
+		paused := h.s.surfacePause(row.key) != ""
+		h.put(row.key, choose(paused, "На паузе", row.label(h.s.lightValue(row))))
+		var enabled uintptr
+		if !h.busy && !paused {
+			enabled = 1
+		}
+		enableWin.Call(h.fields[row.key], enabled)
+	}
+	h.put("surfaceHint", h.s.surfaceHint())
 	guard := h.s.p.LightmapGuard
 	h.put("mapSeams", "Защита стыков   ·   "+choose(guard, "Вкл.", "Выкл."))
 	h.active[h.fields["mapSeams"]] = guard

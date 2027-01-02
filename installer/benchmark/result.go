@@ -24,7 +24,7 @@ type Result struct {
 	BakedFallback                        bool
 	EdgeFilters, Motion                  string
 	LightmapGuard, RoomGuard, WaterGuard bool
-	RoomContrast                         bool
+	RoomContrast, RoomMidtones           bool
 	ReflectionSample                     bool
 	ReflectionsRequested                 bool
 	measuredSize                         string
@@ -82,7 +82,9 @@ func (r Result) String() string {
 	if r.MetalFill {
 		line += "\nВыбрана подсветка металла в тени."
 	}
-	if r.RoomContrast {
+	if r.RoomMidtones {
+		line += "\nЗащита глубоких теней в режиме «Полутона»."
+	} else if r.RoomContrast {
 		line += "\nЗащита глубоких теней в режиме «Контраст»."
 	} else if r.RoomGuard {
 		line += "\nВключена защита глубоких теней при подсветке."
