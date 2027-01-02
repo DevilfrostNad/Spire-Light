@@ -12,6 +12,7 @@ on:
       - '.github/workflows/spire-windows.yml'
       - 'installer/engine/*.py'
       - 'experimental/models/**'
+      - 'experimental/motion/*.patch'
       - 'experimental/portraits/*.patch'
       - 'experimental/detail/*.patch'
       - 'experimental/detail/check.py'
@@ -32,7 +33,9 @@ permissions:
 jobs:
   shaders:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,13 +43,22 @@ jobs:
       - name: Validate equipment selection, label sizing and linked WESL with and without edge filters
         run: |
           set -eu
-          python3 -B -c "from installer.engine.build import checkout_combined, Path; checkout_combined(Path('kjk'))"
+          python3 -B -c "from installer.engine.build import checkout_combined, Path; checkout_combined(Path('kjk'), clips=True)"
           (cd kjk && cargo fetch --locked --target x86_64-unknown-linux-gnu)
           python3 -B experimental/detail/check.py kjk --stock-gear
           python3 -B experimental/water/validate_wesl.py kjk --mode all --edges
           (cd kjk && cargo test --locked -p ui --lib spire_equipment)
           (cd kjk && cargo test --locked -p ui --lib spire_switch_help)
           (cd kjk && cargo test --locked -p ui --lib spire_arrow)
+      - name: Check Classic clip catalog reuse and replacement
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev
+          cd kjk
+          cargo test --locked -p game --lib spire_clip_catalog_follows_body | tee ../clip-test.log
+          grep -F '1 passed; 0 failed' ../clip-test.log
 
   windows:
     runs-on: windows-2025
@@ -67,7 +79,7 @@ jobs:
       - name: Test engine packaging
         run: python -B -m unittest discover -s installer/engine -v
       - name: Build KJK 0.26.1 with the combined patch and smoke-test both graphics packs
-        run: python -B installer/engine/build.py --out artifacts/Spire-Light-Engine-K1-1.3.0-dev.16-windows-x64.zip
+        run: python -B installer/engine/build.py --clip-catalog --out artifacts/Spire-Light-Engine-K1-1.3.0-dev.17-windows-x64.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: spire-engine-x64
@@ -91,10 +103,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          file=Spire-Light-Engine-K1-1.3.0-dev.16-windows-x64.zip
+          file=Spire-Light-Engine-K1-1.3.0-dev.17-windows-x64.zip
           sha256sum --check "$file.sha256"
-          if ! gh release view spire-engine-1.3.0-dev.16 >/dev/null 2>&1; then
-            gh release create spire-engine-1.3.0-dev.16 "$file" "$file.sha256" \
-              --target "$GITHUB_SHA" --prerelease --latest=false --title "Spire Light Engine 1.3.0-dev.16 · KJK 0.26.1 for Windows x64" \
-              --notes "В K1 режим stock-only сохраняет заменённые модели голов, одежды, брони, оружия и дроидов. Детализацию исходных моделей можно настраивать по группам. В меню режима боя подписи отведены от стрелок. Добавлена обработка короткого нажатия клавиши смены режима боя. В K1 Classic кнопка быстрой смены комплектов недоступна, как и сама команда в игре. В окне добычи звук открытия контейнера запускается вместе с меню. В экипировке щелчок по строке предмета открывает карточку. Для узких подписей комплектов оружия и характеристик подбирается размер текста. Оба номера комплектов переносятся одинаково, когда в ячейках хватает места на две строки. В первом импорте виден ход проверки файлов KOTOR и голосовых реплик. После записи движок проверяет доступность шаблонов и длительностей реплик. Сборка для проверки ручного фокуса, управления камерой и плавной артикуляции. Для проверки защиты прозрачных слоёв вместе задайте KJK_LEGACY_BLEND_MERGE=0 и KJK_SPIRE_LAYER_GUARD=on. KJK_SPIRE_SSR_EDGES=on и KJK_SPIRE_CONTACT_EDGES=on по отдельности включают фильтр отражений и плавный порог контактных теней. По умолчанию обе правки выключены. Требуются установленные KOTOR I и KOTOR II. Игровые ресурсы в архив не входят."
+          if ! gh release view spire-engine-1.3.0-dev.17 >/dev/null 2>&1; then
+            gh release create spire-engine-1.3.0-dev.17 "$file" "$file.sha256" \
+              --target "$GITHUB_SHA" --prerelease --latest=false --title "Spire Light Engine 1.3.0-dev.17 · KJK 0.26.1 for Windows x64" \
+              --notes "В Classic каталог анимаций строится один раз для модели. В K1 режим stock-only сохраняет заменённые модели голов, одежды, брони, оружия и дроидов. Детализацию исходных моделей можно настраивать по группам. В меню режима боя подписи отведены от стрелок. Добавлена обработка короткого нажатия клавиши смены режима боя. В K1 Classic кнопка быстрой смены комплектов недоступна, как и сама команда в игре. В окне добычи звук открытия контейнера запускается вместе с меню. В экипировке щелчок по строке предмета открывает карточку. Для узких подписей комплектов оружия и характеристик подбирается размер текста. Оба номера комплектов переносятся одинаково, когда в ячейках хватает места на две строки. В первом импорте виден ход проверки файлов KOTOR и голосовых реплик. После записи движок проверяет доступность шаблонов и длительностей реплик. Сборка для проверки ручного фокуса, управления камерой и плавной артикуляции. Для проверки защиты прозрачных слоёв вместе задайте KJK_LEGACY_BLEND_MERGE=0 и KJK_SPIRE_LAYER_GUARD=on. KJK_SPIRE_SSR_EDGES=on и KJK_SPIRE_CONTACT_EDGES=on по отдельности включают фильтр отражений и плавный порог контактных теней. По умолчанию обе правки выключены. Требуются установленные KOTOR I и KOTOR II. Игровые ресурсы в архив не входят."
           fi

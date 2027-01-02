@@ -38,6 +38,9 @@ ARROWS_VERSION = "1.3.0-dev.13"
 STOCK_HEADS_VERSION = "1.3.0-dev.14"
 STOCK_PEOPLE_VERSION = "1.3.0-dev.15"
 COMBINED = "1.3.0-dev.16"
+CLIP_VERSION = "1.3.0-dev.17"
+CLIP_CATALOG = ROOT / "experimental" / "motion" / "Spire-Light-Clip-Catalog-K1.patch"
+CLIP_SHA = "dc53eb348ae438cf2e74e6d09ceae65a6df3f479e75a42115de597d7170e3c28"
 STOCK_GEAR = DETAIL.with_name("Spire-Light-Stock-Gear-K1.patch")
 STOCK_GEAR_SHA = "8c5c73a67264fb74c2da207e1839fa6e832b2778ade553e0fbffc3cfbb1edba6"
 STOCK_PEOPLE = DETAIL.with_name("Spire-Light-Stock-People-K1.patch")
@@ -109,7 +112,7 @@ def checkout(source):
     apply_checked(source, EDGES, EDGES_SHA, "edges")
 
 
-def checkout_combined(source):
+def checkout_combined(source, *, clips=False):
     checkout(source)
     apply_checked(source, PHOTO, PHOTO_SHA, "photo mode")
     apply_checked(source, CONTROLS, CONTROLS_SHA, "camera controls")
@@ -127,6 +130,8 @@ def checkout_combined(source):
     apply_checked(source, STOCK_HEADS, STOCK_HEADS_SHA, "stock head selection")
     apply_checked(source, STOCK_PEOPLE, STOCK_PEOPLE_SHA, "stock people selection")
     apply_checked(source, STOCK_GEAR, STOCK_GEAR_SHA, "stock gear selection")
+    if clips:
+        apply_checked(source, CLIP_CATALOG, CLIP_SHA, "Classic clip catalog")
 
 
 def apply_portraits(source):
@@ -179,7 +184,8 @@ def check_exe(path):
             "Expected a 64-bit Windows x86 executable")
 
 
-def pack(stage, archive, *, combined=False):
+def pack(stage, archive, *, combined=False, clips=False):
+    require(not clips or combined, "Clip catalog requires the combined player")
     exe = stage / "kjk.exe"
     check_exe(exe)
     manifest = dict(engine=ENGINE, spire=SPIRE, commit=COMMIT, sha256=sha(exe),
@@ -200,6 +206,8 @@ def pack(stage, archive, *, combined=False):
                         stock_heads_sha256=STOCK_HEADS_SHA,
                         stock_people_sha256=STOCK_PEOPLE_SHA,
                         stock_gear_sha256=STOCK_GEAR_SHA)
+        if clips:
+            manifest.update(spire=CLIP_VERSION, clip_catalog_sha256=CLIP_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:
@@ -247,7 +255,9 @@ def smoke(stage, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True, help="Destination ZIP")
-    out = parser.parse_args().out.absolute()
+    parser.add_argument("--clip-catalog", action="store_true", help="Build experimental dev.17 instead of dev.16")
+    args = parser.parse_args()
+    out = args.out.absolute()
     require(sys.platform == "win32", "Build on Windows x64 with MSVC")
     require(out.suffix.lower() == ".zip", "Expected an output ZIP")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -255,11 +265,11 @@ def main():
         work = Path(temp).resolve()
         source, stage = work / "src", work / "payload"
         stage.mkdir()
-        checkout_combined(source)
+        checkout_combined(source, clips=args.clip_catalog)
         compile_player(source, stage)
         smoke(stage, work)
         archive = work / "player.zip"
-        pack(stage, archive, combined=True)
+        pack(stage, archive, combined=True, clips=args.clip_catalog)
         checksum = sha(archive)
         shutil.copyfile(archive, out)
         require(sha(out) == checksum, "Engine archive differs after copy")

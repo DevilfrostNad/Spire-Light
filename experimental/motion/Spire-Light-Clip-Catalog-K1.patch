@@ -1,0 +1,96 @@
+diff --git a/crates/game/src/cast.rs b/crates/game/src/cast.rs
+--- a/crates/game/src/cast.rs
++++ b/crates/game/src/cast.rs
+@@ -97,3 +97,3 @@
+ use crate::holdings::Holdings;
+-use crate::odyssey_anim::Fall;
++use crate::odyssey_anim::{Fall, OdysseyClipCatalog};
+ use crate::ragdolls::{self, Doll, Dying, Lengths, Ragdolls};
+@@ -3374,2 +3374,4 @@
+     look: Look,
++    // Bound clip names stay fixed for this body. Disguises swap the whole Body.
++    clip_catalog: BodyClipCatalog,
+     doll: Option<Arc<Doll>>,
+@@ -3427,2 +3429,36 @@
+     injured_anim_off: bool,
++}
++
++#[derive(Default)]
++struct BodyClipCatalog(std::sync::OnceLock<OdysseyClipCatalog>);
++
++impl BodyClipCatalog {
++    fn get<'a>(&self, clips: impl IntoIterator<Item = (u16, &'a str)>) -> &OdysseyClipCatalog {
++        self.0.get_or_init(|| {
++            let mut catalog = OdysseyClipCatalog::default();
++            for (animation, name) in clips {
++                catalog.insert_animation(animation, name);
++            }
++            catalog
++        })
++    }
++}
++
++#[test]
++fn spire_clip_catalog_follows_body() {
++    fn thread_safe<T: Send + Sync>() {}
++    thread_safe::<BodyClipCatalog>();
++
++    let mut current = BodyClipCatalog::default();
++    let first = current.get([(10_001, "Idle"), (20_001, "Stand")]);
++    assert_eq!(first.name_for_row(1), Some("stand"));
++    let repeated = [(20_001, "Stand")]
++        .into_iter()
++        .inspect(|_| panic!("rebuilt"));
++    assert!(std::ptr::eq(first, current.get(repeated)));
++
++    let own = std::mem::take(&mut current);
++    let disguise = current.get([(20_001, "Walk")]);
++    assert_eq!(disguise.name_for_row(1), Some("walk"));
++    assert_eq!(own.get([]).name_for_row(1), Some("stand"));
+ }
+@@ -5231,2 +5267,3 @@
+             look,
++            clip_catalog: BodyClipCatalog::default(),
+             doll,
+@@ -6009,3 +6046,3 @@
+                         let member = self.members.get(&actor_id)?.as_ref()?;
+-                        Some((actor_id, actor_catalog(member)))
++                        Some((actor_id, actor_catalog(member).clone()))
+                     })
+@@ -6665,13 +6702,13 @@
+ /// through the eyes of character `id`, the camera's player.
+-fn actor_catalog(member: &Member) -> crate::odyssey_anim::OdysseyClipCatalog {
+-    let acted: &acting::Bound = match &member.body.look {
++fn actor_catalog(member: &Member) -> &OdysseyClipCatalog {
++    let acted: &[(u16, Animator)] = match &member.body.look {
+         Look::Retargeted { acted, .. } => acted,
+         Look::Clips(clips) => &clips.acted,
+-        Look::Ja => return crate::odyssey_anim::OdysseyClipCatalog::default(),
++        Look::Ja => &[],
+     };
+-    let mut catalog = crate::odyssey_anim::OdysseyClipCatalog::default();
+-    for &(animation, ref clip) in acted {
+-        catalog.insert_animation(animation, clip.clip().name.as_str());
+-    }
+-    catalog
++    member.body.clip_catalog.get(
++        acted
++            .iter()
++            .map(|(animation, clip)| (*animation, clip.clip().name.as_str())),
++    )
+ }
+@@ -6732,3 +6769,3 @@
+         &state,
+-        &catalog,
++        catalog,
+         peer_catalogs,
+@@ -6740,3 +6777,3 @@
+     // `place` lays the fall over this clip.
+-    let state = state.under_its_fall(&catalog);
++    let state = state.under_its_fall(catalog);
+     let role = match state.gait_role() {
+@@ -6746,3 +6783,3 @@
+     };
+-    let base = crate::odyssey_anim::select_base_clip(&state, &catalog)
++    let base = crate::odyssey_anim::select_base_clip(&state, catalog)
+         .filter(|chosen| state.alive && chosen.looping)

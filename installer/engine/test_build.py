@@ -108,6 +108,22 @@ class WindowsPlayer(unittest.TestCase):
         with patch.object(build, "SPIRE", build.SPIRE + "-campaign-qa"), self.assertRaisesRegex(ValueError, "test build"):
             build.pack(self.stage, self.home / "wrong.zip", combined=True)
 
+    def test_optional_clip_catalog_has_its_own_manifest_and_patch(self):
+        data = build.CLIP_CATALOG.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(data).hexdigest(), build.CLIP_SHA)
+        with patch.object(build, "checkout"), patch.object(build, "apply_checked") as apply:
+            build.checkout_combined(self.home, clips=True)
+            self.assertEqual(apply.call_args_list[-2].args[1], build.STOCK_GEAR)
+            self.assertEqual(apply.call_args_list[-1].args[1:3], (build.CLIP_CATALOG, build.CLIP_SHA))
+        with self.assertRaisesRegex(ValueError, "combined"):
+            build.pack(self.stage, self.home / "invalid.zip", clips=True)
+        build.pack(self.stage, self.home / "dev16.zip", combined=True)
+        baseline = json.loads((self.stage / build.FILES[-1]).read_bytes())
+        self.assertNotIn("clip_catalog_sha256", baseline)
+        build.pack(self.stage, self.home / "dev17.zip", combined=True, clips=True)
+        experimental = json.loads((self.stage / build.FILES[-1]).read_bytes())
+        self.assertEqual(experimental, dict(baseline, spire="1.3.0-dev.17", clip_catalog_sha256=build.CLIP_SHA))
+
     def test_modified_edges_rejected_before_application(self):
         path = self.home / "edited.patch"
         path.write_bytes(build.EDGES.read_bytes() + b"\n")
