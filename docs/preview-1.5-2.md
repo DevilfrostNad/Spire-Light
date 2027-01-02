@@ -4,18 +4,18 @@
 
 Для одиночной кампании первой KOTOR нужны обе установленные KOTOR. Для режима боя Jedi Academy потребуется также своя копия Jedi Academy. Классический бой доступен отдельно. Пакеты с моделями, перевод и K1R необязательны.
 
-В этой сборке в разделе «Эффекты» доступен режим [«Полутона» для тёмных помещений](field-tests.md#полутона-и-материалы). В разделе «Свет и вода» доступны [детали теней с AgX](field-tests.md#детали-теней-с-agx) и отдельные настройки затенения и бликов. В разделе «Моды» лаунчер [распознаёт повторный импорт Protocol Droid HD](../installer/README.md#моды). На экране теста FPS [сравнение трёх профилей](../installer/benchmark/README.md#подбор-для-60-fps) предлагает настройки для выбранной сцены. Изменения применяются после подтверждения. В Classic [ускорили расчёт поз](../experimental/motion/README.md#результаты-dev17). Опция [«Мягкие вспышки»](../experimental/flashes/README.md) доступна с TAA и раздельными слоями. Эксперименты с походкой и ИИ в этот EXE не входят.
+В этой сборке в разделе «Эффекты» доступен режим [«Полутона» для тёмных помещений](field-tests.md#полутона-и-материалы). В разделе «Свет и вода» доступны [детали теней с AgX](field-tests.md#детали-теней-с-agx) и отдельные настройки затенения и бликов. В разделе «Моды» лаунчер [распознаёт повторный импорт Protocol Droid HD](../installer/README.md#моды). В [фоторежиме](../installer/README.md#фоторежим) доступны семь пейзажей K1. Тест FPS [подбирает профиль для цели 30, 40, 60, 90 или 120 FPS](../installer/benchmark/README.md#выбор-цели-fps) в одной или трёх сценах. Изменения применяются после подтверждения. В Classic [ускорили расчёт поз](../experimental/motion/README.md#результаты-dev17). Опция [«Мягкие вспышки»](../experimental/flashes/README.md) доступна с TAA и раздельными слоями. Эксперименты с походкой, диагностикой хвата и ИИ в этот EXE не входят.
 
 ## Проверка сборки
 
-[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53346387698/artifacts/18484714739) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53346387698) · [Исходники 7c58a5d](https://github.com/DevilfrostNad/Spire-Light/tree/7c58a5d02b2a39c1c0574fe89fb70c5de3848f40)
+[Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758109/artifacts/18486244336) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758109) · [Исходники bf44d49](https://github.com/DevilfrostNad/Spire-Light/tree/bf44d49818911e09f3a851cae165e461d96261f8)
 
 Для скачивания войди в GitHub. Архив Actions хранится ограниченное время. Внутри только EXE и `SHA256SUMS`. После распаковки открой PowerShell в папке с файлами.
 
 ```powershell
 $file = 'Spire-Light-Setup-1.5.0-preview.2-x64.exe'
 $sha = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($sha -cne '3641fc83cbce46e091ae12aec42789ae70a2d3f1a902beffa314b6d663e4b98a' -or
+if ($sha -cne 'cad9766bcbcc9b6729375631075ebf150913b5262a444cd375f0361d7d6e63cc' -or
     (Get-Content -Raw -LiteralPath SHA256SUMS).TrimEnd() -cne "$sha  $file") {
     throw 'Контрольные суммы не совпали'
 }
@@ -23,7 +23,7 @@ if ($sha -cne '3641fc83cbce46e091ae12aec42789ae70a2d3f1a902beffa314b6d663e4b98a'
 
 В отдельной копии на dev.17 загрузили сохранение с Тариса, перенесённое из тестовой копии dev.15. В Classic при 1600 × 900 с TAA после выбора ответа Бастиле диалог продолжился. Хеш слота после выхода не изменился. Движок сохранил заменённые модели головы и куртки Карта и детализировал штатное оружие.
 
-Новый EXE совпал с локальной сборкой по SHA-256. У него нет цифровой подписи. На том же коммите прошли [проверки лаунчера и инструментов](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53346387847) и [сцен](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53346387735).
+Новый EXE совпал с локальной сборкой по SHA-256. В тесте [отката и повторного запуска](../installer/upgrade_smoke_windows_test.go) использована синтетическая старая установка. Отдельно проверен [переход с Preview 1](field-tests.md#переход-с-preview-1-на-preview-2). У него нет цифровой подписи. На том же коммите прошли [проверки лаунчера и инструментов](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758037) и [сцен](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758043).
 
 В **Тест FPS** можно сравнить три профиля в одной сцене или [подобрать профиль сразу для трёх сцен](../installer/benchmark/README.md#подбор-в-трёх-сценах). Лаунчер ждёт готовности отрисовки перед прогревом. Профиль меняется только после подтверждения.
 
