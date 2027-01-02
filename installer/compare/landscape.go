@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -23,7 +24,7 @@ type photoSample struct {
 			Module, Hash string
 			Tick         int
 		}
-		Pipelines struct{ Failed *int }
+		Pipelines struct{ Failed, Waiting *int }
 		Photo     struct {
 			On    *bool
 			Hide  *bool `json:"hide_own"`
@@ -32,7 +33,7 @@ type photoSample struct {
 	}
 }
 
-func checkLandscape(folder string) ([]byte, error) {
+func checkLandscape(folder, scene string) ([]byte, error) {
 	var first photoSample
 	previous := 0
 	for i, key := range []string{"framed", "taken", "resumed"} {
@@ -44,11 +45,17 @@ func checkLandscape(folder string) ([]byte, error) {
 		if err := json.Unmarshal(raw, &s); err != nil {
 			return nil, err
 		}
-		sim, p, f := s.Facts.Sim, s.Facts.Photo, s.Facts.Pipelines.Failed
+		sim, p, pipes := s.Facts.Sim, s.Facts.Photo, s.Facts.Pipelines
 		held := i < 2
-		if s.Frame <= previous || sim.Module != "danm14aa" || sim.Hash == "" || sim.Tick <= 0 || f == nil || *f != 0 ||
+		// Photo mode itself hides the HUD. ui.hud_hidden only reports the
+		// independent manual toggle and normally stays false throughout.
+		if s.Frame <= previous || sim.Module != scene || sim.Hash == "" || sim.Tick <= 0 ||
 			p.On == nil || *p.On != held || p.Hide == nil || *p.Hide != held || held && p.Speed != "Stopped" {
-			return nil, errors.New("Не подтверждены фоторежим, скрытие персонажа или отрисовка Дантуина.")
+			return nil, errors.New("Не подтверждены локация, фоторежим или скрытие персонажа.")
+		}
+		// Restoring the HUD may request new pipelines after the photo.
+		if held && (pipes.Failed == nil || *pipes.Failed != 0 || pipes.Waiting == nil || *pipes.Waiting != 0) {
+			return nil, errors.New("KJK не подтвердил готовность отрисовки до и после снимка.")
 		}
 		if i == 0 {
 			first = s
@@ -72,15 +79,42 @@ func checkLandscape(folder string) ([]byte, error) {
 	return data, nil
 }
 
-// Landscape takes one local Dantooine shot. Distribution builds must
-// verify the installed executable before handing it to this function.
-func Landscape(ctx context.Context, cfg Config) (path string, err error) {
+// Landscape preserves the original Dantooine shot.
+func Landscape(ctx context.Context, cfg Config) (string, error) {
+	return LandscapeAt(ctx, cfg, "danm14aa")
+}
+
+// LandscapeAt takes a local shot in one of the tested K1 modules.
+// Distribution builds must verify the installed executable first.
+func LandscapeAt(ctx context.Context, cfg Config, scene string) (path string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	out, err := cfg.sceneFolder("danm14aa", "screenshots")
+	args := []string{"--stage", scene}
+	script := landscapeScript
+	// Walk stages need an explicit photo pose. KJK takes metres, pitch
+	// (positive down), yaw and vertical FOV, unlike the console camera.
+	if scene != "danm14aa" {
+		pose, ok := map[string]string{
+			"manm26aa":   "-10 -30 70 11 180 70",
+			"tat_m18aa":  "38.33 364.27 38.87 6 -56 65",
+			"korr_m36aa": "55.02 161.27 3.08 -8 60 61",
+			"kas_m22aa":  "55.20 50.58 66.32 0 11.25 67",
+			"unk_m41aa":  "56 147 25 9 135 75",
+			"tar_m02ac":  "188 101 1.65 4 180 57",
+		}[scene]
+		if !ok {
+			return "", errors.New("Выберите доступную локацию для снимка.")
+		}
+		// Keep scripted conversations from taking the camera on entry.
+		args = append(args, "--walk")
+		script = strings.Replace(landscapeScript, "wait 2s;", "wait 8s;", 1)
+		script = strings.Replace(script, "ui photo on;", "ui photo on "+pose+";", 1)
+	}
+	args = append(args, "--headless", "--size", size, "--cmds", script)
+	out, err := cfg.sceneFolder(scene, "screenshots")
 	if err != nil {
 		return "", err
 	}
@@ -93,7 +127,7 @@ func Landscape(ctx context.Context, cfg Config) (path string, err error) {
 	if err != nil {
 		return "", err
 	}
-	folder, logs, err := cfg.runScene(ctx, work, settings, false, false, "--stage", "danm14aa", "--headless", "--size", size, "--cmds", landscapeScript)
+	folder, logs, err := cfg.runScene(ctx, work, settings, false, false, args...)
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
@@ -105,7 +139,7 @@ func Landscape(ctx context.Context, cfg Config) (path string, err error) {
 			return "", errors.New("KJK не подтвердил изолированный профиль.")
 		}
 	}
-	data, err := checkLandscape(folder)
+	data, err := checkLandscape(folder, scene)
 	if err != nil {
 		return "", err
 	}

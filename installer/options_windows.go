@@ -418,6 +418,20 @@ var speedScenes = [...]struct {
 	{"benchCantina", benchmark.Cantina, 126, "Кантина Верхнего города Тариса."},
 }
 
+var fpsTargets = [...]int{30, 40, 60, 90, 120}
+
+func (h *hub) selectTarget(target int) {
+	h.benchFPS = target
+	h.clearMeasurement()
+	h.put("tuneSingle", fmt.Sprintf("Подбор для %d FPS", target))
+	h.put("tuneRoute", fmt.Sprintf("%d FPS · три сцены", target))
+	for _, fps := range fpsTargets {
+		b := h.fields[fmt.Sprintf("goal%d", fps)]
+		h.active[b] = fps == target
+		invalidateWin.Call(b, 0, 1)
+	}
+}
+
 func (h *hub) speedPage() {
 	h.head(speed, "Тест производительности", "В каждой сцене 5 с прогрева и 8 с измерения на профиль.")
 	x := 264
@@ -425,16 +439,23 @@ func (h *hub) speedPage() {
 		h.btn(speed, item.key, item.scene.Name(), x, 149, item.width, 42, "", func() { h.selectScene(item.scene) })
 		x += item.width + 10
 	}
-	h.line(speed, "", "KJK отрисует сцену без окна игры. Подготовка может занять несколько минут.", 204)
-	h.line(speed, "", "VSync, генерация кадров и дополнительные карты света в тесте отключены.", 234)
-	h.line(speed, "", "Тест использует временные настройки и отдельную папку сохранений.", 264)
+	h.txt(speed, "", "KJK отрисует сцену без окна игры. Подготовка может занять несколько минут.", 264, 197, 690, 23, 16, soft, false)
+	h.txt(speed, "", "VSync, генерация кадров и дополнительные карты света в тесте отключены.", 264, 220, 690, 23, 16, soft, false)
+	h.txt(speed, "", "Тест использует временные настройки и отдельную папку сохранений.", 264, 243, 690, 23, 16, soft, false)
+	h.txt(speed, "", "Цель подбора, FPS", 264, 271, 184, 39, 16, snow, false)
+	for i, fps := range fpsTargets {
+		h.btn(speed, fmt.Sprintf("goal%d", fps), fmt.Sprint(fps), 460+100*i, 271, 90, 39, "", func() {
+			h.selectTarget(fps)
+		})
+	}
 	h.btn(speed, "", "Запустить тест", 264, 319, 204, 48, "accent", h.measure)
-	h.btn(speed, "tune60", "Подбор для 60 FPS", 484, 319, 216, 48, "", h.tuneQuality)
-	h.btn(speed, "tuneRoute", "60 FPS · три сцены", 716, 319, 234, 48, "", h.tuneRoute)
+	h.btn(speed, "tuneSingle", "", 484, 319, 216, 48, "", h.tuneQuality)
+	h.btn(speed, "tuneRoute", "", 716, 319, 234, 48, "", h.tuneRoute)
 	h.txt(speed, "rate", "", 264, 373, 686, 38, 21, gold, true)
 	h.line(speed, "frame", "Здесь появятся длительность кадра и результат замера.", 416)
 	h.line(speed, "samples", "", 448)
 	h.line(speed, "note", "", 493)
+	h.selectTarget(60)
 	h.selectScene(benchmark.Dantooine)
 }
 func (h *hub) clearMeasurement() {

@@ -26,7 +26,7 @@ try {
         $file.VersionInfo.FilePrivatePart -ne 2)) {
         throw 'Setup name and Windows version metadata must agree'
     }
-    go test -count=1 -v -run '^(TestSetupEXE|TestSteamSessionEXE)$' .
+    go test -count=1 -v -run '^(TestSetupEXE|TestUpgradeSetupEXE|TestSteamSessionEXE)$' .
     if ($LASTEXITCODE) { throw 'Setup UI test failed' }
     if (!$Standard) {
         $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()

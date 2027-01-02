@@ -7,17 +7,25 @@ import (
 )
 
 // QualityRun records a completed scene. Tier uses the same ascending indices
-// as Recommend60. A miss is a valid measurement below the requested budget.
+// as RecommendFPS. A miss is a valid measurement below the requested budget.
 type QualityRun struct {
 	Tier   int
 	Result Result
 	Pass   bool
 }
 
-// Route60 tries High, Balanced and Lite. Reject a tier on the first missed
+// Route60 keeps the original 60 FPS target.
+func Route60(ctx context.Context, measure func(int, Scene, func(int)) (Result, error), progress func(int)) ([]QualityRun, int, error) {
+	return RouteFPS(ctx, 60, measure, progress)
+}
+
+// RouteFPS tries High, Balanced and Lite. Reject a tier on the first missed
 // budget, but never downgrade on a broken measurement. Measure must keep the
 // same AA level and settings other than the quality preset throughout.
-func Route60(ctx context.Context, measure func(int, Scene, func(int)) (Result, error), progress func(int)) ([]QualityRun, int, error) {
+func RouteFPS(ctx context.Context, fps int, measure func(int, Scene, func(int)) (Result, error), progress func(int)) ([]QualityRun, int, error) {
+	if err := checkTargetFPS(fps); err != nil {
+		return nil, -1, err
+	}
 	scenes := [...]Scene{Cantina, Dantooine, Manaan}
 	const tiers = 3
 	var runs []QualityRun
@@ -37,7 +45,7 @@ func Route60(ctx context.Context, measure func(int, Scene, func(int)) (Result, e
 			if err != nil {
 				return nil, -1, err
 			}
-			ok, err := r.Meets60()
+			ok, err := r.MeetsFPS(fps)
 			if err != nil {
 				return nil, -1, fmt.Errorf("%s. %w", scene.Name(), err)
 			}

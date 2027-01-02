@@ -58,14 +58,21 @@ func (s session) compareQuality(ctx context.Context, scene benchmark.Scene, repo
 	return results, nil
 }
 
-func (q qualityResults) summary() string {
+func frameBudget(fps int) string {
+	ms := func(n int) string {
+		return strings.ReplaceAll(fmt.Sprintf("%.2f", float64(n)/float64(fps)), ".", ",")
+	}
+	return fmt.Sprintf("Цель — от %d FPS, до %s мс для 95 %% кадров и до %s мс для 99 %%.", fps, ms(1000), ms(2000))
+}
+
+func (q qualityResults) summary(fps int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s · %s · без генерации кадров\n", q[0].Scene.Name(), strings.ReplaceAll(q[0].Size, "x", "×"))
 	for j, r := range q {
 		line := fmt.Sprintf("\n%s · %.1f FPS · %.2f / %.2f мс", qualityTiers[j].label, r.FPS, r.P95MS, r.P99MS)
 		b.WriteString(strings.ReplaceAll(line, ".", ","))
 	}
-	b.WriteString("\n\nПосле FPS указано время для 95 % и 99 % кадров. Цель для этой сцены — от 60 FPS, до 16,67 и 33,33 мс соответственно. В других локациях нагрузка меняется.")
+	b.WriteString("\n\nПосле FPS указано время для 95 % и 99 % кадров. " + frameBudget(fps) + " В других локациях нагрузка меняется.")
 	if q[0].BakedFallback {
 		b.WriteString("\nВ тесте использовано улучшенное освещение без дополнительных карт света.")
 	}
@@ -88,30 +95,30 @@ func (s session) measureQuality(ctx context.Context, scene benchmark.Scene, repo
 }
 
 func (h *hub) tuneQuality() {
-	scene := h.benchScene
+	scene, fps := h.benchScene, h.benchFPS
 	h.clearMeasurement()
 	h.work("Сравниваем три профиля…", true, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
 		q, err := s.measureQuality(ctx, scene, report)
 		if err != nil {
 			return nil, err
 		}
-		best, err := benchmark.Recommend60(q)
+		best, err := benchmark.RecommendFPS(q, fps)
 		if err != nil {
 			return nil, err
 		}
 		return func() {
 			h.message("Сравнение завершено")
-			h.put("rate", "Подбор для 60 FPS · "+scene.Name())
+			h.put("rate", fmt.Sprintf("Подбор для %d FPS · %s", fps, scene.Name()))
 			h.put("frame", strings.ReplaceAll(fmt.Sprintf("Лёгкая %.1f FPS    ·    Сбалансированная %.1f FPS    ·    Высокая %.1f FPS", q[0].FPS, q[1].FPS, q[2].FPS), ".", ","))
-			h.offerQuality(q.summary(), "для этой сцены", best)
+			h.offerQuality(q.summary(fps), "для этой сцены", best, fps)
 		}, nil
 	})
 }
 
-func (h *hub) offerQuality(summary, scope string, best int) {
+func (h *hub) offerQuality(summary, scope string, best, fps int) {
 	if best < 0 {
-		h.put("samples", "Цель 60 FPS не достигнута. Настройки не изменились.")
-		alert(h.hwnd, summary+"\n\nНи один профиль не прошёл все условия. Можно уменьшить разрешение или выбрать другой масштаб в разделе «Эффекты».", 0x40)
+		h.put("samples", fmt.Sprintf("Цель %d FPS не достигнута. Настройки не изменились.", fps))
+		alert(h.hwnd, summary+"\n\nНи один профиль не прошёл все условия. Можно выбрать другую цель, уменьшить разрешение или изменить масштаб в разделе «Эффекты».", 0x40)
 		return
 	}
 	t := qualityTiers[best]
@@ -122,14 +129,14 @@ func (h *hub) offerQuality(summary, scope string, best int) {
 	}
 }
 
-func (s session) measureRoute(ctx context.Context, report func(int, string)) ([]benchmark.QualityRun, int, error) {
+func (s session) measureRoute(ctx context.Context, fps int, report func(int, string)) ([]benchmark.QualityRun, int, error) {
 	var runs []benchmark.QualityRun
 	best := -1
 	err := benchmark.WithCache(func(cache benchmark.Cache) error {
 		var err error
 		var step string
 		var current int
-		runs, best, err = benchmark.Route60(ctx, func(tier int, scene benchmark.Scene, advance func(int)) (benchmark.Result, error) {
+		runs, best, err = benchmark.RouteFPS(ctx, fps, func(tier int, scene benchmark.Scene, advance func(int)) (benchmark.Result, error) {
 			current = tier
 			trial := s
 			trial.settings = maps.Clone(s.settings)
@@ -153,7 +160,7 @@ func (s session) measureRoute(ctx context.Context, report func(int, string)) ([]
 	return runs, best, nil
 }
 
-func routeSummary(runs []benchmark.QualityRun) string {
+func routeSummary(runs []benchmark.QualityRun, fps int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Три сцены · %s · без генерации кадров\n", strings.ReplaceAll(runs[0].Result.Size, "x", "×"))
 	for _, run := range runs {
@@ -164,7 +171,7 @@ func routeSummary(runs []benchmark.QualityRun) string {
 			b.WriteString(" · ниже цели")
 		}
 	}
-	b.WriteString("\n\nДля каждой сцены нужно от 60 FPS, до 16,67 мс для 95 % кадров и до 33,33 мс для 99 %. В других местах нагрузка меняется.")
+	b.WriteString("\n\n" + frameBudget(fps) + " Требования действуют для каждой сцены. В других местах нагрузка меняется.")
 	if runs[0].Result.BakedFallback {
 		b.WriteString("\nТест проведён без дополнительных карт света.")
 	}
@@ -172,25 +179,26 @@ func routeSummary(runs []benchmark.QualityRun) string {
 }
 
 func (h *hub) tuneRoute() {
-	if !alert(h.hwnd, "Проверить кантину Тариса, равнину Дантуина и воду Манаана?\n\nТест начнётся с высокого качества. Если профиль не выдержит нагрузку, попробуем следующий с первой сцены. Подбор займёт от трёх до девяти замеров. Его можно отменить. Настройки изменятся только после подтверждения.", 0x124) {
+	fps := h.benchFPS
+	if !alert(h.hwnd, fmt.Sprintf("Проверить %d FPS в кантине Тариса, на равнине Дантуина и у воды на Манаане?", fps)+"\n\nТест начнётся с высокого качества. Если профиль не выдержит нагрузку, попробуем следующий с первой сцены. Подбор займёт от трёх до девяти замеров. Его можно отменить. Настройки изменятся только после подтверждения.", 0x124) {
 		return
 	}
 	h.clearMeasurement()
 	h.work("Подбираем профиль для трёх сцен…", true, func(ctx context.Context, s session, report func(int, string)) (func(), error) {
-		runs, best, err := s.measureRoute(ctx, report)
+		runs, best, err := s.measureRoute(ctx, fps, report)
 		if err != nil {
 			return nil, err
 		}
 		return func() {
 			h.message("Подбор завершён")
-			h.put("rate", "60 FPS · Кантина, Дантуин и Манаан")
+			h.put("rate", fmt.Sprintf("%d FPS · Кантина, Дантуин и Манаан", fps))
 			line := "Ни один профиль не прошёл все три сцены."
 			if best >= 0 {
 				n := len(runs)
 				line = strings.ReplaceAll(fmt.Sprintf("Кантина %.1f FPS    ·    Дантуин %.1f FPS    ·    Манаан %.1f FPS", runs[n-3].Result.FPS, runs[n-2].Result.FPS, runs[n-1].Result.FPS), ".", ",")
 			}
 			h.put("frame", line)
-			h.offerQuality(routeSummary(runs), "для трёх сцен", best)
+			h.offerQuality(routeSummary(runs, fps), "для трёх сцен", best, fps)
 		}, nil
 	})
 }

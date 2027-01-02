@@ -16,6 +16,43 @@ func qualitySample(frames, ms int) Result {
 	}
 }
 
+func atTargetFPS(fps int) Result {
+	r := qualitySample(fps*8, 8000)
+	r.P50MS, r.P95MS, r.P99MS = 900/float64(fps), 1000/float64(fps), 2000/float64(fps)
+	if fps < 60 {
+		// At 30 and 40 FPS the p99 boundary exceeds the 33.4 ms hitch threshold.
+		r.MaxMS, r.Hitches = 68, 5
+	}
+	return r
+}
+
+func TestTargetFPSBudgets(t *testing.T) {
+	for _, fps := range []int{30, 40, 60, 90, 120} {
+		edge := atTargetFPS(fps)
+		if ok, err := edge.MeetsFPS(fps); !ok || err != nil {
+			t.Fatal(fps, ok, err)
+		}
+		low, slow95, slow99 := edge, edge, edge
+		low.Frames--
+		low.Samples--
+		low.FPS, low.MeanMS = float64(low.Frames)/8, 8000/float64(low.Frames)
+		slow95.P95MS = math.Nextafter(edge.P95MS, math.Inf(1))
+		slow99.P99MS = math.Nextafter(edge.P99MS, math.Inf(1))
+		for _, slow := range []Result{low, slow95, slow99} {
+			if ok, err := slow.MeetsFPS(fps); ok || err != nil {
+				t.Fatal(fps, ok, err)
+			}
+		}
+		if best, err := RecommendFPS([3]Result{low, edge, slow95}, fps); best != 1 || err != nil {
+			t.Fatal(fps, best, err)
+		}
+		low.Samples--
+		if best, err := RecommendFPS([3]Result{edge, edge, low}, fps); best != -1 || err == nil {
+			t.Fatal("accepted incomplete interval", fps, best, err)
+		}
+	}
+}
+
 func TestMeets60(t *testing.T) {
 	boundary := qualitySample(480, 8000)
 	boundary.P95MS, boundary.P99MS = 1000.0/60, 1000.0/30

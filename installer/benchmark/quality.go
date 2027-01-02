@@ -6,14 +6,31 @@ import (
 	"math"
 )
 
-// Recommend60 compares Lite, Balanced and High, in that order. It returns
+func checkTargetFPS(fps int) error {
+	switch fps {
+	case 30, 40, 60, 90, 120:
+		return nil
+	default:
+		return errors.New("Выберите цель 30, 40, 60, 90 или 120 FPS.")
+	}
+}
+
+// Recommend60 keeps the original 60 FPS target.
+func Recommend60(results [3]Result) (int, error) {
+	return RecommendFPS(results, 60)
+}
+
+// RecommendFPS compares Lite, Balanced and High, in that order. It returns
 // the highest qualifying index, or -1 if no preset meets the frame budgets.
 // The caller must keep the same AA tier: Result records FSR activation only.
-func Recommend60(results [3]Result) (int, error) {
+func RecommendFPS(results [3]Result, fps int) (int, error) {
+	if err := checkTargetFPS(fps); err != nil {
+		return -1, err
+	}
 	first := results[0]
 	best := -1
 	for i, r := range results {
-		pass, err := r.Meets60()
+		pass, err := r.MeetsFPS(fps)
 		if err == nil {
 			switch {
 			case r.Scene != first.Scene:
@@ -41,8 +58,16 @@ func validSize(size string) bool {
 		size == fmt.Sprintf("%dx%d", width, height)
 }
 
-// Meets60 checks one FPS measurement. A valid but slow run returns false, nil.
+// Meets60 keeps the original 60 FPS target.
 func (r Result) Meets60() (bool, error) {
+	return r.MeetsFPS(60)
+}
+
+// MeetsFPS checks one measurement. A valid but slow run returns false, nil.
+func (r Result) MeetsFPS(fps int) (bool, error) {
+	if err := checkTargetFPS(fps); err != nil {
+		return false, err
+	}
 	switch {
 	case r.Scene == Smoke || r.Scene.Name() == "":
 		return false, errors.New("Для подбора графики выберите сцену теста FPS.")
@@ -60,7 +85,8 @@ func (r Result) Meets60() (bool, error) {
 	if err := r.checkTimings(); err != nil {
 		return false, err
 	}
-	return r.FPS >= 60 && r.P95MS <= 1000.0/60 && r.P99MS <= 1000.0/30, nil
+	target := float64(fps)
+	return r.FPS >= target && r.P95MS <= 1000/target && r.P99MS <= 2000/target, nil
 }
 
 func (r Result) checkTimings() error {

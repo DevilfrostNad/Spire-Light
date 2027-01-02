@@ -34,7 +34,7 @@ jobs:
       - name: Exercise capture scripts with synthetic inputs
         shell: pwsh
         run: |
-          foreach ($area in 'campaign','characters','dantooine','models','scenes','taris','volumetrics','water') {
+          foreach ($area in 'campaign','characters','dantooine','models','scenes','speech','taris','volumetrics','water') {
             Push-Location "testing/$area"
             try {
               python -B -m unittest -bv

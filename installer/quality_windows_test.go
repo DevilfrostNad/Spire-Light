@@ -49,8 +49,8 @@ func TestQualityProfilesUseSameSceneAndIsolatedSettings(t *testing.T) {
 			t.Fatal(count, err, pct)
 		}
 		for _, part := range []string{"Тарис", "1600×900", "90,0 FPS", "без дополнительных карт"} {
-			if !strings.Contains(got.summary(), part) {
-				t.Fatal(got.summary())
+			if !strings.Contains(got.summary(60), part) {
+				t.Fatal(got.summary(60))
 			}
 		}
 		s.applyQuality("unsupported")
@@ -60,9 +60,29 @@ func TestQualityProfilesUseSameSceneAndIsolatedSettings(t *testing.T) {
 	}
 }
 
+func TestFrameTargetText(t *testing.T) {
+	expected := map[int]string{30: "33,33", 40: "25,00", 60: "16,67", 90: "11,11", 120: "8,33"}
+	for _, fps := range fpsTargets {
+		budget := frameBudget(fps)
+		if expected[fps] == "" || !strings.Contains(budget, expected[fps]+" мс для 95") || !strings.Contains(budget, "99 %") {
+			t.Fatal(fps, budget)
+		}
+		r := benchmark.Result{Scene: benchmark.Cantina, Size: "1600x900"}
+		for _, text := range []string{(qualityResults{r, r, r}).summary(fps), routeSummary([]benchmark.QualityRun{{Tier: 2, Result: r, Pass: true}}, fps)} {
+			if !strings.Contains(text, budget) {
+				t.Fatal(fps, text)
+			}
+		}
+		delete(expected, fps)
+	}
+	if len(expected) != 0 {
+		t.Fatal(expected)
+	}
+}
+
 func TestRouteSummaryShowsMissedFrameBudget(t *testing.T) {
 	r := benchmark.Result{Scene: benchmark.Cantina, Size: "3440x1440", FPS: 63.3, P95MS: 18.37, P99MS: 19.86}
-	text := routeSummary([]benchmark.QualityRun{{Tier: 0, Result: r}})
+	text := routeSummary([]benchmark.QualityRun{{Tier: 0, Result: r}}, 60)
 	for _, part := range []string{"3440×1440", "Лёгкая", "Кантина", "63,3 FPS", "18,37 / 19,86 мс", "ниже цели"} {
 		if !strings.Contains(text, part) {
 			t.Fatal(text)

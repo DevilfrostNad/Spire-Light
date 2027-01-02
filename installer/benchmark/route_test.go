@@ -7,6 +7,43 @@ import (
 	"testing"
 )
 
+func TestInvalidTargetBeforeMeasurement(t *testing.T) {
+	r := atTargetFPS(60)
+	for _, fps := range []int{-1, 0, 29, 45, 59, 61, 100, 144} {
+		if ok, err := r.MeetsFPS(fps); ok || err == nil {
+			t.Fatal(fps, ok, err)
+		}
+		if best, err := RecommendFPS([3]Result{r, r, r}, fps); best != -1 || err == nil {
+			t.Fatal(fps, best, err)
+		}
+		// Neither callback may be reached on an unsupported target.
+		if runs, best, err := RouteFPS(context.Background(), fps, nil, nil); runs != nil || best != -1 || err == nil {
+			t.Fatal(fps, runs, best, err)
+		}
+	}
+}
+
+func TestRouteFPSEarlyExit(t *testing.T) {
+	for _, fps := range []int{30, 40, 60, 90, 120} {
+		runs, best, err := RouteFPS(context.Background(), fps, func(tier int, scene Scene, _ func(int)) (Result, error) {
+			r := atTargetFPS(fps)
+			r.Scene = scene
+			if tier == 2 {
+				r.P95MS += 0.01 // Keep p95 below the hitch cutoff even at 30 FPS.
+			}
+			return r, nil
+		}, func(int) {})
+		if err != nil || best != 1 || len(runs) != 4 || runs[0].Pass || runs[0].Tier != 2 || runs[0].Result.Scene != Cantina {
+			t.Fatal(fps, runs, best, err)
+		}
+		for i, scene := range []Scene{Cantina, Dantooine, Manaan} {
+			if run := runs[i+1]; run.Tier != 1 || !run.Pass || run.Result.Scene != scene {
+				t.Fatal(fps, run)
+			}
+		}
+	}
+}
+
 func TestRoute60RequiresEveryScene(t *testing.T) {
 	for _, tc := range []struct {
 		misses []int

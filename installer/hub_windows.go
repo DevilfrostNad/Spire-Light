@@ -74,7 +74,9 @@ type hub struct {
 	versions               updateReport
 	checking               bool
 	modelSpeech, modelLids bool
+	photoScene             int
 	benchScene             benchmark.Scene
+	benchFPS               int // Recommendation target for this launcher session, independent of the game cap.
 }
 
 func newHub(s session, demo bool) *hub {
