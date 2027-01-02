@@ -1,0 +1,65 @@
+name: KJK · clean Windows reference for local scene comparisons
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/kjk-reference.yml'
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 150
+    env:
+      CARGO_PROFILE_DIST_LTO: thin
+      CARGO_PROFILE_DIST_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
+        with:
+          tool: cargo-about@0.9.3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kjk-engine/kjk
+          ref: 5a13aa7ed31306242c46bd0d2c51ba545148d944
+          path: upstream
+          persist-credentials: false
+      - name: Build unmodified KJK with the same compiler and features
+        shell: python
+        run: |
+          import json, subprocess, sys
+          from pathlib import Path
+          sys.path.insert(0, str(Path.cwd()))
+          from installer.engine import build
+
+          repo = Path("upstream").resolve()
+          out = Path("reference").resolve()
+          out.mkdir()
+          def verify_tree():
+              revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True)
+              build.require(revision.strip() == build.COMMIT, "Unexpected reference revision")
+              subprocess.run(["git", "diff", "--exit-code", "HEAD", "--"], cwd=repo, check=True)
+
+          verify_tree()
+          build.compile_player(repo, out)
+          verify_tree()
+          exe = out / "kjk.exe"
+          build.check_exe(exe)
+          version = subprocess.check_output([exe, "--version"], cwd=out, text=True)
+          build.require(build.COMMIT in version and f"v{build.ENGINE}" in version, "Incorrect reference stamp")
+          files = {name: build.sha(out / name) for name in build.FILES[:-1]}
+          metadata = dict(engine=build.ENGINE, commit=build.COMMIT, features=build.FEATURES, files=files)
+          (out / "REFERENCE.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kjk-clean-x64
+          path: reference/*
+          if-no-files-found: error
+          retention-days: 14
