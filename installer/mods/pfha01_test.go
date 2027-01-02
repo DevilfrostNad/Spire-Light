@@ -32,7 +32,7 @@ func TestPFHA01Zones(t *testing.T) {
 		}
 	}
 	for _, box := range [][4]int{
-		{122, 115, 165, 136}, {206, 2, 255, 23}, {21, 177, 61, 188}, // eyes, lids, lashes
+		{206, 2, 255, 23}, {21, 177, 61, 188}, // lids, lashes
 		{123, 82, 160, 111}, {2, 113, 35, 116}, // teeth and lip opening
 		{106, 187, 124, 222}, {198, 22, 253, 80}, // temple and ear
 	} {
@@ -51,7 +51,7 @@ func TestPFHA01Files(t *testing.T) {
 	root := t.TempDir()
 	item, err := AddPFHA01(root)
 	check(t, err)
-	if item != (Entry{PFHA01ID, "Spire Light - PFHA01", "0.1.0", true}) {
+	if item != (Entry{PFHA01ID, "Spire Light - PFHA01", "0.2.0", true}) {
 		t.Fatal(item)
 	}
 	dir := filepath.Join(root, "User", "Addons", item.ID, "Override")
@@ -62,7 +62,7 @@ func TestPFHA01Files(t *testing.T) {
 	}
 	for _, suffix := range []string{"", "d1", "d2", "d3", "d"} {
 		for kind, digest := range map[string]string{
-			"_n.tga":   "c6555882f61dc20ce0ef8669ecbb34570ea4d352ba4466c8448013d739887304",
+			"_n.tga":   "29fcf21686abc2e3cec311cd844213971afa7084247560bb2b4dce235abeaa1f",
 			"_slp.tga": "5bc3c9bfff0ca57fc3aa414bb7b9a8095a83700b6ee08f402c0cda1b1244bcbd",
 		} {
 			name := "pfha01" + suffix + kind

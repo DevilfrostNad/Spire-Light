@@ -93,7 +93,7 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	player, isPlayer := cfg.Subject.playerHead()
 	if isPlayer {
 		changes = append(changes, "Маска волос и рельеф "+player.code())
-		info = append(info, "На обоих кадрах одна и та же исходная модель головы, материал глаз и настройки освещения. В кадре «После» добавлены маска волос и карта нормалей. Профиль модов и сохранения не менялись.")
+		info = append(info, "На обоих кадрах одинаковые модель головы, текстура глаз и настройки освещения. В кадре «После» маска отделяет волосы от кожи, а рельеф радужки меняет блик на глазах. Профиль модов и сохранения не менялись.")
 		if cfg.Shaders.Face && cfg.Shaders.Masked {
 			info = append(info, "Включён свет по маскам.")
 		}

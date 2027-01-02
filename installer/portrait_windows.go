@@ -10,14 +10,16 @@ import (
 	"spirelight/mods"
 )
 
-var playerMaterials = [...]struct {
+type playerMaterial struct {
 	key, name, label, id string
 	subject              compare.Subject
 	add                  func(string) (mods.Entry, error)
-}{
+}
+
+var playerMaterials = [...]playerMaterial{
 	{"pfhc01", "PFHC01", "Волосы, кожа и глаза", mods.PFHC01ID, compare.PFHC01, mods.AddPFHC01},
-	{"pmhb05", "PMHB05", "Стрижка и кожа", mods.PMHB05ID, compare.PMHB05, mods.AddPMHB05},
-	{"pfha01", "PFHA01", "Чёлка и кожа", mods.PFHA01ID, compare.PFHA01, mods.AddPFHA01},
+	{"pmhb05", "PMHB05", "Стрижка, кожа и глаза", mods.PMHB05ID, compare.PMHB05, mods.AddPMHB05},
+	{"pfha01", "PFHA01", "Чёлка, кожа и глаза", mods.PFHA01ID, compare.PFHA01, mods.AddPFHA01},
 }
 
 func (h *hub) portraitPage() {
@@ -45,7 +47,13 @@ func (h *hub) portraitPage() {
 		h.btn(portraits, m.key, "", 264, y, 220, 36, "", func() {
 			h.localPack(m.id, m.add, "Готовим материал "+m.name+"…", "Материал для исходной головы "+m.name+". Статус в отчёте о конфликтах.")
 		})
-		h.txt(portraits, "", m.name+"   ·   "+m.label, 494, y+5, 251, 26, 16, snow, false)
+		// show hides both controls on page changes. Only refreshPortrait
+		// reveals one of them, after refreshMods has read the current catalog.
+		const portraitChoice = -2
+		h.txt(portraitChoice, "label"+m.name, m.name+"   ·   "+m.label, 494, y+5, 251, 26, 16, snow, false)
+		h.btn(portraitChoice, "update"+m.name, "Обновить "+m.name, 494, y, 251, 36, "accent", func() {
+			h.updatePlayerHead(m)
+		})
 		h.btn(portraits, "run"+m.name, "Сравнить "+m.name, 762, y, 188, 36, "", func() {
 			h.captureModel(m.subject, compare.NoUniform)
 		})
@@ -112,6 +120,9 @@ func (h *hub) refreshPortrait() {
 		playerHead = 1
 	}
 	for _, m := range playerMaterials {
+		update := h.playerUpdateIndex(m) >= 0
+		visible(h.fields["label"+m.name], !update)
+		visible(h.fields["update"+m.name], update)
 		enableWin.Call(h.fields["run"+m.name], playerHead)
 	}
 	var carth uintptr
@@ -120,6 +131,48 @@ func (h *hub) refreshPortrait() {
 	}
 	h.put("carthPlan", choose(carth != 0, "Карт   ·   Новая голова с исходной одеждой", "Карт   ·   Подключите голову и текстуру в моделях"))
 	enableWin.Call(h.fields["runCarth"], carth)
+}
+
+func (h *hub) playerUpdateIndex(m playerMaterial) int {
+	i := h.packIndex(m.id)
+	if i < 0 || h.items[i].Version != "0.1.0" || h.items[i].Name != "Spire Light - "+m.name {
+		return -1
+	}
+	return i
+}
+
+func (h *hub) updatePlayerHead(m playerMaterial) {
+	if h.demo || h.busy || h.page != portraits {
+		return
+	}
+	i := h.playerUpdateIndex(m)
+	if i < 0 {
+		return
+	}
+	shown := h.items[i]
+	prompt := "Обновить материал " + m.name + " с " + shown.Version + " до 0.2.0?\n\n" +
+		"Порядок модов и состояние пакета сохранятся. Профили с этой же копией пакета перейдут на новую версию."
+	if !alert(h.hwnd, prompt, 0x124) {
+		return
+	}
+	h.work("Обновляем материал "+m.name+"…", false, func(_ context.Context, s session, _ func(int, string)) (func(), error) {
+		// runJob checks the game is closed. Recheck the selection here;
+		// UpdatePlayerHead verifies the original files under the catalog lock.
+		items, err := mods.List(s.root)
+		if err != nil {
+			return nil, err
+		}
+		if i >= len(items) || items[i] != shown {
+			return nil, fmt.Errorf("Список модов изменился. Проверьте материал %s и повторите обновление.", m.name)
+		}
+		entry, err := mods.UpdatePlayerHead(s.root, shown.ID)
+		return func() {
+			if entry.Enabled {
+				h.clearMeasurement()
+			}
+			h.message(m.name + " обновлён до " + entry.Version + "   ·   " + choose(entry.Enabled, "Включён", "Отключён"))
+		}, err
+	})
 }
 
 func (h *hub) capturePortrait() {

@@ -28,7 +28,7 @@ func TestPMHB05Zones(t *testing.T) {
 	if full < 4500 || faded < 400 || mask[18+3*(220*256+165)] != 216 {
 		t.Fatal("missing hair or feathered transition", full, faded)
 	}
-	for _, box := range [][4]int{{26, 3, 87, 28}, {128, 170, 156, 192}, {152, 90, 248, 184}} {
+	for _, box := range [][4]int{{128, 170, 156, 192}, {152, 90, 248, 184}} {
 		for y := box[1] * 2; y < box[3]*2; y++ {
 			for x := box[0] * 2; x < box[2]*2; x++ {
 				i := 18 + 3*(y*512+x)
@@ -44,7 +44,7 @@ func TestPMHB05Files(t *testing.T) {
 	root := t.TempDir()
 	item, err := AddPMHB05(root)
 	check(t, err)
-	if item != (Entry{PMHB05ID, "Spire Light - PMHB05", "0.1.0", true}) {
+	if item != (Entry{PMHB05ID, "Spire Light - PMHB05", "0.2.0", true}) {
 		t.Fatal(item)
 	}
 	dir := filepath.Join(root, "User", "Addons", item.ID, "Override")
@@ -55,7 +55,7 @@ func TestPMHB05Files(t *testing.T) {
 	}
 	for _, suffix := range []string{"", "d1", "d2", "d3", "d"} {
 		for kind, digest := range map[string]string{
-			"_n.tga":   "475f0f795c13f6c910c29d9886c7aada24a209ed4914e59edde2e0c1baced069",
+			"_n.tga":   "d5a438e969fecedbb210d0e68a195066c72cec0d3bcbe2b3d013fc8978e6b12b",
 			"_slp.tga": "6da725f903375dbd5f01e239c3a215e220a43899246a293be3493eca5818cef3",
 		} {
 			name := "pmhb05" + suffix + kind

@@ -7,7 +7,7 @@ const PFHA01ID = "sl-pfha01"
 const pfha01Manifest = `[mod]
 id = "sl-pfha01"
 name = "Spire Light - PFHA01"
-version = "0.1.0"
+version = "0.2.0"
 game = "k1"
 engine_api = "0.4"
 tier = 1
@@ -43,6 +43,13 @@ func pfha01Hair(x, y float64) float64 {
 
 func pfha01Relief(p headUV, u, v float64) (float64, float64) {
 	x, y := p.x, p.y
+	// The fringe and skin are on separate islands. Both eyes fold along
+	// the high-V edge. Keep the vertical slope zero on the fold.
+	if x > 134 && x < 156 && y > 125 && y < 146 {
+		dx, dy := (x-144.8)/10, (y-135.45)/10
+		w := headFade((1 - math.Hypot(dx, dy)) / .55)
+		return 1.2 * dx * w, 3 * dy * w
+	}
 	if hair := pfha01Hair(x, y); hair > 0 {
 		// Bend the strands towards the nape. Use the local slope of
 		// the same curve to turn the tangent normal with the strands.

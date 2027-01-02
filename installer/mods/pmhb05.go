@@ -7,7 +7,7 @@ const PMHB05ID = "sl-pmhb05"
 const pmhb05Manifest = `[mod]
 id = "sl-pmhb05"
 name = "Spire Light - PMHB05"
-version = "0.1.0"
+version = "0.2.0"
 game = "k1"
 engine_api = "0.4"
 tier = 1
@@ -38,6 +38,13 @@ func pmhb05Hair(x, y float64) float64 {
 
 func pmhb05Relief(p headUV, u, v float64) (float64, float64) {
 	x, y := p.x, p.y
+	// Both axes of this iris are mirrored. Return to a flat normal
+	// before the outer edge of the texture to avoid a wrap seam.
+	if x > 67 && x < 90 && y > 1 && y < 23 {
+		dx, dy := (x-86.35)/19, (y-3.55)/19
+		w := headFade((1-math.Hypot(dx, dy))/.55) * headFade((90-x)/3) * headFade((y-1)/2)
+		return 1.25 * dx * w, 2.85 * dy * w
+	}
 	skin := max(p.oval(62, 142, 24, 17, .62), .8*p.oval(45, 225, 26, 14, .68))
 	nx, ny := skin*u*.062, skin*v*.062
 	if hair := pmhb05Hair(x, y); hair > 0 {
