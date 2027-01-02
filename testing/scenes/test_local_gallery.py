@@ -44,7 +44,9 @@ class Gallery(unittest.TestCase):
                "INFO console: done: screenshot view (4 frames, 51 ms)\n"
                "INFO console: done: quit\nINFO sim: wrote C:\\PrivatePlayer\\anything\n")
         (session / "kjk.log").write_text(log, encoding="utf-8")
-        Image.new("RGB", (1280, 720)).save(session / "view.png")
+        frame = Image.new("RGB", (1280, 720))
+        frame.paste((72, 72, 72), (0, 0, 640, 720))
+        frame.save(session / "view.png")
         return session
 
     def test_cli_with_two_batches_and_real_template(self):
@@ -66,6 +68,18 @@ class Gallery(unittest.TestCase):
             self.assertEqual(picture, (ja if row["mode"] == "ja" else self.session) / "view.png")
             self.assertEqual(row, dict(module="tar_m02ac", planet="Тарис", version=gallery.SPIRE,
                                        mode=row["mode"], image=row["image"], tick=375, notes=[], status="ready"))
+
+    def test_hud_cannot_mask_an_empty_or_dark_view(self):
+        for level, note in [(0, "почти нет деталей"), (16, "Очень тёмная сцена"), (255, "почти нет деталей")]:
+            with self.subTest(level=level):
+                frame = Image.new("RGB", (1280, 720), "white")
+                frame.paste((level,)*3, (200, 120, 1080, 600))
+                if level == 16:
+                    frame.paste((0, 0, 0), (200, 120, 640, 600))
+                frame.save(self.session / "view.png")
+                row = gallery.inspect_run(self.session.parents[2], {"tar_m02ac": "Тарис"}, self.home)
+                self.assertEqual(row["status"], "review")
+                self.assertIn(note, row["notes"][0])
 
     def test_review_only_uses_static_notes(self):
         path = self.session / "view.json"

@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from urllib.parse import quote
 
-from PIL import Image
+from PIL import Image, ImageStat
 
 from capture_modules import DETAIL, SPIRE
 import module_coverage as coverage
@@ -58,6 +58,9 @@ def inspect_run(folder, areas, root):
         frame.verify()
     with Image.open(image, formats=["PNG"]) as frame:
         frame.load()
+        # Ignore the bright HUD along the edges. This only flags frames
+        # for manual inspection, including legitimately dark locations.
+        centre = ImageStat.Stat(frame.crop((200, 120, 1080, 600)).convert("L"))
 
     view = document(session / "view.json")
     facts = coverage.obj(view.get("facts"))
@@ -67,6 +70,10 @@ def inspect_run(folder, areas, root):
             or type(tick) is not int or not 0 <= tick < 2**53):
         return None
     notes = []
+    if centre.stddev[0] < 3:
+        notes.append("В центре кадра почти нет деталей. Проверьте камеру и загрузку.")
+    elif centre.mean[0] < 12:
+        notes.append("Очень тёмная сцена. Проверьте, видны ли проход и ориентиры.")
     manifest = session / "manifest.json"
     version = coverage.version_of(run, view, facts, document(manifest) if manifest.exists() else {})
     if version != SPIRE or run.get("spire") != SPIRE:
