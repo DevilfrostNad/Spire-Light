@@ -105,7 +105,12 @@ func (h *hub) lightPairs(page, y, step int, rows []lightOption) {
 func (h *hub) colourPage() {
 	h.head(colour, "Свет и вода", "")
 	h.line(colour, "colourHint", "", 111)
-	h.btn(colour, "shadowDetail", "", 622, 57, 328, 40, "", func() {
+	h.btn(colour, "whitecaps", "", 480, 57, 207, 40, "", func() {
+		if h.s.base.Enhanced && h.s.edgeSupport {
+			h.change(func(s *session) { s.p.Whitecaps = !s.p.Whitecaps })
+		}
+	})
+	h.btn(colour, "shadowDetail", "", 697, 57, 253, 40, "", func() {
 		if h.s.shadowSupport && h.s.base.Enhanced {
 			h.change(func(s *session) { s.p.ShadowDetail = !s.p.ShadowDetail })
 		}
@@ -255,7 +260,23 @@ func (h *hub) refreshColour() {
 	}
 	h.put("edgeHint", choose(h.s.edgeSupport, "Экспериментальные фильтры. Защита стыков сглаживает перепады света.", "Для фильтров воды, теней и отражений нужен новый движок Spire Light."))
 	water := h.fields["deepWater"]
-	active := h.s.shaders().Water
+	shaders := h.s.shaders()
+	crests := h.fields["whitecaps"]
+	h.active[crests] = shaders.Whitecaps
+	foam := "Выкл."
+	switch {
+	case !h.s.edgeSupport || !h.s.base.Enhanced:
+		foam = "Недоступно"
+	case shaders.Whitecaps:
+		foam = "Вкл."
+		h.put("edgeHint", "Пена на гребнях волн в открытом море. У берега действует обычный прибой.")
+	case h.s.p.Whitecaps:
+		foam = "На паузе"
+		h.put("edgeHint", "Для пены выберите улучшенные воду и свет, TAA, FSR или отключите MSAA.")
+	}
+	h.put("whitecaps", "Пена волн   ·   "+foam)
+	enableWin.Call(crests, enabled)
+	active := shaders.Water
 	h.active[water] = active
 	label := choose(active, "Вкл.", "Выкл.")
 	hint := "Фильтр глубины уменьшает просвечивание пены под поверхностью воды."

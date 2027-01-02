@@ -238,6 +238,7 @@ func Run(ctx context.Context, cfg Config, progress func(int, string)) (res Resul
 	res.FaceFill = cfg.Shaders.Face && cfg.Portraits
 	res.HairFill = cfg.Shaders.Hair && cfg.Portraits
 	res.WaterGuard = cfg.Shaders.Water
+	res.Whitecaps = cfg.Shaders.Whitecaps
 	res.RaysRequested = settings["display.shadows"] == "ultra"
 	res.RayOptions = rayOptions(settings)
 	res.FSRRequested = strings.HasPrefix(strings.TrimSpace(settings["display.msaa"]), "fsr_")

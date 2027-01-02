@@ -37,6 +37,7 @@ type preferences struct {
 	MetalFill, FaceFill, MaskFill, HairFill      bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
+	Whitecaps                                    bool                 `json:",omitempty"`
 	ShadowDetail                                 bool                 `json:",omitempty"`
 	SoftFlashes                                  bool                 `json:",omitempty"`
 	GuardTransparency                            bool                 `json:",omitempty"`
@@ -560,6 +561,8 @@ func (s session) shaders() shading.Guards {
 	return shading.Guards{
 		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Contrast: contrast, Midtones: contrast && s.p.RoomMidtones,
 		Metal: s.metalFill(), Face: s.faceFill(), Hair: s.hairFill(), Masked: s.p.MaskFill && s.faceFill(),
+		Whitecaps: s.p.Whitecaps && s.base.Enhanced && s.edgeSupport && s.enhancedLight() &&
+			(mode == "" || mode == "enhanced") && (aa == "1" || selectedScale(aa) != ""),
 		Water: active, FullDepth: active && msaa, Layers: s.layerGuard(), Flashes: s.softFlashes(),
 		ShadowDetail: s.shadowDetail(),
 	}

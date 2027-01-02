@@ -55,6 +55,7 @@ const (
 	modProfiles
 	uniforms
 	environments
+	gamepad
 )
 
 type hub struct {
@@ -188,6 +189,9 @@ func (h *hub) draw(item *drawItem) {
 		bg, fg = side, soft
 		flags = 0x8824
 		section := h.page
+		if section == gamepad {
+			section = combat
+		}
 		if section == playtime {
 			section = home
 		}
@@ -316,6 +320,7 @@ func (h *hub) layout() {
 	h.motionPage()
 	h.photoPage()
 	h.combatPage()
+	h.gamepadPage()
 	h.modPages()
 	h.environmentPage()
 	h.languagePage()
@@ -386,6 +391,7 @@ func (h *hub) refresh() {
 	h.refreshScaling()
 	h.refreshColour()
 	h.refreshMotion()
+	h.refreshGamepad()
 	h.put("photoKey", photoHint(opts["key.photo_mode"]))
 	shutter, focus := cameraHints(opts, h.s.lensSupport)
 	h.put("photoShutter", shutter)

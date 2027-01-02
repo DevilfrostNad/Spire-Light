@@ -24,6 +24,7 @@ type Result struct {
 	BakedFallback                            bool
 	EdgeFilters, Motion                      string
 	LightmapGuard, RoomGuard, WaterGuard     bool
+	Whitecaps                                bool
 	RoomContrast, RoomMidtones               bool
 	ReflectionSample                         bool
 	ReflectionsRequested                     bool
@@ -105,6 +106,9 @@ func (r Result) String() string {
 		default:
 			line += "\nУлучшенная вода активна. Движок не подтвердил SSR на обеих границах замера."
 		}
+	}
+	if r.Whitecaps && r.Scene == Manaan {
+		line += "\nВыбрана пена на гребнях волн."
 	}
 	if r.WaterGuard {
 		line += "\nВыбран фильтр преломления на глубине."

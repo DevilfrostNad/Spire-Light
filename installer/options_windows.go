@@ -208,7 +208,10 @@ func (h *hub) refreshMaterials() {
 	enableWin.Call(h.fields["hairFill"], enabled)
 }
 func (h *hub) combatPage() {
-	h.head(combat, "Боевая система", "Для классического боя достаточно обеих игр KOTOR.")
+	h.txt(combat, "", "KOTOR I     /     SPIRE LIGHT", 264, 27, 650, 23, 13, gold, true)
+	h.txt(combat, "", "Боевая система", 262, 56, 450, 48, 33, snow, true)
+	h.btn(combat, "", "Геймпад", 732, 57, 218, 43, "accent", func() { h.show(gamepad) })
+	h.line(combat, "", "Для классического боя достаточно обеих игр KOTOR.", 111)
 	h.btn(combat, classic, "Classic KOTOR", 264, 167, 326, 52, "", func() {
 		h.change(func(s *session) { s.settings["game.combat_mode"] = classic })
 	})

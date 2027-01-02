@@ -60,7 +60,7 @@ const rolloffName = "rolloff.wesl"
 //go:embed rolloff.wesl
 var rolloff []byte
 
-type Guards struct{ Lightmap, Room, Contrast, Midtones, Metal, Face, Hair, Masked, Water, FullDepth, Layers, Flashes, ShadowDetail bool }
+type Guards struct{ Lightmap, Room, Contrast, Midtones, Metal, Face, Hair, Masked, Water, Whitecaps, FullDepth, Layers, Flashes, ShadowDetail bool }
 
 // Compile one ambient shader for the requested combination. Only built-in
 // constants and fragments vary. No text from the player profile enters the source.
@@ -119,8 +119,12 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 	if g.Room || g.Metal || g.Face || g.Hair {
 		wanted = append(wanted, shader{ambientName, g.ambientSource()})
 	}
-	if g.Water {
-		wanted = append(wanted, shader{waterName, water})
+	if g.Water || g.Whitecaps {
+		body, err := g.waterSource()
+		if err != nil {
+			return err
+		}
+		wanted = append(wanted, shader{waterName, body})
 	}
 	if g.Layers {
 		// The native guard performs the full clears required by this shader.
@@ -173,7 +177,7 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 	}
 	cmd.Env = append(cmd.Env, "KJK_SHADER_DIR="+dir)
 	// Multisampled views can lose depth when the GPU load drops. Only
-	// request it for opt-in water, after verifying the shader directory.
+	// request it for guarded refraction. Whitecaps alone need no depth pass.
 	if g.Water && g.FullDepth {
 		cmd.Env = append(cmd.Env, "KJK_DEPTH_PREPASS=full")
 	}

@@ -321,13 +321,19 @@ func TestSetupEXE(t *testing.T) {
 	}
 	control("STATIC", "Экспозиция")
 	if state.edgeSupport {
+		click("Пена волн   ·   Выкл.")
+		button("Пена волн   ·   Вкл.")
 		click("Глубокая вода   ·   Выкл.")
 		button("Глубокая вода   ·   Вкл.")
 		click("Улучш.")
 		button("Глубокая вода   ·   На паузе")
+		button("Пена волн   ·   На паузе")
 		click("Классика")
+		click("Пена волн   ·   Вкл.")
+		button("Пена волн   ·   Выкл.")
 		button("Глубокая вода   ·   Вкл.")
 	} else {
+		findControl("BUTTON", "Пена волн   ·   Недоступно", false)
 		findControl("BUTTON", "Глубокая вода   ·   Недоступно", false)
 	}
 	click("Защита стыков   ·   Выкл.")
@@ -387,6 +393,16 @@ func TestSetupEXE(t *testing.T) {
 	click("К графике")
 	click("Боевая система")
 	button("Проверить")
+	click("Геймпад")
+	control("STATIC", "13 %")
+	findControl("BUTTON", "Автовыбор устройства включён", false)
+	click("Кривая   ·   Нелинейная")
+	button("Кривая   ·   Линейная")
+	click("Инверсия по вертикали   ·   Выкл.")
+	button("Инверсия по вертикали   ·   Вкл.")
+	click("Вибрация   ·   Вкл.")
+	button("Вибрация   ·   Выкл.")
+	click("К боевой системе")
 	click("Classic KOTOR")
 	control("STATIC", "Для смены боя открой Esc → Gameplay → Combat Mode и нажми стрелку.")
 	control("STATIC", "В Classic выбери ячейку руки в экипировке, затем оружие и нажми OK.")
@@ -610,6 +626,9 @@ func TestSetupEXE(t *testing.T) {
 	testOK(t, cmd.Wait())
 	state, err = loadSession(s.root, i)
 	testOK(t, err)
+	if state.settings["pad.curve"] != "linear" || state.settings["pad.invert"] != "true" || state.settings["pad.rumble"] != "false" {
+		t.Fatal("controller settings did not persist")
+	}
 	if state.p.Preset != "lite" || state.settings["game.combat_mode"] != classic {
 		t.Fatal("launcher did not persist changes")
 	}

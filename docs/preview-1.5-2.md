@@ -6,6 +6,8 @@
 
 В этой сборке в разделе «Эффекты» доступен режим [«Полутона» для тёмных помещений](field-tests.md#полутона-и-материалы). В разделе «Свет и вода» доступны [детали теней с AgX](field-tests.md#детали-теней-с-agx) и отдельные настройки затенения и бликов. В разделе «Моды» лаунчер [распознаёт повторный импорт Protocol Droid HD](../installer/README.md#моды). В [фоторежиме](../installer/README.md#фоторежим) доступны семь пейзажей K1. Тест FPS [подбирает профиль для цели 30, 40, 60, 90 или 120 FPS](../installer/benchmark/README.md#выбор-цели-fps) в одной или трёх сценах. Изменения применяются после подтверждения. В Classic [ускорили расчёт поз](../experimental/motion/README.md#результаты-dev17). Опция [«Мягкие вспышки»](../experimental/flashes/README.md) доступна с TAA и раздельными слоями. Эксперименты с походкой, диагностикой хвата и ИИ в этот EXE не входят.
 
+В main после `bf44d49` добавлены [пена волн](../testing/water/README.md#пена-на-волнах) и [настройки геймпада](../installer/README.md#геймпад). В архиве ниже их ещё нет.
+
 ## Проверка сборки
 
 [Скачать архив Windows x64 на GitHub Actions](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758109/artifacts/18486244336) · [Проверки и журнал сборки](https://github.com/DevilfrostNad/Spire-Light/actions/runs/53349758109) · [Исходники bf44d49](https://github.com/DevilfrostNad/Spire-Light/tree/bf44d49818911e09f3a851cae165e461d96261f8)
