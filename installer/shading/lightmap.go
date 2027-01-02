@@ -53,7 +53,7 @@ const layersName = "legacy_blend.wesl"
 //go:embed legacy_blend.wesl
 var layers []byte
 
-type Guards struct{ Lightmap, Room, Contrast, Midtones, Metal, Face, Hair, Masked, Water, FullDepth, Layers bool }
+type Guards struct{ Lightmap, Room, Contrast, Midtones, Metal, Face, Hair, Masked, Water, FullDepth, Layers, Flashes bool }
 
 // Compile one ambient shader for the requested combination. Only built-in
 // constants and fragments vary. No text from the player profile enters the source.
@@ -123,6 +123,13 @@ func (g Guards) Attach(cmd *exec.Cmd, base string, linked func(os.FileInfo) bool
 			return errors.New("Защита прозрачных слоёв требует раздельной отрисовки и поддержки движка.")
 		}
 		wanted = append(wanted, shader{layersName, layers})
+	}
+	if g.Flashes {
+		body, err := flashSource()
+		if err != nil {
+			return err
+		}
+		wanted = append(wanted, shader{lightingName, body})
 	}
 	if len(wanted) == 0 {
 		return nil

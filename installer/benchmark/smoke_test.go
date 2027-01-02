@@ -224,6 +224,7 @@ func TestSmokeComparison(t *testing.T) {
 		func(r *Result) { r.FaceFill = true },
 		func(r *Result) { r.HairFill = true },
 		func(r *Result) { r.WaterGuard = true },
+		func(r *Result) { r.SoftFlashes = true },
 	} {
 		trial := split
 		change(&trial)

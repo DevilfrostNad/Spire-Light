@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 from PIL import Image, ImageStat
 
-from capture_modules import DETAIL, SPIRE
+from capture_modules import DETAIL, SPIRE, SUPPORTED, unique_fields
 import module_coverage as coverage
 
 TEMPLATE = Path(__file__).with_name("local_gallery.html")
@@ -30,12 +30,13 @@ def document(path):
     return coverage.obj(json.loads(coverage.read(path)))
 
 
-def inspect_run(folder, areas, root):
+def inspect_run(folder, areas, root, version=SPIRE):
     module, _, mode = folder.name.rpartition("-")
     if module not in areas or mode not in MODES or not coverage.plain(folder, True):
         return None
-    run = document(folder / "run.json")
-    if (run.get("module") != module or run.get("mode") != mode
+    run = coverage.obj(json.loads(coverage.read(folder / "run.json"), object_pairs_hook=unique_fields))
+    if (version not in SUPPORTED or run.get("spire") != version
+            or run.get("module") != module or run.get("mode") != mode
             or type(run.get("exit_code")) is not int or run["exit_code"] != 0):
         return None
 
@@ -75,8 +76,8 @@ def inspect_run(folder, areas, root):
     elif centre.mean[0] < 12:
         notes.append("Очень тёмная сцена. Проверьте, видны ли проход и ориентиры.")
     manifest = session / "manifest.json"
-    version = coverage.version_of(run, view, facts, document(manifest) if manifest.exists() else {})
-    if version != SPIRE or run.get("spire") != SPIRE:
+    observed = coverage.version_of(run, view, facts, document(manifest) if manifest.exists() else {})
+    if observed != version:
         notes.append("Версия движка не подтверждена")
     if run.get("detail") != DETAIL or not re.fullmatch("[a-f0-9]{64}", str(run.get("sha256"))):
         notes.append("Не подтверждены параметры запуска")
@@ -111,11 +112,13 @@ def inspect_run(folder, areas, root):
         notes.append("Последовательность съёмки не подтверждена")
     if re.search(r"\bERROR\b|panicked at|device lost|runs on stand-ins", log, re.I):
         notes.append("Ошибка или подмена ресурсов в журнале")
-    return dict(module=module, planet=areas[module], mode=mode, version=version, tick=tick,
+    return dict(module=module, planet=areas[module], mode=mode, version=observed, tick=tick,
                 image=quote(relative.as_posix(), safe="/"), status="review" if notes else "ready", notes=notes)
 
 
-def build(modules, qa, out):
+def build(modules, qa, out, version=SPIRE):
+    if version not in SUPPORTED:
+        raise ValueError("Выберите сборку dev.16 или dev.17.")
     root = directory(out.parent)
     if out.suffix.lower() != ".html" or ":" in out.name or os.path.lexists(out):
         raise ValueError("Выберите новое имя HTML-файла.")
@@ -132,7 +135,7 @@ def build(modules, qa, out):
     for batch in sorted(batches):
         for folder in sorted(batch.iterdir()):
             try:
-                row = inspect_run(folder, areas, root)
+                row = inspect_run(folder, areas, root, version)
             except (OSError, ValueError, RecursionError, SyntaxError, Image.DecompressionBombError):
                 continue
             if row:
@@ -150,9 +153,10 @@ def main(argv=None):
     parser.add_argument("--modules", required=True, type=Path)
     parser.add_argument("--qa", required=True, type=Path, nargs="+")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--version", choices=SUPPORTED, default=SPIRE, help="Одна версия съёмки, по умолчанию dev.16")
     args = parser.parse_args(argv)
     try:
-        rows = build(args.modules, args.qa, args.out)
+        rows = build(args.modules, args.qa, args.out, args.version)
     except (OSError, ValueError) as error:
         parser.error(str(error) if type(error) is ValueError else "Проверьте доступ к файлам галереи.")
     review = sum(row["status"] == "review" for row in rows)

@@ -25,6 +25,8 @@ const (
 	arrowsVersion      = "1.3.0-dev.13"
 	stockHeadsVersion  = "1.3.0-dev.14"
 	stockPeopleVersion = "1.3.0-dev.15"
+	clipCatalogVersion = "1.3.0-dev.17"
+	clipCatalogPatch   = "dc53eb348ae438cf2e74e6d09ceae65a6df3f479e75a42115de597d7170e3c28"
 	stockGearVersion   = "1.3.0-dev.16"
 	stockGearPatch     = "8c5c73a67264fb74c2da207e1839fa6e832b2778ade553e0fbffc3cfbb1edba6"
 	stockPeoplePatch   = "f6d076b3260495fdd2ec9b82835a7ea94a3135785b7e5442991ae53b1840d41f"
@@ -84,8 +86,7 @@ func guardedPlayer(version string) bool {
 }
 
 func tapPlayer(version string) bool {
-	return version == tapVersion || version == arrowsVersion || version == stockHeadsVersion ||
-		version == stockPeopleVersion || version == stockGearVersion
+	return version == tapVersion || version == arrowsVersion || supportsStockHeads(version)
 }
 
 // Check the complete patch set for each version, including during capability
@@ -109,6 +110,9 @@ func playerSchema(data []byte, sha string, allowExperiments bool) string {
 		want["edges_sha256"] = edgePatch
 	case edgeVersion:
 		want["edges_sha256"] = edgePatch
+	case clipCatalogVersion:
+		want["clip_catalog_sha256"] = clipCatalogPatch
+		fallthrough
 	case stockGearVersion:
 		want["stock_gear_sha256"] = stockGearPatch
 		fallthrough

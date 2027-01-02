@@ -134,6 +134,9 @@ func (cfg Config) page(before, after shot, pack bool) []byte {
 	if cfg.Shaders.Water {
 		info = append(info, "Для обоих кадров выбран фильтр преломления на глубине.")
 	}
+	if cfg.Shaders.Flashes {
+		info = append(info, "Для обоих кадров выбрано смягчение ярких вспышек.")
+	}
 	if cfg.Shaders.Metal {
 		info = append(info, "Для обоих кадров выбрана подсветка металла в тени.")
 	}

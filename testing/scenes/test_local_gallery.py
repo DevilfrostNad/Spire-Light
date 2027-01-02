@@ -25,11 +25,11 @@ class Gallery(unittest.TestCase):
         self.batch = self.home / "Scenes" / "тест #1%"
         self.session = self.capture(self.batch)
 
-    def capture(self, batch, mode="classic", module="tar_m02ac"):
+    def capture(self, batch, mode="classic", module="tar_m02ac", version=gallery.SPIRE):
         folder = batch / f"{module}-{mode}"
         session = folder / "home/logs/20270101-120000-1234"
         session.mkdir(parents=True)
-        run = dict(module=module, mode=mode, spire=gallery.SPIRE, sha256="a"*64, detail=gallery.DETAIL, exit_code=0)
+        run = dict(module=module, mode=mode, spire=version, sha256="a"*64, detail=gallery.DETAIL, exit_code=0)
         (folder / "run.json").write_text(json.dumps(run), encoding="utf-8")
         facts = dict(sim=dict(module=module, tick=375, hash="b"*64, source="live", script_faults=[], cap_hits=0),
                      duel=dict(rules="advanced" if mode == "classic" else "ja"),
@@ -68,6 +68,36 @@ class Gallery(unittest.TestCase):
             self.assertEqual(picture, (ja if row["mode"] == "ja" else self.session) / "view.png")
             self.assertEqual(row, dict(module="tar_m02ac", planet="Тарис", version=gallery.SPIRE,
                                        mode=row["mode"], image=row["image"], tick=375, notes=[], status="ready"))
+
+    def test_one_version_per_gallery_even_without_dump_version(self):
+        clips = "1.3.0-dev.17"
+        future = self.home / "Scenes" / "future"
+        self.capture(self.batch, "ja", version=clips)
+        self.capture(future, version="1.3.0-dev.18")
+        batches = [self.batch, future]
+        old, = gallery.build(self.modules, batches, self.home / "old.html")
+        self.assertEqual((old["version"], old["mode"], old["status"]), ("1.3.0-dev.16", "classic", "ready"))
+        with redirect_stdout(StringIO()):
+            gallery.main(["--modules", str(self.modules), "--qa", *map(str, batches),
+                          "--version", clips, "--out", str(self.out)])
+        text = self.out.read_text(encoding="utf-8")
+        rows, _ = json.JSONDecoder().raw_decode(text.split("const data=", 1)[1])
+        new, = rows
+        self.assertEqual((new["version"], new["mode"], new["status"]), (clips, "ja", "ready"))
+        with self.assertRaises(ValueError):
+            gallery.build(self.modules, batches, self.home / "unsupported.html", "1.3.0-dev.18")
+
+    def test_conflicting_or_ambiguous_clip_version(self):
+        clips = "1.3.0-dev.17"
+        session = self.capture(self.batch, "ja", version=clips)
+        (session / "manifest.json").write_text(json.dumps({"spire_version": gallery.SPIRE}))
+        row, = gallery.build(self.modules, [self.batch], self.out, clips)
+        self.assertEqual((row["version"], row["status"]), ("unknown", "review"))
+        self.assertIn("Версия движка не подтверждена", row["notes"])
+        run = session.parents[2] / "run.json"
+        run.write_text('{"spire":"1.3.0-dev.16",' + run.read_text()[1:])
+        with self.assertRaises(ValueError):
+            gallery.build(self.modules, [self.batch], self.home / "duplicate.html", clips)
 
     def test_hud_cannot_mask_an_empty_or_dark_view(self):
         for level, note in [(0, "почти нет деталей"), (16, "Очень тёмная сцена"), (255, "почти нет деталей")]:

@@ -32,7 +32,7 @@ type Result struct {
 	RaysRequested, RaysActive            bool
 	RayOptions                           string
 	MergeTransparency, GuardTransparency bool
-	GuardObserved                        bool
+	GuardObserved, SoftFlashes           bool
 	WaterActive, WaterSSR, DepthFull     bool
 	FSRRequested, FSRReady               bool
 	PoseMS, Posed                        float64
@@ -81,6 +81,9 @@ func (r Result) String() string {
 	}
 	if r.MetalFill {
 		line += "\nВыбрана подсветка металла в тени."
+	}
+	if r.SoftFlashes {
+		line += "\nВыбрано смягчение ярких вспышек."
 	}
 	if r.RoomMidtones {
 		line += "\nЗащита глубоких теней в режиме «Полутона»."

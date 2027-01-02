@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Локальная съёмка модулей K1 для module_coverage.py. Python 3.11+, Spire dev.16."""
+"""Локальная съёмка модулей K1 для module_coverage.py. Python 3.11+, Spire dev.16 или dev.17."""
 import argparse
 import json
 import os
@@ -14,6 +14,8 @@ import module_coverage as coverage
 
 ENGINE = runpy.run_path(str(Path(__file__).resolve().parents[2] / "installer/engine/build.py"))
 SPIRE = "1.3.0-dev.16"
+CLIP_SPIRE = "1.3.0-dev.17"
+SUPPORTED = (SPIRE, CLIP_SPIRE)
 DETAIL = "people,armor,weapons,droids,stock-only"
 SCRIPT = "wait world; tick 375; wait 4s; wait 85f; dump view; screenshot view; quit"
 RESERVE = 12 << 30
@@ -24,19 +26,29 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def unique_fields(pairs):
+    fields = dict(pairs)
+    require(len(fields) == len(pairs), "Повторяющиеся поля в метаданных сборки.")
+    return fields
+
+
 def verify_engine(folder, digest):
     exe = folder / "kjk.exe"
     require(re.fullmatch("[0-9a-f]{64}", digest) and coverage.plain(exe) and ENGINE["sha"](exe) == digest,
             "SHA-256 kjk.exe не совпадает.")
     ENGINE["check_exe"](exe)
-    expected = dict(engine=ENGINE["ENGINE"], spire=SPIRE, commit=ENGINE["COMMIT"], sha256=digest,
+    manifest = json.loads(coverage.read(folder / "SPIRE-ENGINE.json"), object_pairs_hook=unique_fields)
+    version = coverage.obj(manifest).get("spire")
+    require(version in SUPPORTED, "Нужна сборка Spire Light dev.16 или dev.17.")
+    expected = dict(engine=ENGINE["ENGINE"], spire=version, commit=ENGINE["COMMIT"], sha256=digest,
                     portraits_sha256=ENGINE["PORTRAIT_SHA"])
     for key in ("patch detail edges photo controls speech guard progress voice_cache equipment labels "
                 "container swap pair tap arrows stock_heads stock_people stock_gear").split():
         expected[key + "_sha256"] = ENGINE[key.upper() + "_SHA"]
-    require(json.loads(coverage.read(folder / "SPIRE-ENGINE.json")) == expected,
-            "Нужен проверенный манифест Spire Light dev.16.")
-    return exe
+    if version == CLIP_SPIRE:
+        expected["clip_catalog_sha256"] = ENGINE["CLIP_SHA"]
+    require(manifest == expected, f"Нужен проверенный манифест Spire Light {version}.")
+    return exe, version
 
 
 def game(root, second):
@@ -58,7 +70,7 @@ def prepare(a):
             require(coverage.plain(path, key not in ("profile", "settings")), "Недопустимый источник.")
             setattr(a, key, path.resolve(strict=True))
     a.sha256 = a.sha256.lower()
-    a.exe = verify_engine(a.engine, a.sha256)
+    a.exe, a.spire = verify_engine(a.engine, a.sha256)
     a.modules = game(a.k1, False)
     game(a.k2, True)
     if a.ja:
@@ -120,7 +132,7 @@ def capture(a, module, settings):
         env["KJK_SHADER_DIR"] = str(a.shaders)
     cmd = [str(a.exe), "--profile", str(a.profile), "play", "--stage", module, "--walk", "--moves", "48s yaw 0",
            "--headless", "--size", "1280x720", "--cmds", SCRIPT]
-    record = dict(module=module, mode=a.mode, spire=SPIRE, sha256=a.sha256, detail=DETAIL, exit_code=-1)
+    record = dict(module=module, mode=a.mode, spire=a.spire, sha256=a.sha256, detail=DETAIL, exit_code=-1)
     run = folder / "run.json"
     run.write_text(json.dumps(record), encoding="utf-8")  # An interrupted run must not count.
     with (folder / "console.txt").open("xb") as log:
@@ -133,7 +145,7 @@ def capture(a, module, settings):
     run.write_text(json.dumps(record), encoding="utf-8")
     if result.returncode:
         return f"код выхода {result.returncode}"
-    report = coverage.collect(a.modules, [folder], SPIRE)
+    report = coverage.collect(a.modules, [folder], a.spire)
     if not any(rows.get(module, {}).get(a.mode) == "frame" for rows in report["planets"].values()):
         return "кадр не подтверждён"
     return None
@@ -156,7 +168,7 @@ def main(argv=None):
     a = cli.parse_args(argv)
     modules, settings = prepare(a)
     if a.dry_run or not modules:
-        print(SPIRE, a.mode, len(modules), *modules)
+        print(a.spire, a.mode, len(modules), *modules)
         return 0
     failures = 0
     for index, module in enumerate(modules, 1):

@@ -265,6 +265,8 @@ func TestSetupEXE(t *testing.T) {
 	click("Раздельно")
 	if state.guardSupport {
 		button("С защитой")
+		click("Мягкие вспышки   ·   Выкл.")
+		button("Мягкие вспышки   ·   Вкл.")
 		click("Масштаб и кадры")
 		click("FSR · Баланс")
 		click("К эффектам")
@@ -274,6 +276,7 @@ func TestSetupEXE(t *testing.T) {
 		click("FSR · Качество")
 		click("К эффектам")
 		button("Проверить дым · 1080p · FSR «Качество»")
+		button("Мягкие вспышки   ·   На паузе")
 		button("С защитой")
 		control("STATIC", "Защита от цветных вспышек включена. Слои раздельны. Возможна потеря FPS.")
 		click("С защитой")
@@ -595,6 +598,9 @@ func TestSetupEXE(t *testing.T) {
 	}
 	if state.p.MetalFill != state.edgeSupport || state.p.FaceFill != state.edgeSupport || !state.p.RoomGuard || state.settings["display.dark_room_light"] != "0.35" {
 		t.Fatal("room light did not persist")
+	}
+	if state.p.SoftFlashes != state.guardSupport || state.softFlashes() {
+		t.Fatal("flash choice must be remembered but paused")
 	}
 	if !state.p.MergeTransparency || state.p.GuardTransparency {
 		t.Fatal("transparency choice did not persist")

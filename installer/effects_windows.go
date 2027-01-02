@@ -65,28 +65,35 @@ func (s session) roomGuardLabel() (string, string) {
 func (h *hub) effectsPage() {
 	h.head(effects, "Эффекты", "Настройки применяются при следующем запуске игры.")
 	for j, row := range effectRows {
-		h.pair(effects, row.key, row.name, 264+j%2*358, 158+j/2*53, 328, func() {
+		h.pair(effects, row.key, row.name, 264+j%2*358, 142+j/2*44, 328, func() {
 			h.change(func(s *session) { s.cycleGraphic(row) })
 		})
 	}
-	h.pair(effects, "blendMode", "Прозрачные слои", 264, 264, 328, func() {
+	h.pair(effects, "blendMode", "Прозрачные слои", 264, 230, 328, func() {
 		h.change((*session).cycleBlend)
 		h.clearMeasurement()
 	})
-	h.pair(effects, roomFill.key, roomFill.name, 622, 264, 328, func() {
+	h.pair(effects, roomFill.key, roomFill.name, 622, 230, 328, func() {
 		h.change(func(s *session) { s.cycleRoomLight() })
 		h.clearMeasurement()
 	})
-	h.pair(effects, "roomGuard", "Беречь глубокие тени", 264, 319, 328, func() {
+	h.pair(effects, "roomGuard", "Беречь глубокие тени", 264, 274, 328, func() {
 		h.change((*session).cycleRoomGuard)
 		h.clearMeasurement()
 	})
-	h.btn(effects, "metalFill", "", 622, 319, 328, 40, "", func() {
+	h.btn(effects, "metalFill", "", 622, 274, 328, 40, "", func() {
 		if h.s.edgeSupport && h.s.base.Enhanced {
 			h.change(func(s *session) { s.p.MetalFill = !s.p.MetalFill })
 			h.clearMeasurement()
 		}
 	})
+	h.btn(effects, "softFlashes", "", 264, 318, 328, 40, "", func() {
+		if h.s.guardSupport && h.s.base.Enhanced {
+			h.change(func(s *session) { s.p.SoftFlashes = !s.p.SoftFlashes })
+			h.clearMeasurement()
+		}
+	})
+	h.txt(effects, "flashHint", "", 622, 318, 328, 40, 16, soft, false)
 	h.line(effects, "particleStatus", "", 366)
 	h.line(effects, "roomGuardHint", "", 392)
 	h.line(effects, "metalHint", "", 418)
@@ -118,7 +125,34 @@ func (s session) metalLabel() (string, string) {
 	}
 }
 
+func (s session) flashLabel() (string, string) {
+	switch {
+	case !s.guardSupport || !s.base.Enhanced:
+		return "Недоступно", "Нужен новый движок Spire Light."
+	case !s.p.SoftFlashes:
+		return "Выкл.", "Уменьшает пересвет ярких лучей."
+	case !s.enhancedLight():
+		return "На паузе", "Включите улучшенное освещение."
+	case s.settings["display.msaa"] != "taa":
+		return "На паузе", "Выберите TAA в настройках графики."
+	case s.p.MergeTransparency:
+		return "На паузе", "Разделите прозрачные слои."
+	default:
+		return "Вкл.", "Влияет и на яркие огни в сцене."
+	}
+}
+
 func (h *hub) refreshEffects() {
+	flash, flashHint := h.s.flashLabel()
+	h.put("softFlashes", "Мягкие вспышки   ·   "+flash)
+	h.put("flashHint", flashHint)
+	f := h.fields["softFlashes"]
+	h.active[f] = h.s.softFlashes()
+	var allow uintptr
+	if !h.busy && h.s.base.Enhanced && h.s.guardSupport {
+		allow = 1
+	}
+	enableWin.Call(f, allow)
 	h.put("smokeCheck", "Проверить дым · 1080p · "+choose(h.s.settings["display.msaa"] == "fsr_quality", "FSR «Качество»", "TAA"))
 	for _, row := range effectRows {
 		h.put(row.key, row.label(h.s.settings[row.key]))

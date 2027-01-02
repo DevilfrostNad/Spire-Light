@@ -13,7 +13,11 @@ type modelDetail struct {
 
 // Call only with a variant verified against the complete player manifest.
 func supportsStockHeads(variant string) bool {
-	return variant == stockHeadsVersion || variant == stockPeopleVersion || variant == stockGearVersion
+	return variant == stockHeadsVersion || variant == stockPeopleVersion || supportsStockGear(variant)
+}
+
+func supportsStockGear(variant string) bool {
+	return variant == stockGearVersion || variant == clipCatalogVersion
 }
 
 // Filter a copy on every launch. The player can re-enable a group or a

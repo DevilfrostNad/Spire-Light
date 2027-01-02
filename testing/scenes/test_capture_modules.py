@@ -21,7 +21,7 @@ class Capture(unittest.TestCase):
         self.launch = self.enterContext(patch.object(app.subprocess, "run", side_effect=self.fake))
         self.free = self.enterContext(patch.object(app.shutil, "disk_usage", return_value=SimpleNamespace(free=20 << 30)))
         self.enterContext(patch.dict(os.environ, {"KJK_STALE": "1", "KJK_JA": "stale", "KJK_SHADER_DIR": "old"}))
-        self.enterContext(redirect_stdout(StringIO()))
+        self.console = self.enterContext(redirect_stdout(StringIO()))
         self.paths = {name: self.root / name for name in ("engine", "k1", "k2", "cache", "out")}
         engine = self.paths["engine"]
         engine.mkdir()
@@ -86,6 +86,50 @@ class Capture(unittest.TestCase):
         report = app.coverage.collect(self.paths["k1"] / "modules", [self.paths["out"]], app.SPIRE)
         self.assertEqual(report["frames"], 2)
         self.assertEqual(original, {p: p.read_bytes() for p in original})
+
+    def test_clip_manifest_dry_run_and_capture(self):
+        app.ENGINE["pack"](self.paths["engine"], self.root / "clips.zip", combined=True, clips=True)
+        opts = ("--module", "tar_m02ac")
+        self.assertEqual(self.invoke(*opts, "--dry-run"), 0)
+        self.assertEqual(self.console.getvalue().split(), ["1.3.0-dev.17", "classic", "1", "tar_m02ac"])
+        self.assertFalse(self.paths["out"].exists())
+        self.launch.assert_not_called()
+        self.assertEqual(self.invoke(*opts), 0)
+        run = json.loads((self.paths["out"] / "tar_m02ac-classic/run.json").read_bytes())
+        self.assertEqual((run["spire"], run["sha256"], run["exit_code"]), ("1.3.0-dev.17", self.sha, 0))
+        for version, count in (("1.3.0-dev.16", 0), ("1.3.0-dev.17", 1)):
+            report = app.coverage.collect(self.paths["k1"] / "modules", [self.paths["out"]], version)
+            self.assertEqual(report["frames"], count)
+
+    def test_reject_mixed_manifests_before_capture(self):
+        manifest = self.paths["engine"] / "SPIRE-ENGINE.json"
+        base = json.loads(manifest.read_bytes())
+        clips = dict(base, spire="1.3.0-dev.17", clip_catalog_sha256=app.ENGINE["CLIP_SHA"])
+        for bad in (dict(base, spire=clips["spire"]), dict(clips, spire=base["spire"]),
+                    dict(clips, clip_catalog_sha256="0" * 64), dict(clips, stock_gear_sha256="0" * 64),
+                    dict(clips, transitions_sha256="0" * 64), dict(clips, spire="1.3.0-dev.18"),
+                    dict(clips, sha256="0" * 64), [], None):
+            manifest.write_text(json.dumps(bad))
+            with self.assertRaises(ValueError):
+                self.invoke("--module", "end_m01aa")
+        manifest.write_text('{"spire":"1.3.0-dev.18",' + json.dumps(clips)[1:])
+        with self.assertRaises(ValueError):
+            self.invoke("--module", "end_m01aa")
+        self.assertFalse(self.paths["out"].exists() or self.paths["cache"].exists())
+        self.launch.assert_not_called()
+
+    def test_mismatched_dump_cannot_confirm_capture(self):
+        app.ENGINE["pack"](self.paths["engine"], self.root / "clips.zip", combined=True, clips=True)
+
+        def mixed(cmd, **kwargs):
+            result = self.fake(cmd, **kwargs)
+            path = kwargs["cwd"] / "home/logs/fixture/view.json"
+            path.write_text(json.dumps(dict(json.loads(path.read_bytes()), spire=app.SPIRE)))
+            return result
+
+        self.launch.side_effect = mixed
+        self.assertEqual(self.invoke("--module", "tar_m02ac"), 1)
+        self.assertIn("кадр не подтверждён", self.console.getvalue())
 
     def test_missing_ja_limit_and_dry_run(self):
         ja, shaders = self.root / "JA", self.root / "shaders"

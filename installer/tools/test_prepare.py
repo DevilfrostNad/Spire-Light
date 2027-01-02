@@ -215,6 +215,24 @@ class Embed(unittest.TestCase):
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "metadata"):
                     self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
 
+    def test_catalog_requires_exact_gear_and_clip_patches(self):
+        archive = self.home / "catalog.zip"
+        prepare.engine.pack(self.stage, archive, combined=True, clips=True)
+        self.cli("--engine", archive, "--sha256", prepare.engine.sha(archive))
+        name = "SPIRE-ENGINE.json"
+        doc = json.loads((self.stage / name).read_bytes())
+        self.assertEqual(doc["spire"], "1.3.0-dev.17")
+        for key in ("clip_catalog_sha256", "stock_gear_sha256", "stock_people_sha256", "stock_heads_sha256"):
+            for changed in ({k: v for k, v in doc.items() if k != key}, {**doc, key: "invalid"}):
+                bad = self.rewritten(name, json.dumps(changed))
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "metadata"):
+                    self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
+        for mixed in (dict(doc, spire="1.3.0-dev.16"),
+                      dict(doc, spire="1.3.0-dev.18", transitions_sha256=prepare.engine.TRANSITIONS_SHA)):
+            bad = self.rewritten(name, json.dumps(mixed))
+            with self.assertRaisesRegex(ValueError, "metadata"):
+                self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
+
     def test_verify_every_manifest_field(self):
         filename = "SPIRE-ENGINE.json"
         payload = json.loads((self.stage / filename).read_bytes())

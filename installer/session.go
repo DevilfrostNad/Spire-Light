@@ -37,6 +37,7 @@ type preferences struct {
 	MetalFill, FaceFill, MaskFill, HairFill      bool                 `json:",omitempty"`
 	Motion                                       discover.Motion      `json:",omitzero"`
 	Edges                                        discover.EdgeFilters `json:",omitzero"`
+	SoftFlashes                                  bool                 `json:",omitempty"`
 	GuardTransparency                            bool                 `json:",omitempty"`
 	MergeTransparency                            bool                 `json:",omitempty"`
 	Portraits                                    bool                 `json:",omitempty"`
@@ -83,7 +84,7 @@ func loadSession(root string, i installation) (session, error) {
 	s.guardSupport = guardedPlayer(variant)
 	s.tapSupport = tapPlayer(variant)
 	s.stockHeadsSupport = supportsStockHeads(variant)
-	s.stockGearSupport = variant == stockGearVersion
+	s.stockGearSupport = supportsStockGear(variant)
 	s.stockPeopleSupport = variant == stockPeopleVersion || s.stockGearSupport
 	s.lensSupport = variant == testLens || combinedPlayer(variant)
 	s.speechSupport = variant == testSpeech || combinedPlayer(variant)
@@ -106,6 +107,13 @@ func (s session) layerGuard() bool {
 	aa := s.settings["display.msaa"]
 	return s.guardSupport && s.base.Enhanced && s.p.GuardTransparency && !s.p.MergeTransparency &&
 		s.enhancedLight() && (aa == "taa" || aa == "fsr_quality")
+}
+
+// The flash response affects only the separate additive pass. Keep the
+// user's choice while AA, layer merging or the engine pauses this pass.
+func (s session) softFlashes() bool {
+	return s.p.SoftFlashes && s.base.Enhanced && s.guardSupport && !s.p.MergeTransparency &&
+		s.enhancedLight() && s.settings["display.msaa"] == "taa"
 }
 
 func (s *session) splitLayers() {
@@ -530,7 +538,7 @@ func (s session) shaders() shading.Guards {
 	return shading.Guards{
 		Lightmap: s.p.LightmapGuard, Room: s.p.RoomGuard, Contrast: contrast, Midtones: contrast && s.p.RoomMidtones,
 		Metal: s.metalFill(), Face: s.faceFill(), Hair: s.hairFill(), Masked: s.p.MaskFill && s.faceFill(),
-		Water: active, FullDepth: active && msaa, Layers: s.layerGuard(),
+		Water: active, FullDepth: active && msaa, Layers: s.layerGuard(), Flashes: s.softFlashes(),
 	}
 }
 
