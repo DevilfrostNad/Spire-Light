@@ -179,6 +179,27 @@ function compareMotion(body, samples, sequence) {
   return inspectSight(body, samples, sequence, false, false);
 }
 
+// The rest point and the point selected for the current reach are distinct.
+// Keep the original motion checks usable for recordings from earlier engines.
+function compareGrip(body, samples, sequence) {
+  const result = compareMotion(body, samples, sequence);
+  for (const [i, run] of samples.entries()) {
+    for (const label of Object.keys(sequence)) {
+      const sight = run[label].facts.play.sight;
+      const {support_gap_m:base, support_actual_gap_m:gap, support_slide_m:slide} = sight;
+      // Triangle of palm, original support and actual support. Allow 0.1 mm
+      // for coordinates rounded by f32 transforms and the game JSON dump.
+      ok(Number.isFinite(gap) && gap >= 0 && Number.isFinite(slide) && slide >= 0 &&
+         Math.abs(base - gap) <= slide + 0.0001 && slide <= base + gap + 0.0001,
+         label + ' — проверьте расстояния до обеих точек опоры винтовки');
+      const pose = result.reports[i].poses[label];
+      pose.actualGapMm = mm(gap);
+      pose.slideMm = mm(slide);
+    }
+  }
+  return result;
+}
+
 function inspectSight(body, samples, sequence, step, fixed) {
   const result = compare('ja', body, samples);
   ok(!result.differingHashes.length, 'Изменилось состояние боя');
@@ -256,20 +277,23 @@ function read(directory, live, sequence) {
   }));
 }
 
-module.exports = {compare, compareReplay, compareLive, compareSight, compareMotion, ticks, sweep, walk, runFire};
+module.exports = {compare, compareReplay, compareLive, compareSight, compareMotion, compareGrip, ticks, sweep, walk, runFire};
 if (require.main === module) {
   try {
     const replay = process.argv[2] === '--replay';
     const live = process.argv[2] === '--live';
     const step = process.argv[2] === '--sight-step';
     const fixed = process.argv[2] === '--sight-fixed';
-    const moving = process.argv[2] === '--walk' ? walk : process.argv[2] === '--run' ? runFire : null;
+    const grip = ['--grip-walk', '--grip-run'].includes(process.argv[2]);
+    const action = grip ? process.argv[2].replace('--grip-', '--') : process.argv[2];
+    const moving = action === '--walk' ? walk : action === '--run' ? runFire : null;
     const sight = moving || step || fixed || process.argv[2] === '--sight';
     const [mode, body, ...dirs] = process.argv.slice(replay || live || sight ? 3 : 2);
     ok(!sight || mode === 'ja', 'Проверка прицеливания доступна в Jedi Academy');
     ok(!live || mode === 'classic', 'Проверка паузы доступна в Classic');
     const samples = dirs.map(folder => read(folder, live, moving || (sight && sweep)));
-    const result = moving ? compareMotion(body, samples, moving) : sight ? compareSight(body, samples, step, fixed) :
+    const result = grip ? compareGrip(body, samples, moving) :
+      moving ? compareMotion(body, samples, moving) : sight ? compareSight(body, samples, step, fixed) :
       live ? compareLive(body, samples) : (replay ? compareReplay : compare)(mode, body, samples);
     console.log(JSON.stringify(result));
   } catch (e) {

@@ -147,6 +147,21 @@ class WindowsPlayer(unittest.TestCase):
                 build.apply_checked(self.home, edited, build.TRANSITIONS_SHA, "transitions")
             git.assert_not_called()
 
+    def test_grip_trial_keeps_dev17_and_excludes_transitions(self):
+        data = build.GRIP.read_bytes().replace(b"\r\n", b"\n")
+        self.assertEqual(hashlib.sha256(data).hexdigest(), build.GRIP_SHA)
+        with patch.object(build, "checkout") as checkout, patch.object(build, "apply_checked") as apply:
+            with self.assertRaisesRegex(ValueError, "only one trial"):
+                build.checkout_combined(self.home, transitions=True, grip=True)
+            checkout.assert_not_called()
+            build.checkout_combined(self.home, grip=True)
+            self.assertEqual([x.args[1:3] for x in apply.call_args_list[-2:]], [
+                (build.CLIP_CATALOG, build.CLIP_SHA), (build.GRIP, build.GRIP_SHA)])
+        with self.assertRaisesRegex(ValueError, "combined"):
+            build.pack(self.stage, self.home / "standalone.zip", grip=True)
+        with self.assertRaisesRegex(ValueError, "only one trial"):
+            build.pack(self.stage, self.home / "both.zip", combined=True, transitions=True, grip=True)
+
     def test_player_commands_match_checkout_manifest_and_checksum(self):
         def fake_compile(source, stage):
             for path in self.stage.iterdir():
@@ -156,11 +171,11 @@ class WindowsPlayer(unittest.TestCase):
               patch.object(build, "checkout_combined") as checkout,
               patch.object(build, "compile_player", fake_compile),
               patch.object(build, "smoke"), redirect_stdout(io.StringIO())):
-            for flags, version in [([], 16), (["--clip-catalog"], 17), (["--transitions"], 18)]:
+            for flags, version in [([], 16), (["--clip-catalog"], 17), (["--transitions"], 18), (["--grip"], 19)]:
                 out = self.home / f"dev{version}.zip"
                 with patch.object(build.sys, "argv", ["build.py", *flags, "--out", str(out)]):
                     build.main()
-                self.assertEqual(checkout.call_args.kwargs, dict(clips=version == 17, transitions=version == 18))
+                self.assertEqual(checkout.call_args.kwargs, dict(clips=version == 17, transitions=version == 18, grip=version == 19))
                 with zipfile.ZipFile(out) as archive:
                     doc = json.loads(archive.read("SPIRE-ENGINE.json"))
                 if version == 16:
@@ -169,6 +184,9 @@ class WindowsPlayer(unittest.TestCase):
                     expected["clip_catalog_sha256"] = build.CLIP_SHA
                 if version == 18:
                     expected["transitions_sha256"] = build.TRANSITIONS_SHA
+                if version == 19:
+                    expected.pop("transitions_sha256")
+                    expected["grip_sha256"] = build.GRIP_SHA
                 self.assertEqual(doc, dict(expected, spire=f"1.3.0-dev.{version}"))
                 self.assertEqual(out.with_suffix(".zip.sha256").read_text(),
                                  f"{build.sha(out)}  {out.name}\n")
@@ -176,7 +194,7 @@ class WindowsPlayer(unittest.TestCase):
                                                    "--clip-catalog", "--transitions"]),
                   redirect_stderr(io.StringIO()), self.assertRaises(SystemExit)):
                 build.main()
-            self.assertEqual(checkout.call_count, 3)
+            self.assertEqual(checkout.call_count, 4)
 
     def test_modified_edges_rejected_before_application(self):
         path = self.home / "edited.patch"

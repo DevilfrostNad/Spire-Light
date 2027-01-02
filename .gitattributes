@@ -9,6 +9,7 @@ experimental/contact/*.patch whitespace=-blank-at-eol
 experimental/photo/*.patch whitespace=-blank-at-eol
 experimental/photo/controls/*.patch whitespace=-blank-at-eol
 experimental/speech/*.patch whitespace=-blank-at-eol
+experimental/motion/*.patch whitespace=-blank-at-eol
 experimental/transparency/*.patch whitespace=-blank-at-eol
 experimental/setup/*.patch whitespace=-blank-at-eol
 experimental/equipment/*.patch whitespace=-blank-at-eol

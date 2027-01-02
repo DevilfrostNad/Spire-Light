@@ -41,6 +41,9 @@ COMBINED = "1.3.0-dev.16"
 CLIP_VERSION = "1.3.0-dev.17"
 CLIP_CATALOG = ROOT / "experimental" / "motion" / "Spire-Light-Clip-Catalog-K1.patch"
 CLIP_SHA = "dc53eb348ae438cf2e74e6d09ceae65a6df3f479e75a42115de597d7170e3c28"
+GRIP_VERSION = "1.3.0-dev.19"
+GRIP = CLIP_CATALOG.with_name("Spire-Light-Grip-K1.patch")
+GRIP_SHA = "df6f5fd41de8c12955486f106d523f10e720dc26727fc1090caf55574ca594a2"
 TRANSITIONS_VERSION = "1.3.0-dev.18"
 TRANSITIONS = CLIP_CATALOG.with_name("Spire-Light-Transitions-K1.patch")
 TRANSITIONS_SHA = "9549045d6d8032573bfee5c666386227f77d4a8d0ebe9450fe50be21a8f09d84"
@@ -115,7 +118,8 @@ def checkout(source):
     apply_checked(source, EDGES, EDGES_SHA, "edges")
 
 
-def checkout_combined(source, *, clips=False, transitions=False):
+def checkout_combined(source, *, clips=False, transitions=False, grip=False):
+    require(not (transitions and grip), "Select only one trial after dev.17")
     checkout(source)
     apply_checked(source, PHOTO, PHOTO_SHA, "photo mode")
     apply_checked(source, CONTROLS, CONTROLS_SHA, "camera controls")
@@ -133,10 +137,12 @@ def checkout_combined(source, *, clips=False, transitions=False):
     apply_checked(source, STOCK_HEADS, STOCK_HEADS_SHA, "stock head selection")
     apply_checked(source, STOCK_PEOPLE, STOCK_PEOPLE_SHA, "stock people selection")
     apply_checked(source, STOCK_GEAR, STOCK_GEAR_SHA, "stock gear selection")
-    if clips or transitions:
+    if clips or transitions or grip:
         apply_checked(source, CLIP_CATALOG, CLIP_SHA, "Classic clip catalog")
     if transitions:
         apply_checked(source, TRANSITIONS, TRANSITIONS_SHA, "K1 gait transitions")
+    if grip:
+        apply_checked(source, GRIP, GRIP_SHA, "K1 rifle support")
 
 
 def apply_portraits(source):
@@ -189,8 +195,9 @@ def check_exe(path):
             "Expected a 64-bit Windows x86 executable")
 
 
-def pack(stage, archive, *, combined=False, clips=False, transitions=False):
-    require(not (clips or transitions) or combined, "Clip catalog requires the combined player")
+def pack(stage, archive, *, combined=False, clips=False, transitions=False, grip=False):
+    require(not (transitions and grip), "Select only one trial after dev.17")
+    require(not (clips or transitions or grip) or combined, "Clip catalog requires the combined player")
     exe = stage / "kjk.exe"
     check_exe(exe)
     manifest = dict(engine=ENGINE, spire=SPIRE, commit=COMMIT, sha256=sha(exe),
@@ -211,10 +218,12 @@ def pack(stage, archive, *, combined=False, clips=False, transitions=False):
                         stock_heads_sha256=STOCK_HEADS_SHA,
                         stock_people_sha256=STOCK_PEOPLE_SHA,
                         stock_gear_sha256=STOCK_GEAR_SHA)
-        if clips or transitions:
+        if clips or transitions or grip:
             manifest.update(spire=CLIP_VERSION, clip_catalog_sha256=CLIP_SHA)
         if transitions:
             manifest.update(spire=TRANSITIONS_VERSION, transitions_sha256=TRANSITIONS_SHA)
+        if grip:
+            manifest.update(spire=GRIP_VERSION, grip_sha256=GRIP_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:
@@ -265,6 +274,7 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--clip-catalog", action="store_true", help="Build experimental dev.17 instead of dev.16")
     variant.add_argument("--transitions", action="store_true", help="Build dev.18 with the dev.17 clip catalog and optional K1 gait transitions")
+    variant.add_argument("--grip", action="store_true", help="Build dev.19 with dev.17 and K1 rifle grip diagnostics")
     args = parser.parse_args()
     out = args.out.absolute()
     require(sys.platform == "win32", "Build on Windows x64 with MSVC")
@@ -274,7 +284,7 @@ def main():
         work = Path(temp).resolve()
         source, stage = work / "src", work / "payload"
         stage.mkdir()
-        options = dict(clips=args.clip_catalog, transitions=args.transitions)
+        options = dict(clips=args.clip_catalog, transitions=args.transitions, grip=args.grip)
         checkout_combined(source, **options)
         compile_player(source, stage)
         smoke(stage, work)

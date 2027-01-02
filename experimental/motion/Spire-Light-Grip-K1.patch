@@ -1,0 +1,173 @@
+diff --git a/crates/asset_ja/src/rig.rs b/crates/asset_ja/src/rig.rs
+--- a/crates/asset_ja/src/rig.rs
++++ b/crates/asset_ja/src/rig.rs
+@@ -1052,6 +1052,9 @@
+     /// JA's own joints in `JA_ARMS` order (KOTOR model space, metres, JA's
+     /// floor on the model's), for traces beside the drawn arms.
+     pub ja_arms: Vec<Vec3>,
++    /// QA only: the support target before and after the carry slide, in
++    /// weapon space (metres). Absent if this pose did not solve a hold.
++    pub spire_support: Option<(Vec3, Vec3)>,
+ }
+ 
+ /// JA's arm joints a `Posed` carries: each side's shoulder, elbow and wrist.
+@@ -1936,6 +1939,7 @@
+         // holds no gun up in the left hand: a left gun beside a right one is
+         // held where the right is, mirrored across the chest (`mirrored`).
+         let lone = aims.len() == 1;
++        let mut spire_support = None;
+         let mut right_muzzle = None;
+         let shown = |aim: &&Aim| aim.weight > 0.0 || aim.stow.is_some_and(|stow| stow.share > 0.0);
+         // A rifle shot turns the chest before the arms reach the guns. The
+@@ -2097,7 +2101,9 @@
+                     .iter()
+                     .any(|part| part.abs() > 1e-4);
+                 let back = eased.support.follow(wanted, kicked, ms);
++                let base = support;
+                 let support = carried_support((aim, support), back);
++                spire_support = Some((base, support));
+                 for (node, turn) in support_turns(&posing.globals, arms, left, (aim, support), true)
+                 {
+                     let turn = if keeps >= 1.0 {
+@@ -2205,6 +2211,7 @@
+                 root,
+                 weapons,
+                 ja_arms,
++                spire_support,
+             },
+             globals,
+         )
+diff --git a/crates/game/src/aim_pose.rs b/crates/game/src/aim_pose.rs
+--- a/crates/game/src/aim_pose.rs
++++ b/crates/game/src/aim_pose.rs
+@@ -178,9 +178,12 @@
+     /// middle is the upright plane along the aim through the point halfway
+     /// between the shoulder joints.
+     pub aside_m: Option<[f32; 2]>,
+-    /// How far (metres) the support hand's palm is from where it holds the
+-    /// gun (`support_palm`).
++    /// Palm to the fixed foregrip, before any drop or slide (metres).
+     pub support_gap_m: Option<f32>,
++    /// Palm to this pose's support target on the drawn gun (metres).
++    pub support_actual_gap_m: Option<f32>,
++    /// Travel back along the barrel, excluding any palm drop (metres).
++    pub support_slide_m: Option<f32>,
+     /// The angle (degrees) between the way the face looks (its own node
+     /// under the head's, which the head's clips turn) and the line from it
+     /// to the target.
+diff --git a/crates/game/src/cast.rs b/crates/game/src/cast.rs
+--- a/crates/game/src/cast.rs
++++ b/crates/game/src/cast.rs
+@@ -6392,6 +6392,7 @@
+                         let raise = member.figure.raise_share(ms);
+                         sight_of(
+                             &member.body,
++                            posed.as_ref(),
+                             (shape, support),
+                             (point, raise, push),
+                             transforms,
+@@ -8438,6 +8439,56 @@
+     aims
+ }
+ 
++/// Read only this frame's solved targets. The gun may have turned again
++/// since the solve, so measure the final palm against the final weapon
++/// transform, not against a position cached in model space.
++fn spire_grip(
++    palm: Option<Vec3>,
++    weapon: &Transform,
++    posed: Option<&Posed>,
++) -> (Option<f32>, Option<f32>) {
++    let (Some(palm), Some((base, actual))) = (palm, posed.and_then(|p| p.spire_support)) else {
++        return (None, None);
++    };
++    (
++        Some(palm.distance(weapon.transform_point(actual))),
++        Some(base.distance(actual)),
++    )
++}
++
++#[test]
++fn spire_grip_measures_the_drawn_gun() {
++    let weapon = Transform::from_xyz(0.5, 0.1, 1.0)
++        .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2));
++    // Both targets include a palm drop. Only the slide counts as travel.
++    let base = Vec3::new(0.0, 0.4, -0.035);
++    let actual = base - Vec3::Y * 0.1;
++    let posed = Posed {
++        spire_support: Some((base, actual)),
++        ..Default::default()
++    };
++    let palm = Vec3::new(0.2, 0.106, 0.965);
++    let (gap, slide) = spire_grip(Some(palm), &weapon, Some(&posed));
++    assert!((gap.unwrap() - 0.006).abs() < 1e-6);
++    assert!((slide.unwrap() - 0.1).abs() < 1e-6);
++    assert!(palm.distance(weapon.transform_point(base)) > 0.1);
++}
++
++#[test]
++fn spire_grip_distinguishes_contact_from_missing_data() {
++    let weapon = Transform::IDENTITY;
++    let palm = Some(Vec3::Y);
++    let mut posed = Posed::default();
++    assert_eq!(spire_grip(palm, &weapon, None), (None, None));
++    assert_eq!(spire_grip(palm, &weapon, Some(&posed)), (None, None));
++    posed.spire_support = Some((Vec3::Y, Vec3::Y));
++    assert_eq!(spire_grip(None, &weapon, Some(&posed)), (None, None));
++    assert_eq!(
++        spire_grip(palm, &weapon, Some(&posed)),
++        (Some(0.0), Some(0.0))
++    );
++}
++
+ /// How the gun in `body`'s right hand (its shape `shape`) and its head line
+ /// up with `point` (units, game space) as `transforms` pose them now, the
+ /// gun raised as far as `raise` says and pushed by its last shot as `push`
+@@ -8445,6 +8496,7 @@
+ /// skeleton.
+ fn sight_of(
+     body: &Body,
++    posed: Option<&Posed>,
+     (shape, support): (&crate::weapons::GunShape, Option<Vec3>),
+     (point, raise, push): (Vec3, f32, crate::recoil::Push),
+     transforms: &Query<&mut Transform>,
+@@ -8485,12 +8537,15 @@
+         }
+         Some(sum / 4.0)
+     };
+-    let support_gap_m = support.and_then(|grip| {
++    let palm = support.and_then(|_| {
+         let knuckles = mean(["lafngrb_g", "lbfngrb_g", "lcfngrb_g", "ldfngrb_g"])?;
+         let tips = mean(["lafngrt_g", "lbfngrt_g", "lcfngrt_g", "ldfngrt_g"])?;
+-        let palm = crate::aim_pose::support_palm(at("lhand_g")?, knuckles, tips);
+-        Some(palm.distance(in_model.transform_point(grip)))
++        Some(crate::aim_pose::support_palm(at("lhand_g")?, knuckles, tips))
+     });
++    let support_gap_m = palm
++        .zip(support)
++        .map(|(p, grip)| p.distance(in_model.transform_point(grip)));
++    let (support_actual_gap_m, support_slide_m) = spire_grip(palm, &in_model, posed);
+     let muzzle = gun.transform_point(shape.muzzle);
+     let barrel = (gun.rotation * shape.barrel).normalize_or_zero();
+     let target = point * UNIT;
+@@ -8530,6 +8585,8 @@
+         stock_m,
+         aside_m,
+         support_gap_m,
++        support_actual_gap_m,
++        support_slide_m,
+         face_off_target_deg: face.map(|(off, _)| off),
+         face_roll_deg: face.map(|(_, roll)| roll),
+         face_from_seat_m,
+diff --git a/crates/game/src/play_view.rs b/crates/game/src/play_view.rs
+--- a/crates/game/src/play_view.rs
++++ b/crates/game/src/play_view.rs
+@@ -3764,6 +3764,8 @@
+                     "stock_from_shoulder_m": sight.stock_m,
+                     "aside_of_middle_m": sight.aside_m,
+                     "support_gap_m": sight.support_gap_m,
++                    "support_actual_gap_m": sight.support_actual_gap_m,
++                    "support_slide_m": sight.support_slide_m,
+                     "face_off_target_deg": sight.face_off_target_deg,
+                     "face_roll_deg": sight.face_roll_deg,
+                     "face_from_seat_m": sight.face_from_seat_m,

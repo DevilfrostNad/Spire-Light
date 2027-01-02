@@ -1,7 +1,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {compare, compareReplay, compareLive, compareSight, compareMotion, sweep, walk, runFire, ticks} = require('./check-duel.cjs');
+const {compare, compareReplay, compareLive, compareSight, compareMotion, compareGrip, sweep, walk, runFire, ticks} = require('./check-duel.cjs');
 
 function run(motion, classic = false) {
   return Object.fromEntries(Object.entries(ticks).map(([label,tick]) => {
@@ -110,6 +110,28 @@ test('JA unaimed fire uses the running clips and finishes short of the starting 
   stride.sight.raise = 0;
   stride.legs = 'BOTH_WALK1';
   assert.throws(check);
+});
+
+test('grip measurement requires both distances for each step, including the control', () => {
+  const samples = [walking(false), walking(true)];
+  const check = () => compareGrip('pfbbl', samples, walk);
+  assert.throws(check);
+  for (const run of samples) {
+    for (const k of Object.keys(walk)) {
+      Object.assign(run[k].facts.play.sight, {support_actual_gap_m:0.004, support_slide_m:0});
+    }
+  }
+  const point = samples[0].stride.facts.play.sight;
+  Object.assign(point, {support_gap_m:0.1, support_actual_gap_m:0.006, support_slide_m:0.095});
+  const report = check().reports[0].poses.stride;
+  assert.equal(report.gapMm, 100);
+  assert.equal(report.actualGapMm, 6);
+  assert.equal(report.slideMm, 95);
+  for (const [gap,slide] of [[null,0.1], [0,undefined], [NaN,0.1], [-1,0.1], [0,-1],
+    [0.006,0], [0.006,0.2], [0.4,0.05]]) {
+    Object.assign(point, {support_actual_gap_m:gap, support_slide_m:slide});
+    assert.throws(check);
+  }
 });
 
 test('match the duel and free-aim heights after the last hit', () => {
