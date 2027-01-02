@@ -22,18 +22,30 @@ var playerMaterials = [...]playerMaterial{
 	{"pfha01", "PFHA01", "Чёлка, кожа и глаза", mods.PFHA01ID, compare.PFHA01, mods.AddPFHA01},
 }
 
+// The stock hair material is independent of the external head comparison.
+var carthHairMaterial = playerMaterial{
+	key: "carthHair", name: "волос Карта", id: mods.CarthHairID, add: mods.AddCarthHair,
+}
+
 func (h *hub) portraitPage() {
+	// show hides these controls on page changes. refreshPortrait reveals
+	// the appropriate combination after refreshMods reads the catalog.
+	const portraitChoice = -2
 	h.head(portraits, "Портреты   /   До и после", "Эндар Спайр    ·    Одна камера и те же настройки освещения")
 	h.sub(portraits, "До   ·   Исходные модели KOTOR I в KJK", 143)
 	h.txt(portraits, "", "Основная установка игры без Override, K1R и других дополнений.", 264, 169, 686, 26, 16, soft, false)
 	h.txt(portraits, "portraitPlan", "", 264, 196, 686, 26, 17, ice, true)
 	h.txt(portraits, "portraitMaps", "", 264, 221, 686, 24, 15, soft, false)
-	h.txt(portraits, "carthPlan", "", 264, 252, 485, 28, 16, snow, false)
+	h.txt(portraitChoice, "carthPlan", "", 264, 252, 485, 28, 16, snow, false)
+	h.btn(portraitChoice, "updateCarthHair", "Обновить волосы Карта", 264, 248, 220, 36, "accent", func() {
+		h.updatePlayerHead(carthHairMaterial)
+	})
+	h.txt(portraitChoice, "carthPlanShort", "", 494, 252, 251, 28, 15, snow, false)
 	h.btn(portraits, "runCarth", "Сравнить Карта", 762, 248, 188, 36, "", func() {
 		h.captureModel(compare.Carth, compare.NoUniform)
 	})
-	h.btn(portraits, "carthHair", "", 264, 290, 220, 36, "", func() {
-		h.localPack(mods.CarthHairID, mods.AddCarthHair, "Добавляем маску волос…", "Маска только для исходной головы. Включите материалы портретов.")
+	h.btn(portraits, carthHairMaterial.key, "", 264, 290, 220, 36, "", func() {
+		h.localPack(carthHairMaterial.id, carthHairMaterial.add, "Готовим материал волос Карта…", "Для исходной головы Карта. Включите «Кожа, глаза и волосы».")
 	})
 	h.btn(portraits, "traskHair", "", 494, 290, 220, 36, "", func() {
 		h.localPack(mods.TraskHairID, mods.AddTraskHair, "Готовим маску Траска…", "Маска для исходной головы Траска. Включите «Кожа, глаза и волосы».")
@@ -47,9 +59,6 @@ func (h *hub) portraitPage() {
 		h.btn(portraits, m.key, "", 264, y, 220, 36, "", func() {
 			h.localPack(m.id, m.add, "Готовим материал "+m.name+"…", "Материал для исходной головы "+m.name+". Статус в отчёте о конфликтах.")
 		})
-		// show hides both controls on page changes. Only refreshPortrait
-		// reveals one of them, after refreshMods has read the current catalog.
-		const portraitChoice = -2
 		h.txt(portraitChoice, "label"+m.name, m.name+"   ·   "+m.label, 494, y+5, 251, 26, 16, snow, false)
 		h.btn(portraitChoice, "update"+m.name, "Обновить "+m.name, 494, y, 251, 36, "accent", func() {
 			h.updatePlayerHead(m)
@@ -130,12 +139,21 @@ func (h *hub) refreshPortrait() {
 		carth = 1
 	}
 	h.put("carthPlan", choose(carth != 0, "Карт   ·   Новая голова с исходной одеждой", "Карт   ·   Подключите голову и текстуру в моделях"))
+	h.put("carthPlanShort", choose(carth != 0, "Сравнение внешней головы", "Для сравнения нужна модель"))
+	updateHair := h.playerUpdateIndex(carthHairMaterial) >= 0
+	visible(h.fields["carthPlan"], !updateHair)
+	visible(h.fields["carthPlanShort"], updateHair)
+	visible(h.fields["updateCarthHair"], updateHair)
 	enableWin.Call(h.fields["runCarth"], carth)
 }
 
 func (h *hub) playerUpdateIndex(m playerMaterial) int {
 	i := h.packIndex(m.id)
-	if i < 0 || h.items[i].Version != "0.1.0" || h.items[i].Name != "Spire Light - "+m.name {
+	name := "Spire Light - " + m.name
+	if m.id == mods.CarthHairID {
+		name = "Spire Light - Carth - Hair"
+	}
+	if i < 0 || h.items[i].Version != "0.1.0" || h.items[i].Name != name {
 		return -1
 	}
 	return i
@@ -150,8 +168,11 @@ func (h *hub) updatePlayerHead(m playerMaterial) {
 		return
 	}
 	shown := h.items[i]
-	prompt := "Обновить материал " + m.name + " с " + shown.Version + " до 0.2.0?\n\n" +
-		"Порядок модов и состояние пакета сохранятся. Профили с этой же копией пакета перейдут на новую версию."
+	prompt := "Обновить материал " + m.name + " с " + shown.Version + " до 0.2.0?\n\n"
+	if m.id == mods.CarthHairID {
+		prompt += "Маска останется прежней. Карта нормалей добавит рельеф волосам на исходной голове Карта.\n\n"
+	}
+	prompt += "Порядок модов и состояние пакета сохранятся. Профили с этой же копией пакета перейдут на новую версию."
 	if !alert(h.hwnd, prompt, 0x124) {
 		return
 	}
@@ -170,7 +191,8 @@ func (h *hub) updatePlayerHead(m playerMaterial) {
 			if entry.Enabled {
 				h.clearMeasurement()
 			}
-			h.message(m.name + " обновлён до " + entry.Version + "   ·   " + choose(entry.Enabled, "Включён", "Отключён"))
+			title := choose(m.id == mods.CarthHairID, "Материал "+m.name, m.name)
+			h.message(title + " обновлён до " + entry.Version + "   ·   " + choose(entry.Enabled, "Включён", "Отключён"))
 		}, err
 	})
 }

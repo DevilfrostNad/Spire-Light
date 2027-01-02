@@ -12,8 +12,8 @@ import (
 	"strings"
 )
 
-// Only the shipped 0.1.0 manifests and the two maps shared by all five
-// alignment stages qualify. A local import can use the same ID and version.
+// Only the shipped 0.1.0 manifests and maps qualify. A local import can use
+// the same ID and version. Carth's original pack contained only a mask.
 type headRelease struct {
 	add                     func(string) (Entry, error)
 	manifest, mask, normals string
@@ -32,6 +32,9 @@ var originalHeads = map[string]headRelease{
 		"1e74e13da8ec323878ccd305aa3441fcc9de17f9ae8c8f38b70bb3fde183e449",
 		"d6803811563766668eddd608e89c56130732f2d152031595a410f665956f143e",
 		"05f155d8967bbbcbffaffb5729b7ba9e18acef68c0d55d09f15ba9913d63fc83"},
+	CarthHairID: {AddCarthHair,
+		"194f161db1d032b69be403cd4c6b1856ccd02441be9d03ced7980b6e219bee9a",
+		"04022cba75573533f76f00f210463254c5f8bbe33fd4a858951ac55419f019f3", ""},
 }
 
 func privateHeadFile(path string) error {
@@ -79,9 +82,13 @@ func (h headRelease) verifyOriginal(dir string, old installed) error {
 		return invalid
 	}
 	want := map[string]string{"mod.toml": h.manifest}
-	for _, stage := range []string{"", "d1", "d2", "d3", "d"} {
-		base := "Override/" + strings.TrimPrefix(old.ID, "sl-") + stage
-		want[base+"_slp.tga"], want[base+"_n.tga"] = h.mask, h.normals
+	if old.ID == CarthHairID {
+		want["Override/p_carthh01_slp.tga"] = h.mask
+	} else {
+		for _, stage := range []string{"", "d1", "d2", "d3", "d"} {
+			base := "Override/" + strings.TrimPrefix(old.ID, "sl-") + stage
+			want[base+"_slp.tga"], want[base+"_n.tga"] = h.mask, h.normals
+		}
 	}
 	assets, err := os.ReadDir(filepath.Join(root, "Override"))
 	if err != nil {
@@ -181,6 +188,13 @@ func UpdatePlayerHead(root, id string) (Entry, error) {
 		for i, saved := range p.Enabled {
 			if saved.ID != id || saved.Version != old.Version || saved.Digest != old.Digest {
 				continue
+			}
+			// Only Carth gains an additional resource. A saved slot can enable
+			// both packs even if either is disabled in the live catalog.
+			if id == CarthHairID {
+				if err := checkNexusConflicts(dir, filepath.Join(staging, id), catalog{Items: p.Enabled}, id); err != nil {
+					return Entry{}, fmt.Errorf("Профиль модов № %d. %w Проверьте и сохраните профиль заново.", slot, err)
+				}
 			}
 			p.Enabled[i].Version, p.Enabled[i].Digest = next.Version, next.Digest
 			name := profileName(slot)

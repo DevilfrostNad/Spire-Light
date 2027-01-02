@@ -156,7 +156,11 @@ func (h *hub) refreshMods() {
 		h.put(m.key, choose(h.packIndex(m.id) >= 0, "К материалу "+m.name, "Добавить "+m.name))
 	}
 	h.put("traskHair", choose(h.packIndex(mods.TraskHairID) >= 0, "К маске Траска", "Добавить маску Траска"))
-	h.put("carthHair", choose(h.packIndex(mods.CarthHairID) >= 0, "К маске Карта", "Добавить маску Карта"))
+	carthHair := "Добавить волосы Карта"
+	if i := h.packIndex(carthHairMaterial.id); i >= 0 {
+		carthHair = choose(h.items[i].Version == "0.1.0", "К маске Карта", "К волосам Карта")
+	}
+	h.put(carthHairMaterial.key, carthHair)
 	h.put("containerPack", choose(h.packIndex(mods.ContainerID) >= 0, "К пакету звуков", "Добавить звуки K1"))
 	h.put("valleyHaze", choose(h.packIndex(mods.ValleyID) >= 0, "К пакету Коррибана", "Добавить Коррибан"))
 	h.put("duneHaze", choose(h.packIndex(mods.DunesID) >= 0, "К пакету Татуина", "Добавить Татуин"))
