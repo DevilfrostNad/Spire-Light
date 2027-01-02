@@ -17,7 +17,7 @@ The Windows installer includes the core packages and rendering changes. Manual i
 
 **[↓ Local pack builder](../dist/0.8.0/Spire-Light-Characters-K1-0.8.0.zip?raw=true)** · [Source mods and setup (RU)](../source/characters/README.md) · [Endar Spire checks (RU)](../testing/characters/README.md) · [SHA-256](../dist/0.8.0/SHA256SUMS)
 
-Use your own KOTOR I downloads to build a single KJK mod. Choose Republic uniforms, Trask’s head, supported player heads and clothing or a dedicated Carth head replacement. Bastila and Dorak are optional. The builder on `main` also imports [heads and everyday clothing](community-checks.md#спутники-и-форма-redrob41) for Mission, Jolee, Juhani and Canderous from redrob41’s pack. The uniform selection leaves the player’s outfit alone.
+Use your own KOTOR I downloads to build a single KJK mod. Choose Republic uniforms, Trask’s head, supported player heads and clothing or a dedicated Carth head replacement. Bastila and Dorak are optional. The Preview 2 builder also imports [heads and everyday clothing](community-checks.md#спутники-и-форма-redrob41) for Mission, Jolee, Juhani and Canderous from redrob41’s pack. The uniform selection leaves the player’s outfit alone.
 
 Extract the ZIP and open **Start-Windows.cmd** with Python 3.11+ and Tk installed. Click an author’s name to visit the source, then select a local folder or ZIP. The Russian buttons **Проверить → Собрать → Добавить в KJK** check, build and add the pack to your active K1 profile. For the CLI, run `python3 -B source/characters/integrate.py --help`. No engine rebuild is needed.
 
