@@ -8,7 +8,12 @@ import (
 
 type modelDetail struct {
 	People, Armor, Weapons, Droids bool
-	stockHeads                     bool // Resolved per launch. Never serialised with the four switches.
+	stockHeads, stockPeople        bool // Resolved per launch. Never serialised with the four switches.
+}
+
+// Call only with a variant verified against the complete player manifest.
+func supportsStockHeads(variant string) bool {
+	return variant == stockHeadsVersion || variant == stockPeopleVersion
 }
 
 // Filter a copy on every launch. The player can re-enable a group or a
@@ -26,7 +31,8 @@ func (s session) effectiveDetail() (modelDetail, bool) {
 	// Both passes target the same heads and clothing. Filter a request for
 	// basic smoothing as People, then restore which pass was requested.
 	detail.People = detail.People || geometry
-	detail.stockHeads = detail.pauseReplacements(files, strings.TrimSuffix(prefix, "Override/"), s.stockHeadsSupport && !geometry)
+	detail.pauseReplacements(files, strings.TrimSuffix(prefix, "Override/"),
+		s.stockHeadsSupport && !geometry, s.stockPeopleSupport && !geometry)
 	if geometry {
 		geometry, detail.People = detail.People, false
 	}
@@ -35,10 +41,10 @@ func (s session) effectiveDetail() (modelDetail, bool) {
 
 // Only reset groups that now contain replacement meshes. A texture,
 // sidecar or unrelated model must not disable a player's other choices.
-// Report the need to check each head at load time. A body replacement
-// still pauses People, regardless of inventory iteration order.
-func (d *modelDetail) pauseReplacements(files map[string]string, prefix string, keepHeads bool) bool {
-	hasHead := false
+// Dev.14 can protect individual heads. Dev.15 can check the body too.
+// Unknown people meshes need the same protection as clothing.
+func (d *modelDetail) pauseReplacements(files map[string]string, prefix string, keepHeads, keepPeople bool) {
+	var hasHead, hasBody bool
 	prefix += "Override/"
 	for path := range files {
 		name, ok := strings.CutPrefix(path, prefix)
@@ -58,17 +64,23 @@ func (d *modelDetail) pauseReplacements(files map[string]string, prefix string, 
 			d.Droids = false
 		case keepHeads && characters.HeadModel(name):
 			hasHead = true
+		case keepPeople:
+			hasBody = true
 		default:
 			d.People = false
 		}
 	}
-	return hasHead && d.People
+	// Combined imports always use the stricter mode, in either scan order.
+	d.stockPeople = d.People && hasBody
+	d.stockHeads = d.People && hasHead && !hasBody
 }
 
 func (d modelDetail) flag() string {
 	var enabled []string
 	if d.People {
-		if d.stockHeads {
+		if d.stockPeople {
+			enabled = append(enabled, "people-stock-only")
+		} else if d.stockHeads {
 			enabled = append(enabled, "people-stock-heads")
 		} else {
 			enabled = append(enabled, "people")

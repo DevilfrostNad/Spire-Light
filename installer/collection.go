@@ -68,13 +68,13 @@ func (s *session) buildModels(inputs map[string]string, options characters.Optio
 		if err != nil {
 			return err
 		}
-		// Dev.14 resolves all pauses at launch. Keep the requested choices
+		// Dev.14 and later resolve pauses at launch. Keep the requested choices
 		// intact so removing or disabling a pack restores them.
 		if !s.stockHeadsSupport {
 			if _, gear := inputs["gear"]; !gear || len(inputs) > 1 {
 				p.Geometry = false
 			}
-			p.Detail.pauseReplacements(p.ModelFiles, "", false)
+			p.Detail.pauseReplacements(p.ModelFiles, "", false, false)
 		}
 		p.LocalModels = true
 		p.Characters = true

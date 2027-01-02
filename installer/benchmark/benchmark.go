@@ -262,7 +262,7 @@ func (c Config) settings() (map[string]string, error) {
 	if c.Detail != "" && c.Detail != "off" {
 		seen := map[string]bool{}
 		for _, group := range strings.Split(c.Detail, ",") {
-			if group == "people-stock-heads" {
+			if peopleGroup(group) {
 				group = "people"
 			}
 			switch group {
@@ -325,7 +325,7 @@ func (c Config) environment(work string) []string {
 	}
 	// Match normal play: people replaces the basic smoothing pass.
 	groups := strings.Split(detail, ",")
-	if c.Geometry && !slices.Contains(groups, "people") && !slices.Contains(groups, "people-stock-heads") {
+	if c.Geometry && !slices.ContainsFunc(groups, peopleGroup) {
 		geometry = "on"
 	}
 	materials := "off"
@@ -344,6 +344,11 @@ func (c Config) environment(work string) []string {
 		"KJK_KOTOR1="+c.K1, "KJK_KOTOR2="+c.K2, "KJK_SPIRE_MODELS="+geometry, "KJK_SPIRE_DETAIL="+detail,
 		"KJK_SPIRE_GRASS="+grass, "KJK_SPIRE_PORTRAITS="+materials,
 		"KJK_MUTE=1", "KJK_MOVIES=0", "KJK_UNCAPPED=1", "KJK_NO_SPLASH=1", "RUST_LOG=info")
+}
+
+// Each people mode owns the same switch and supersedes basic smoothing.
+func peopleGroup(group string) bool {
+	return group == "people" || group == "people-stock-heads" || group == "people-stock-only"
 }
 
 // Only report milestones actually observed in this run. Don't parse

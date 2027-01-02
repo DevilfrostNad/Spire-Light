@@ -1,0 +1,122 @@
+diff --git a/crates/game/src/play.rs b/crates/game/src/play.rs
+--- a/crates/game/src/play.rs
++++ b/crates/game/src/play.rs
+@@ -1868,7 +1868,7 @@
+         });
+         absent = viewer::hang_headgear(cache, resolver, &mut models, 1, wear.headgear.as_deref())?;
+     }
+-    viewer::spire_detail(resolver, Some(head_name), &mut models, loose.as_deref());
++    viewer::spire_detail(resolver, body_name, Some(head_name), &mut models, loose.as_deref());
+     let (textures, mut missing) = viewer::textures(resolver, models.iter());
+     missing.extend(absent.map(|name| format!("{name}.mdl")));
+     Ok(Dressed {
+diff --git a/crates/game/src/viewer.rs b/crates/game/src/viewer.rs
+--- a/crates/game/src/viewer.rs
++++ b/crates/game/src/viewer.rs
+@@ -50,6 +50,7 @@
+ /// The body comes first, then its optional head and headgear, never a weapon.
+ pub(crate) fn spire_detail(
+     resolver: &Resolver,
++    body_name: &str,
+     head_name: Option<&str>,
+     actor: &mut [Placed],
+     loose: Option<&crate::loose_parts::Model>,
+@@ -64,6 +65,17 @@
+     let Some((placed, rest)) = actor.split_first_mut() else {
+         return;
+     };
++    // Use the resource requested by this wardrobe, not the name inside
++    // the MDL. Resolve the two components independently for each model.
++    let stock_pair = |name: &str| {
++        let origin = |kind| {
++            resolver.find(name, kind).map(|file| {
++                (file.layer.rank, file.layer.name.as_str())
++            })
++        };
++        spire_models::stock_head_pair(origin(ResType::MDL), origin(ResType::MDX))
++    };
++    let keep_body = spire_models::stock_bodies_only() && !stock_pair(body_name);
+     let body = &mut placed.ir;
+     let locks = loose.and_then(|m| m.hair.as_ref());
+     let sheet = loose.and_then(|m| m.sheet());
+@@ -73,17 +85,7 @@
+     if let Some(head) = rest.first_mut().filter(|model| model.envmap.is_some()) {
+         let head = &mut head.ir;
+         if spire_models::people_enabled() {
+-            // Resolve the requested resource, not the name inside the MDL.
+-            // A replacement may carry a different internal name. This gate
+-            // only affects the head, never its body or another actor.
+-            if spire_models::stock_heads_only() && !head_name.is_some_and(|name| {
+-                let origin = |kind| {
+-                    resolver.find(name, kind).map(|file| {
+-                        (file.layer.rank, file.layer.name.as_str())
+-                    })
+-                };
+-                spire_models::stock_head_pair(origin(ResType::MDL), origin(ResType::MDX))
+-            }) {
++            if spire_models::stock_heads_only() && !head_name.is_some_and(stock_pair) {
+                 bevy::log::info!("Spire Light preserved head {} source=external-or-unknown", head.name);
+             } else {
+                 // loose_wear inserts one root between the body and the head.
+@@ -109,12 +111,14 @@
+                 );
+             }
+         }
+-    } else if spire_models::enabled(DetailKind::Droid) {
++    } else if !keep_body && spire_models::enabled(DetailKind::Droid) {
+         spire_refine(body, DetailKind::Droid, simulated);
+     }
+     // A one-piece uniform or armour can lack a separate head. The Body
+     // selector also distinguishes armour from legacy clothing refinement.
+-    if spire_models::enabled(DetailKind::Body) {
++    if keep_body {
++        bevy::log::info!("Spire Light preserved body {body_name} source=external-or-unknown");
++    } else if spire_models::enabled(DetailKind::Body) {
+         spire_refine(body, DetailKind::Body, simulated);
+     }
+ }
+@@ -6475,6 +6479,7 @@
+         if !look.hologram {
+             spire_detail(
+                 resolver,
++                &look.body,
+                 look.head.as_deref(),
+                 &mut models[body_index..],
+                 clips.loose.as_deref(),
+diff --git a/crates/game/src/viewer/spire_models.rs b/crates/game/src/viewer/spire_models.rs
+--- a/crates/game/src/viewer/spire_models.rs
++++ b/crates/game/src/viewer/spire_models.rs
+@@ -322,6 +322,7 @@
+ struct Detail {
+     people: bool,
+     stock_heads: bool,
++    stock_bodies: bool,
+     armor: bool,
+     weapons: bool,
+     droids: bool,
+@@ -332,8 +333,9 @@
+         let mut d = Self::default();
+         for token in value.split(',') {
+             let item = match token {
+-                "people" | "people-stock-heads" => {
+-                    d.stock_heads = token == "people-stock-heads";
++                "people" | "people-stock-heads" | "people-stock-only" => {
++                    d.stock_heads = token != "people";
++                    d.stock_bodies = token == "people-stock-only";
+                     &mut d.people
+                 }
+                 "armor" => &mut d.armor,
+@@ -362,7 +364,12 @@
+     DETAIL.stock_heads
+ }
+ 
+-// The two character creation RIMs also supply original player heads.
++pub(crate) fn stock_bodies_only() -> bool {
++    DETAIL.stock_bodies
++}
++
++// The two character creation RIMs also supply original player assets.
++// Apply the same origin rule separately to the head and to the body.
+ // Never infer provenance from the mesh density, filename or texture.
+ pub(crate) fn stock_head_pair(
+     mdl: Option<(vfs::resolver::Rank, &str)>,

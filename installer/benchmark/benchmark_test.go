@@ -74,6 +74,8 @@ func fakePlayer(mode string) int {
 	switch mode {
 	case "stockHeads":
 		detail, geometry = "people-stock-heads,armor", "off"
+	case "stockPeople":
+		detail, geometry = "people-stock-only,weapons,droids", "off"
 	case "allDetail":
 		detail, geometry = "people,armor,weapons,droids", "off"
 	case "equipment":
@@ -262,6 +264,7 @@ func TestRun(t *testing.T) {
 	for _, sample := range []struct{ mode, detail string }{
 		{"player", ""}, {"checks", "off"},
 		{"stockHeads", "people-stock-heads,armor"},
+		{"stockPeople", "people-stock-only,weapons,droids"},
 		{"allDetail", "people,armor,weapons,droids"}, {"equipment", "armor,weapons"},
 	} {
 		t.Run(sample.mode, func(t *testing.T) {
@@ -493,7 +496,12 @@ func TestSettings(t *testing.T) {
 		}
 	}
 	c.Settings = nil
-	for _, value := range []string{"on", "people,", "armor,armor", "people,people-stock-heads", "people-stock-heads,people", "people-stock-heads,people-stock-heads", "off,droids", "weapons,invalid"} {
+	for _, value := range []string{
+		"on", "people,", "armor,armor", "off,droids", "weapons,invalid",
+		"people,people-stock-heads", "people-stock-heads,people", "people-stock-heads,people-stock-heads",
+		"people,people-stock-only", "people-stock-only,people", "people-stock-only,people-stock-only",
+		"people-stock-heads,people-stock-only", "people-stock-only,armor,people-stock-heads",
+	} {
 		other := c
 		other.Detail = value
 		if _, err := other.settings(); err == nil {

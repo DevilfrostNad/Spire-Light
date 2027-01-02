@@ -130,8 +130,12 @@ class Embed(unittest.TestCase):
         self.cli("--engine", archive, "--sha256", prepare.engine.sha(archive))
         name = "SPIRE-ENGINE.json"
         doc = json.loads((self.stage / name).read_bytes())
-        self.assertEqual(doc["spire"], "1.3.0-dev.14")
-        arrows = dict(doc, spire="1.3.0-dev.13")
+        self.assertEqual(doc["spire"], "1.3.0-dev.15")
+        heads = dict(doc, spire="1.3.0-dev.14")
+        del heads["stock_people_sha256"]
+        old = self.rewritten(name, json.dumps(heads))
+        self.cli("--engine", old, "--sha256", prepare.engine.sha(old))
+        arrows = dict(heads, spire="1.3.0-dev.13")
         del arrows["stock_heads_sha256"]
         old = self.rewritten(name, json.dumps(arrows))
         self.cli("--engine", old, "--sha256", prepare.engine.sha(old))
@@ -179,7 +183,9 @@ class Embed(unittest.TestCase):
         del prior["controls_sha256"]
         old = self.rewritten(name, json.dumps(prior))
         self.cli("--engine", old, "--sha256", prepare.engine.sha(old))
-        for mixed in (dict(doc, spire=arrows["spire"]), dict(arrows, spire=doc["spire"]),
+        for mixed in (dict(doc, spire=heads["spire"]), dict(heads, spire=doc["spire"]),
+                      dict(heads, spire=arrows["spire"]), dict(arrows, spire=heads["spire"]),
+                      dict(doc, spire=arrows["spire"]), dict(arrows, spire=doc["spire"]),
                       dict(doc, spire=tap["spire"]), dict(tap, spire=doc["spire"]),
                       dict(doc, spire=pair["spire"]), dict(pair, spire=doc["spire"]),
                       dict(doc, spire=swap["spire"]), dict(swap, spire=doc["spire"]),
@@ -196,7 +202,7 @@ class Embed(unittest.TestCase):
                 self.cli("--engine", bad, "--sha256", prepare.engine.sha(bad))
         for key in ("photo_sha256", "controls_sha256", "guard_sha256", "progress_sha256", "voice_cache_sha256",
                     "equipment_sha256", "labels_sha256", "container_sha256", "swap_sha256", "pair_sha256", "tap_sha256",
-                    "arrows_sha256", "stock_heads_sha256", "speech_sha256", "edges_sha256", "spire"):
+                    "arrows_sha256", "stock_heads_sha256", "stock_people_sha256", "speech_sha256", "edges_sha256", "spire"):
             for changed in ({k: v for k, v in doc.items() if k != key}, {**doc, key: "invalid"}):
                 bad = self.rewritten(name, json.dumps(changed))
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "metadata"):

@@ -71,10 +71,13 @@ fn main() {
         return;
     }
     let mask: u8 = std::env::args().nth(1).unwrap().parse().unwrap();
+    #[cfg(feature = "stock-people")]
+    assert_eq!(spire_models::stock_bodies_only(), mask & 32 != 0);
     #[cfg(feature = "stock-heads")]
     {
         use spire_models::{stock_head_pair, stock_heads_only};
         use vfs::resolver::Rank::{Directory, Key, Rim};
+        assert_eq!(spire_models::people_enabled(), mask & 1 != 0);
         assert_eq!(stock_heads_only(), mask & 16 != 0);
         let key = Some((Key, "chitin.key"));
         let mdl = Some((Rim, "rims/chargen.rim"));
@@ -84,6 +87,8 @@ fn main() {
         assert!(stock_head_pair(mdl, mdx));
         for (model, mesh) in [
             (key, loose), (loose, key), (loose, loose), (None, key), (mdl, None),
+            (None, None), (key, None), (None, mdx), (loose, mdx), (mdl, loose),
+            (mdl, mdl), (mdx, mdx), (Some((Directory, "rims/chargen.rim")), mdx),
             (key, mdx), (mdl, key), (mdx, mdl), (Some((Directory, "chitin.key")), key),
             (Some((Key, "other.key")), key), (mdl, Some((Rim, "other.rim"))),
         ] {
@@ -122,7 +127,7 @@ fn main() {
             verify(curved(name, rigid), Droid, droids, 0.0007, 2048);
         }
     }
-    if mask != 15 {
+    if mask & 15 != 15 {
         return;
     }
     for (name, kind) in [

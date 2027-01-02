@@ -405,6 +405,7 @@ var combinedTests = []struct{ version, field, digest string }{
 	{tapVersion, "tap_sha256", tapPatch},
 	{arrowsVersion, "arrows_sha256", arrowsPatch},
 	{stockHeadsVersion, "stock_heads_sha256", stockHeadsPatch},
+	{stockPeopleVersion, "stock_people_sha256", stockPeoplePatch},
 }
 
 func TestCombinedPatches(t *testing.T) {

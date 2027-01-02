@@ -35,7 +35,10 @@ SWAP_VERSION = "1.3.0-dev.10"
 PAIR_VERSION = "1.3.0-dev.11"
 TAP_VERSION = "1.3.0-dev.12"
 ARROWS_VERSION = "1.3.0-dev.13"
-COMBINED = "1.3.0-dev.14"
+STOCK_HEADS_VERSION = "1.3.0-dev.14"
+COMBINED = "1.3.0-dev.15"
+STOCK_PEOPLE = DETAIL.with_name("Spire-Light-Stock-People-K1.patch")
+STOCK_PEOPLE_SHA = "f6d076b3260495fdd2ec9b82835a7ea94a3135785b7e5442991ae53b1840d41f"
 STOCK_HEADS = DETAIL.with_name("Spire-Light-Stock-Heads-K1.patch")
 STOCK_HEADS_SHA = "eb14dd0278fe6ed15b4d2b64ecf4d8142513a4fe066019ab2aefdd3380b9ef7d"
 ARROWS = ROOT / "experimental" / "equipment" / "Spire-Light-Arrows-K1.patch"
@@ -119,6 +122,7 @@ def checkout_combined(source):
     apply_checked(source, TAP, TAP_SHA, "combat switch key and help")
     apply_checked(source, ARROWS, ARROWS_SHA, "combat mode labels between arrows")
     apply_checked(source, STOCK_HEADS, STOCK_HEADS_SHA, "stock head selection")
+    apply_checked(source, STOCK_PEOPLE, STOCK_PEOPLE_SHA, "stock people selection")
 
 
 def apply_portraits(source):
@@ -189,7 +193,8 @@ def pack(stage, archive, *, combined=False):
                         pair_sha256=PAIR_SHA,
                         tap_sha256=TAP_SHA,
                         arrows_sha256=ARROWS_SHA,
-                        stock_heads_sha256=STOCK_HEADS_SHA)
+                        stock_heads_sha256=STOCK_HEADS_SHA,
+                        stock_people_sha256=STOCK_PEOPLE_SHA)
     (stage / FILES[-1]).write_bytes((json.dumps(manifest, indent=2) + "\n").encode())
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as out:
         for name in FILES:

@@ -42,7 +42,39 @@ def viewer(parts, metal):
     (HERE / "Spire-Light-Detail.html").write_bytes(page.encode())
 
 
-def rust(root, demo=False, stock_heads=False):
+def configurations(stock_heads=False, stock_people=False):
+    # The low four bits are geometry groups. Bits 4 and 5 ask for an
+    # origin check on the head and body respectively.
+    keys = ("people", "armor", "weapons", "droids")
+    groups = [(",".join(key for i, key in enumerate(keys) if mask & (1 << i)) or "off", mask)
+              for mask in range(16)]
+    values = groups.copy()
+    values.extend((value, 0) for value in (None, "", "on", "People", "armor,people,armor",
+                                          "armor,off", "weapons,unknown", "droids,"))
+    if stock_heads or stock_people:
+        values.extend((value.replace("people", "people-stock-heads"), mask | 16)
+                      for value, mask in groups if mask & 1)
+        values.extend((value, 0) for value in ("people,people-stock-heads", "people-stock-heads,people",
+                                              "people-stock-heads,people-stock-heads",
+                                              "people-stock-heads,bad"))
+    if stock_people:
+        values.extend((value.replace("people", "people-stock-only"), mask | 16 | 32)
+                      for value, mask in groups if mask & 1)
+        values.extend([("armor,people-stock-only,droids,weapons", 15 | 16 | 32),
+                       ("droids,people-stock-heads", 9 | 16)])
+        # All three spellings refer to the same group. Reject the entire
+        # list on a duplicate, even if other groups separate the two.
+        values.extend((value, 0) for value in (
+            "people,people", "people-stock-only,people-stock-only",
+            "people,people-stock-only", "people-stock-only,people",
+            "people-stock-heads,people-stock-only", "people-stock-only,people-stock-heads",
+            "people-stock-only,bad", "armor,people-stock-only,weapons,people-stock-heads,droids",
+            "people-stock-heads,droids,people,armor,people-stock-only", "droids,people-stock-only,armor,droids",
+        ))
+    return values
+
+
+def rust(root, demo=False, stock_heads=False, stock_people=False):
     # Reuse the existing model lab's synthetic MeshIr and SkinIr constructors.
     fixture = (HERE.parent / "models/check_models.rs").read_text(encoding="utf-8")
     program = fixture[:fixture.index("fn main()")]
@@ -57,6 +89,7 @@ version = "0.1.0"
 edition = "2024"
 [features]
 stock-heads = []
+stock-people = ["stock-heads"]
 [dependencies]
 glam = "=0.33.11"
 serde_json = "=1.0.157"
@@ -84,38 +117,26 @@ serde_json = "=1.0.157"
         env.setdefault("CARGO_TARGET_DIR", str(project / "target"))
         env.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
 
-        keys = ["people", "armor", "weapons", "droids"]
-        values = [(",".join(key for i, key in enumerate(keys) if mask & (1 << i)) or "off", mask)
-                  for mask in range(16)]
-        values.extend((value, 0) for value in (None, "", "on", "People", "armor,people,armor",
-                                              "armor,off", "weapons,unknown", "droids,"))
-        if stock_heads:
-            values += [(value.replace("people", "people-stock-heads"), mask | 16)
-                       for value, mask in values[:16] if mask & 1]
-            values.extend((value, 0) for value in ("people,people-stock-heads", "people-stock-heads,people",
-                                                  "people-stock-heads,people-stock-heads",
-                                                  "people-stock-heads,bad"))
+        values = configurations(stock_heads, stock_people)
+        cargo = ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(project / "Cargo.toml")]
+        if stock_heads or stock_people:
+            cargo.extend(["--features", "stock-people" if stock_people else "stock-heads"])
         for value, expected in values:
             env.pop("KJK_SPIRE_DETAIL", None)
             if value is not None:
                 env["KJK_SPIRE_DETAIL"] = value
-            subprocess.run(["cargo", "run", "--offline", "--quiet", "--manifest-path",
-                            str(project / "Cargo.toml"), *(["--features", "stock-heads"] if stock_heads else []),
-                            "--", str(expected)],
-                           cwd=root, env=env, check=True)
+            subprocess.run([*cargo, "--", str(expected)], cwd=root, env=env, check=True)
         models = HERE.parent / "models"
         source = runpy.run_path(str(models / "bust.py"))["parts"]
         env["KJK_SPIRE_DETAIL"] = "people"
-        raw = subprocess.check_output(["cargo", "run", "--offline", "--quiet", "--manifest-path",
-                                      str(project / "Cargo.toml"), "--", "sample"], cwd=root,
+        raw = subprocess.check_output([*cargo, "--", "sample"], cwd=root,
                                      input=json.dumps({"parts": source}).encode(), env=env)
         parts = json.loads(raw)["parts"]
         totals = [sum(len(p.get(field, p)["indices"]) for p in parts) // 3
                   for field in ("before", "after")]
         print("Synthetic triangles, original and detail", totals)
         env["KJK_SPIRE_DETAIL"] = "armor,weapons,droids"
-        result = subprocess.check_output(["cargo", "run", "--offline", "--quiet", "--manifest-path",
-                                          str(project / "Cargo.toml"), "--", "metal"], cwd=root, env=env)
+        result = subprocess.check_output([*cargo, "--", "metal"], cwd=root, env=env)
         metal = json.loads(result)["parts"]
         for part in metal:
             print(part["id"], "triangles", len(part["indices"]) // 3, "->",
@@ -131,5 +152,6 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="Patched KJK checkout")
     parser.add_argument("--demo", action="store_true", help="Build the offline synthetic viewer")
     parser.add_argument("--stock-heads", action="store_true", help="Check dev.14 head origins and combinations")
+    parser.add_argument("--stock-people", action="store_true", help="Check dev.15 head and body origins and combinations")
     args = parser.parse_args()
-    rust(args.source.resolve(), args.demo, args.stock_heads)
+    rust(args.source.resolve(), args.demo, args.stock_heads, args.stock_people)
