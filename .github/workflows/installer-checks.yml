@@ -41,6 +41,12 @@ jobs:
         run: python -B -m unittest discover -s installer/tools -v
       - name: Check campaign routes, shader inputs and save comparisons without game data
         run: python -B -m unittest discover -s testing/campaign -v
+      - name: Install PNG decoder for the offline scene checks
+        shell: pwsh
+        run: |
+          $req = Join-Path $env:RUNNER_TEMP 'spire-png.txt'
+          'Pillow==13.0.0 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b' | Set-Content -LiteralPath $req -Encoding ascii
+          python -m pip install --only-binary=:all: --no-deps --require-hashes -r $req
       - name: Check scene tools and the data-only sound pack
         run: python -B -m unittest discover -s testing/scenes -v
       - name: Check Taris routes, equipment and English label layouts
