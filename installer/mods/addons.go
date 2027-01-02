@@ -332,11 +332,17 @@ func LayersWithStockMaterials(root string, full, allowHead, allowUniform bool) (
 }
 
 func LayersWithStockArmor(root string, full, allowHead, allowUniform, allowArmor bool) (string, error) {
-	return LayersWithStock(root, full, StockOptions{
-		Head: allowHead, Trask: true, Uniform: allowUniform, Armor: allowArmor,
+	allowed := allStockOptions()
+	allowed.Head, allowed.Uniform, allowed.Armor = allowHead, allowUniform, allowArmor
+	return LayersWithStock(root, full, allowed)
+}
+
+func allStockOptions() StockOptions {
+	return StockOptions{
+		Head: true, Trask: true, Uniform: true, Armor: true,
 		WarDroid: true, Hawk: true, Suit: true, Rifle: true, Forge: true,
 		PFHC01: true, PMHB05: true, PFHA01: true,
-	})
+	}
 }
 
 // LayersWithStock leaves the stored order and enabled flags untouched.
@@ -355,24 +361,7 @@ func LayersWithStock(root string, full bool, allowed StockOptions) (string, erro
 	if c, _, err = c.resolveQuanon(dir, full); err != nil {
 		return "", err
 	}
-	active := func(id string) bool {
-		n := c.find(id)
-		return n >= 0 && c.Items[n].active(full)
-	}
-	stock, err := c.stockAvailable(dir, full, StockOptions{
-		Head:     allowed.Head && active(CarthHairID),
-		Trask:    allowed.Trask && active(TraskHairID),
-		Uniform:  allowed.Uniform && active(RepublicTrimID),
-		Armor:    allowed.Armor && active(SithPlateID),
-		WarDroid: allowed.WarDroid && active(WarDroidID),
-		Hawk:     allowed.Hawk && active(HawkID),
-		Suit:     allowed.Suit && active(BastilaSuitID),
-		Rifle:    allowed.Rifle && active(BlasterRifleID),
-		PFHC01:   allowed.PFHC01 && active(PFHC01ID),
-		PMHB05:   allowed.PMHB05 && active(PMHB05ID),
-		PFHA01:   allowed.PFHA01 && active(PFHA01ID),
-		Forge:    allowed.Forge && active(ForgeID),
-	})
+	stock, err := c.stockAvailable(dir, full, c.selectedStock(full, allowed))
 	if err != nil {
 		return "", err
 	}
@@ -387,4 +376,26 @@ func LayersWithStock(root string, full bool, allowed StockOptions) (string, erro
 		fmt.Fprintf(&b, "\n[[layers]]\nkind = \"mod_folder\"\nname = \"%s\"\npath = \"../Addons/%s\"\nenabled = true\n", item.ID, item.ID)
 	}
 	return b.String(), nil
+}
+
+// The report and the runtime start with the same eligible, installed packs.
+func (c catalog) selectedStock(full bool, allowed StockOptions) StockOptions {
+	active := func(id string) bool {
+		n := c.find(id)
+		return n >= 0 && c.Items[n].active(full)
+	}
+	return StockOptions{
+		Head:     allowed.Head && active(CarthHairID),
+		Trask:    allowed.Trask && active(TraskHairID),
+		Uniform:  allowed.Uniform && active(RepublicTrimID),
+		Armor:    allowed.Armor && active(SithPlateID),
+		WarDroid: allowed.WarDroid && active(WarDroidID),
+		Hawk:     allowed.Hawk && active(HawkID),
+		Suit:     allowed.Suit && active(BastilaSuitID),
+		Rifle:    allowed.Rifle && active(BlasterRifleID),
+		PFHC01:   allowed.PFHC01 && active(PFHC01ID),
+		PMHB05:   allowed.PMHB05 && active(PMHB05ID),
+		PFHA01:   allowed.PFHA01 && active(PFHA01ID),
+		Forge:    allowed.Forge && active(ForgeID),
+	}
 }

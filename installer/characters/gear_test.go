@@ -22,6 +22,14 @@ func TestGearFolderAndArchive(t *testing.T) {
 		"Броня/PMBC03_n.tpc": syntheticDXT(8), "Броня/PMBC03_rm.tpc": syntheticDXT(16),
 		"Броня/PMBC03_rm.txi": []byte("mipmap 1"), "Броня/PMBC01.tpc": tpc(),
 		"Другой класс/PFBD08.tga": tga(), "Другой класс/PFBD08_h.tga": tga(),
+		"Мантии/PMBIS.mdl": model(), "Мантии/PMBIS.mdx": []byte("mesh"),
+		"Мантии/PMBIM.mdl": model(), "Мантии/PMBIM.mdx": []byte("mesh"),
+		"Мантии/PMBIL.mdl": model(), "Мантии/PMBIL.mdx": []byte("mesh"),
+		"Мантии/PMBI01.tpc": tpc(), "Мантии/PMBI01.txi": []byte("mipmap 1"),
+		"Мантии/PMBI01_n.tpc": syntheticDXT(8), "Мантии/PMBI01_rm.tga": tga(),
+		"Мантии/PMBI01_rm.txi": []byte("mipmap 1"), "Мантии/PMBI02.tga": tga(),
+		"Женские/PFBI03.TGA": tga(), "Женские/PFBI03_h.tpc": tpc(),
+		"Женские/PFBI04.tga": tga(), "Женские/PFBI04_e.tga": tga(),
 		"Ситхи/N_SithSoldier.mdl": model(), "Ситхи/N_SithSoldier.mdx": []byte("mesh"),
 		"Ситхи/N_SithSoldier01.tga": tga(), "Ситхи/N_SithSoldier01_rm.tga": tga(),
 		"Оружие/W_BlstrPstl_001.mdl": model(), "Оружие/W_BlstrPstl_001.MDX": []byte("mesh"),
@@ -41,6 +49,8 @@ func TestGearFolderAndArchive(t *testing.T) {
 	}
 	for _, ignored := range []string{
 		"KOTOR II/pmbc03.tga", "TSL only/p_hk47_01.tga", "old/Backup 2025/PFBD08.tga",
+		"KOTOR II/PMBI01.tpc", "TSL/PMBIS.mdl", "Мантии/PMBIS.tga", "Мантии/PFBJ01.tga",
+		"Мантии/PMBJL.mdl", "Мантии/PMBJL.mdx", "Мантии/PMBI05.tga", "Женские/PFBI04_slp.tga",
 		"tslpatchdata/C_DrdWar.mdl", "N_TraskH.mdl", "W_LghtSbr_001.tga", "P_T3M4_01.tga",
 		"p_hK47_01.tga", "patch.exe", "P_T3M3.ncs", "C_DrdWar.nss", "globalcat.2da", "mod.toml",
 	} {
@@ -68,10 +78,19 @@ func TestGearFolderAndArchive(t *testing.T) {
 		}
 		list, err := os.ReadDir(filepath.Join(out, "Override"))
 		must(t, err)
-		if len(list) != len(want) || len(m.Files) != len(want) || len(m.Decisions) != 3 {
+		if len(list) != len(want) || len(m.Files) != len(want) || len(m.Decisions) != 4 {
 			t.Fatalf("unexpected files or groups: %+v", m)
 		}
+		for i, family := range []string{"armor", "robes", "weapons", "droids"} {
+			if d := m.Decisions[i]; d.Family != family || d.Winner != "gear" {
+				t.Fatal("unexpected gear decision", d)
+			}
+		}
 		for _, f := range m.Files {
+			robe := strings.HasPrefix(f.Name, "pmbi") || strings.HasPrefix(f.Name, "pfbi")
+			if robe != (f.Family == "robes") {
+				t.Fatal("wrong robe family", f)
+			}
 			if f.Source != "gear" || f.Generated || !bytes.Equal(read(t, filepath.Join(out, "Override", f.Name)), want[f.Name]) {
 				t.Fatal(f)
 			}
@@ -83,6 +102,8 @@ func TestGearAllowlist(t *testing.T) {
 	for family, names := range map[string][]string{
 		"armor": {"pmbcs.mdl", "pfbhl.mdx", "n_sithsoldier.mdl", "n_sithsoldier03.tga", "pfbc07.tga", "pmbd08.tpc",
 			"pfbe08.txi", "pmbf07.tga", "pfbg06_h.tpc", "pmbh07_rm.tga"},
+		"robes": {"pmbis.mdl", "pmbim.mdx", "pmbil.mdl", "pfbis.mdx", "pfbim.mdl", "pfbil.mdx",
+			"pmbi01.tga", "pfbi02.tpc", "pmbi03_n.tga", "pfbi04_rm.tpc", "pfbi01_h.txi", "pmbi04_e.tga"},
 		"weapons": {"w_blstrpstl_005.tga", "w_blstrcrbn_005.mdx", "w_blstrrfl_005.mdl", "w_hvyblstr_005.tpc",
 			"w_lngswrd_005.txi", "w_rptnblstr_003.tga", "w_shortswrd_003_n.tpc", "w_hvrptbltr_002.tga",
 			"w_vbroswrd_006.mdl", "w_vbroshort_004_e.txi"},
@@ -99,7 +120,10 @@ func TestGearAllowlist(t *testing.T) {
 		}
 	}
 	for _, name := range []string{
-		"pmbc.mdl", "pmbc01.mdx", "pfbcm01.tga", "pmbc08.tga", "pmbg07.tpc", "pmbis.mdl", "pfbmm.mdl",
+		"pmbc.mdl", "pmbc01.mdx", "pfbcm01.tga", "pmbc08.tga", "pmbg07.tpc", "pfbmm.mdl",
+		"pmbi.mdl", "pfbi01.mdx", "pmbix.mdl", "pfbis01.tga", "pmbi00.tpc", "pfbi05_n.tga",
+		"pmbi1.tga", "pmbi001.tga", "pfbi04_slp.tga", "pmbi01_bump.txi", "pmbi01_n_n.tpc",
+		"pmbjs.mdl", "pfbjl.mdx", "pmbj01.tga", "pfbj04_rm.tpc",
 		"n_sithsoldr.mdl", "n_sithsoldier04.tga", "pmbbm01.tpc", "p_carthh.mdl", "n_repsold.mdx",
 		"p_t3m4.mdl", "p_t3m4_01.tga", "p_hk4701.tga", "c_drdprot01.mdl", "c_drdwar06.tpc", "c_drdastro04.tga",
 		"c_drdsentry.tga", "c_drdprobe01_slp.tga", "c_drdprobe01_n_n.tga", "p_hk47_01_bump.txi",
@@ -128,6 +152,11 @@ func TestGearIsolation(t *testing.T) {
 		{"split pair", "MDX", map[string][]byte{"a/p_hk47.mdl": model(), "b/p_hk47.mdx": []byte("mesh")}},
 		{"armor texture", "разных папках", map[string][]byte{"a/pmbcl.mdl": model(), "a/pmbcl.mdx": []byte("mesh"), "b/pmbc01.tga": tga()}},
 		{"armor sizes", "разных папках", map[string][]byte{"a/pfbhs.mdl": model(), "a/pfbhs.mdx": []byte("mesh"), "b/pfbhl.mdl": model(), "b/pfbhl.mdx": []byte("mesh")}},
+		{"robe sizes", "разных папках", map[string][]byte{"a/pfbis.mdl": model(), "a/pfbis.mdx": []byte("mesh"), "b/pfbil.mdl": model(), "b/pfbil.mdx": []byte("mesh")}},
+		{"robe texture", "разных папках", map[string][]byte{"a/pmbim.mdl": model(), "a/pmbim.mdx": []byte("mesh"), "b/pmbi04.tga": tga()}},
+		{"robe variants", "разных папках", map[string][]byte{"a/pfbi01.tpc": tpc(), "b/pfbi02.tga": tga()}},
+		{"robe base", "базовая", map[string][]byte{"pmbi04.tga": tga(), "pfbi04_n.tga": tga()}},
+		{"robe pair in mixed set", "MDX", map[string][]byte{"pmbil.mdl": model(), "pmbh01.tga": tga()}},
 		{"droid texture", "разных папках", map[string][]byte{"a/c_drdwar.mdl": model(), "a/c_drdwar.mdx": []byte("mesh"), "b/c_drdwar03.tpc": tpc()}},
 		{"HK texture", "разных папках", map[string][]byte{"p_hk47.mdl": model(), "p_hk47.mdx": []byte("mesh"), "b/p_hk47_01.tga": tga()}},
 		{"wrong variant", "базовая", map[string][]byte{"pmbc03.tga": tga(), "pmbc01_e.tpc": tpc()}},

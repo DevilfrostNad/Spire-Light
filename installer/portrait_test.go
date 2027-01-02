@@ -560,28 +560,28 @@ func TestRepublicTrimWithStockAndCustomModels(t *testing.T) {
 	testOK(t, err)
 	_, err = mods.AddRepublicTrim(s.root)
 	testOK(t, err)
-	check := func(head, trim string) {
+	check := func(counts, head, trim string) {
 		t.Helper()
 		report, err := s.overlapReport(context.Background())
-		if err != nil || !strings.Contains(report, head) || !strings.Contains(report, trim) {
+		if err != nil || !strings.Contains(report, counts) || !strings.Contains(report, head) || !strings.Contains(report, trim) {
 			t.Fatal(report, err)
 		}
 	}
-	check("Маска Карта включена", "Отделка формы включена")
+	check("дополнений — 2. На паузе — 0.", "Маска Карта включена", "Отделка формы включена")
 	s.p.K1R = true
 	if s.allowStockUniform() {
 		t.Fatal("K1R")
 	}
-	check("Маска Карта на паузе", "Отделка формы на паузе")
+	check("дополнений — 0. На паузе — 2.", "Маска Карта на паузе", "Отделка формы на паузе")
 	s.p.K1R = false
 	s.setPBR(false)
 	if s.allowStockUniform() {
 		t.Fatal("PBR disabled")
 	}
-	check("Маска Карта на паузе", "Нужны улучшенное освещение и PBR")
+	check("дополнений — 0. На паузе — 2.", "Маска Карта на паузе", "Нужны улучшенное освещение и PBR")
 	testOK(t, mods.SetEnabled(s.root, mods.RepublicTrimID, false))
 	report, err := s.overlapReport(context.Background())
-	if err != nil || strings.Contains(report, "Отделка формы") {
+	if err != nil || strings.Contains(report, "Отделка формы") || !strings.Contains(report, "дополнений — 0. На паузе — 1.") {
 		t.Fatal(report, err)
 	}
 }

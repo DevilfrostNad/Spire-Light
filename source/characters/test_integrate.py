@@ -162,10 +162,11 @@ class Pack(unittest.TestCase):
         files = {
             "pmbc01.tpc": fixture.tpc(), "pmbc01_rm.tga": fixture.tga(),
             "pmbc01_rm.txi": b"mipmap 1", "n_sithsoldier03.tga": fixture.tga(),
+            "pfbi04.tpc": fixture.tpc(), "pfbi04_n.tga": fixture.tga(),
             "p_hk47_01.tga": fixture.tga(), "c_drdassassin01_n.tpc": fixture.tpc(),
             "c_drdassassin01.tga": fixture.tga(), weapon + ".tpc": fixture.tpc(),
         }
-        for stem, texture in (("pmbcm", "pmbc01"), (weapon, weapon), ("p_t3m3", "p_t3m3_01")):
+        for stem, texture in (("pmbcm", "pmbc01"), ("pfbil", "pfbi04"), (weapon, weapon), ("p_t3m3", "p_t3m3_01")):
             files[stem + ".mdl"], files[stem + ".mdx"] = fixture.triangle(stem, texture)
         with zipfile.ZipFile(source, "x") as archive:
             for name, blob in files.items():
@@ -174,6 +175,7 @@ class Pack(unittest.TestCase):
                            "The Sith Lords", "old republic II", "Mod Backup", "Uninstall", "variant."):
                 archive.writestr(folder + "/PMBC01.tpc", b"ignored")
             for name in ("p_hK47_01.tga", "p_t3m4_01.tga", "pmbc01_slp.tga", "pmbc01b.tga",
+                         "pfbjl.mdl", "pfbjl.mdx", "pfbj02.tpc", "pfbi05.tpc", "pfbi04_slp.tga",
                          "pmha01.tga", "n_traskh.mdl", "w_lghtsbr_001.mdl", "appearance.2da", "pmbcm.ncs"):
                 archive.writestr("Override/" + name, b"ignored")
         with redirect_stdout(io.StringIO()):
@@ -187,12 +189,14 @@ class Pack(unittest.TestCase):
         self.assertEqual(doc["version"], "0.8.0")
         self.assertEqual(doc["sources"], {"gear": dict(label="Броня, оружие, дроиды", author="Свой набор",
                                                         name="Броня, оружие, дроиды", version="local", url="")})
-        self.assertEqual({r["family"] for r in doc["files"]}, {"armor", "weapons", "droids"})
+        self.assertEqual({r["family"] for r in doc["files"]}, {"armor", "robes", "weapons", "droids"})
+        self.assertEqual([r["family"] for r in doc["decisions"]], ["armor", "robes", "weapons", "droids"])
         self.assertIsNone(app.classify("redrob", "pmbc01.tpc"))
 
     def test_gear_exact_ranges(self):
         for family, variants in {
             "armor": {"pfbc": 7, "pmbd": 8, "pfbe": 8, "pmbf": 7, "pmbg": 6, "pfbh": 7, "n_sithsoldier": 3},
+            "robes": {"pfbi": 4, "pmbi": 4},
             "weapons": {"w_" + name + "_0": limit for name, limit in (
                 ("blstrpstl", 5), ("blstrrfl", 5), ("blstrcrbn", 5), ("hvyblstr", 5), ("lngswrd", 5),
                 ("rptnblstr", 3), ("shortswrd", 3), ("hvrptbltr", 2), ("vbroswrd", 6), ("vbroshort", 4))},
@@ -207,9 +211,55 @@ class Pack(unittest.TestCase):
                         for suffix in (".tga", ".tpc", ".txi", "_rm.tga", "_n.tpc", "_h.tga", "_e.txi"):
                             self.assertEqual(app.classify("gear", base + suffix), expected)
                         self.assertEqual(app.classify("gear", base + ".mdl"), expected if family == "weapons" else None)
-        for bad in ("pmbi01.tga", "pmbcl01.tga", "pmbc.mdx", "n_sithsoldr.mdl", "p_hk47.tga",
+        for bad in ("pmbj01.tga", "pmbcl01.tga", "pmbc.mdx", "n_sithsoldr.mdl", "p_hk47.tga",
+                    "pmbjm.mdl", "pfbj02_rm.tpc", "pfbix.mdx", "pfbi.mdl", "pmbim01.tga",
+                    "pmbim.tpc", "pfbi1.tga", "pmbi01_slp.tga", "pfbi02b.tpc", "pmbi01_n_h.tga",
                     "p_t3m4.mdl", "c_drdwar01_n_h.tga", "w_blstrpstl_01.mdl", "w_shortswrd_001b.tga"):
             self.assertIsNone(app.classify("gear", bad), bad)
+
+    def test_robe_sizes_share_textures_within_each_set(self):
+        source = self.files["gear"] = self.home / "Robes K1"
+        files = {}
+        for root in ("pfbi", "pmbi"):
+            folder = source / root
+            folder.mkdir(parents=True)
+            parts = {f"{root}0{i}.tpc": fixture.tpc(i) for i in range(1, 5)}
+            for size in "sml":
+                model = root + size
+                parts[model + ".mdl"], parts[model + ".mdx"] = fixture.triangle(model, root + "01")
+            for name, data in parts.items():
+                self.assertEqual(app.gear_resource(name), ("robes", root))
+                self.assertIsNone(app.classify("redrob", name))
+                (folder / name).write_bytes(data)
+            files.update(parts)
+        # A second folder must not supply a different size from another set.
+        pair = [source / "pmbi" / ("pmbil." + ext) for ext in ("mdl", "mdx")]
+        for path in pair:
+            path.rename(source / path.name)
+        with self.assertRaisesRegex(ValueError, "pmbi.*одной папке"):
+            self.build("gear", dry_run=True)
+        for path in pair:
+            (source / path.name).rename(path)
+        self.build("gear")
+        app.verify(self.dest, progress=lambda *_: None)
+        self.assertEqual({p.name: p.read_bytes() for p in self.override.iterdir()}, files)
+
+    def test_robe_map_needs_its_own_variant(self):
+        source = self.files["gear"] = self.home / "Robes"
+        source.mkdir()
+        (source / "pmbi01.tpc").write_bytes(fixture.tpc())
+        (source / "pfbi02.tpc").write_bytes(fixture.tpc())
+        (source / "pmbi02_rm.tga").write_bytes(fixture.tga())
+        with self.assertRaisesRegex(ValueError, "базовая текстура pmbi02"):
+            self.build("gear")
+        self.assertFalse(self.dest.exists())
+        (source / "pmbi02.tga").write_bytes(fixture.tga())
+        self.build("redrob", "gear")
+        app.verify(self.dest, progress=lambda *_: None)
+        doc = json.loads((self.dest / app.REPORT).read_text(encoding="utf-8"))
+        robes = [r for r in doc["files"] if r["family"] == "robes"]
+        self.assertEqual({r["name"] for r in robes}, {p.name for p in source.iterdir()})
+        self.assertTrue(all(r["source"] == "gear" for r in robes))
 
     def test_gear_bundle_with_faces_and_separate_variants(self):
         src = self.home / "K1"

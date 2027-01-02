@@ -12,6 +12,9 @@ const (
 	armorModels   = `p[fm]b[c-h][sml]|n_sithsoldier`
 	armorTextures = `p[fm]b(?:[cfh]0[1-7]|[de]0[1-8]|g0[1-6])|n_sithsoldier0[1-3]`
 
+	robeModels   = `p[fm]bi[sml]`
+	robeTextures = `p[fm]bi0[1-4]`
+
 	weaponNames = `w_(?:(?:blstrpstl|blstrrfl|blstrcrbn|hvyblstr|lngswrd)_00[1-5]|(?:rptnblstr|shortswrd)_00[1-3]|hvrptbltr_00[12]|vbroswrd_00[1-6]|vbroshort_00[1-4])`
 
 	droidModels   = `p_(?:hk47|t3m3)|c_drd(?:prot|war|astro|probe|sentry|assassin)`
@@ -33,7 +36,7 @@ func IsWeaponBase(name string) bool {
 }
 
 // Called only for a stem accepted by gearFamily. K1's three sizes of each
-// armour share one texture set (PMBCS, PMBCM, PMBCL all use PMBC01 etc.).
+// armour or robe share one texture set (PMBIS, PMBIM, PMBIL all use PMBI01 etc.).
 // Model-only and texture-only replacements work, but never combine files
 // for the same set from different variant directories.
 func gearRoot(family, stem string) string {
@@ -43,7 +46,7 @@ func gearRoot(family, stem string) string {
 	switch {
 	case family == "weapons":
 		return stem
-	case family == "armor" && stem[0] == 'p':
+	case family == "robes" || (family == "armor" && stem[0] == 'p'):
 		return stem[:4]
 	case strings.HasPrefix(stem, "p_"):
 		return strings.TrimSuffix(stem, "_01")

@@ -254,47 +254,28 @@ func (c catalog) stockAvailable(dir string, full bool, wanted StockOptions) (Sto
 			return StockOptions{}, err
 		}
 		for _, resource := range names {
-			name := resource.target
-			if wanted.Head && ReplacesCarthHead(name) {
-				wanted.Head = false
-			}
-			if wanted.Trask && ReplacesTraskHead(name) {
-				wanted.Trask = false
-			}
-			if wanted.Uniform && ReplacesRepublicUniform(name) {
-				wanted.Uniform = false
-			}
-			if wanted.Armor && ReplacesSithArmor(name) {
-				wanted.Armor = false
-			}
-			if wanted.WarDroid && ReplacesWarDroid(name) {
-				wanted.WarDroid = false
-			}
-			if wanted.Hawk && ReplacesHawkPanel(name) {
-				wanted.Hawk = false
-			}
-			if wanted.Suit && ReplacesBastilaSuit(name) {
-				wanted.Suit = false
-			}
-			if wanted.Rifle && ReplacesBlasterRifle(name) {
-				wanted.Rifle = false
-			}
-			if wanted.PFHC01 && ReplacesPFHC01(name) {
-				wanted.PFHC01 = false
-			}
-			if wanted.PMHB05 && ReplacesPMHB05(name) {
-				wanted.PMHB05 = false
-			}
-			if wanted.PFHA01 && ReplacesPFHA01(name) {
-				wanted.PFHA01 = false
-			}
-			if wanted.Forge && ReplacesForgePanel(name) {
-				wanted.Forge = false
-			}
+			wanted.excludeReplacement(resource.target)
 			if wanted == noStock {
 				return wanted, nil
 			}
 		}
 	}
 	return wanted, nil
+}
+
+// Use the same resolved KJK basename for the report and the runtime.
+// Several resources can pause one material, but never pause it twice.
+func (s *StockOptions) excludeReplacement(name string) {
+	s.Head = s.Head && !ReplacesCarthHead(name)
+	s.Trask = s.Trask && !ReplacesTraskHead(name)
+	s.Uniform = s.Uniform && !ReplacesRepublicUniform(name)
+	s.Armor = s.Armor && !ReplacesSithArmor(name)
+	s.WarDroid = s.WarDroid && !ReplacesWarDroid(name)
+	s.Hawk = s.Hawk && !ReplacesHawkPanel(name)
+	s.Suit = s.Suit && !ReplacesBastilaSuit(name)
+	s.Rifle = s.Rifle && !ReplacesBlasterRifle(name)
+	s.PFHC01 = s.PFHC01 && !ReplacesPFHC01(name)
+	s.PMHB05 = s.PMHB05 && !ReplacesPMHB05(name)
+	s.PFHA01 = s.PFHA01 && !ReplacesPFHA01(name)
+	s.Forge = s.Forge && !ReplacesForgePanel(name)
 }

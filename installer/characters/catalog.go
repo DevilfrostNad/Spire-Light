@@ -87,6 +87,7 @@ var rules = []rule{
 	family("player_cloth", "p[fm]bb[sml]", "redrob"),
 	family("soldier_head", "n_repsold(_f)?h", "redrob"),
 	gearFamily("armor", armorModels, armorTextures),
+	gearFamily("robes", robeModels, robeTextures),
 	gearFamily("weapons", weaponNames, weaponNames),
 	gearFamily("droids", droidModels, droidTextures),
 }

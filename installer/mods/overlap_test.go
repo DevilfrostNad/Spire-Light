@@ -119,3 +119,69 @@ func TestOverlapLimitsAndPreset(t *testing.T) {
 		}
 	}
 }
+
+func TestOverlapUsesRuntimeMaterialCounts(t *testing.T) {
+	root := t.TempDir()
+	ctx := context.Background()
+	builtins := []Pack{{"ship", "App/Ship"}, {"haze", "App/Haze"}}
+	for _, p := range builtins {
+		write(t, filepath.Join(root, p.Path, "Override", p.ID+".tga"), pixel)
+	}
+	// Twelve one-pixel stand-ins and four external add-ons. Several
+	// replacements affect the same material, including a paused one.
+	for _, id := range StockSet(allStockOptions()) {
+		addHeadFixture(t, root, id, id+".tga")
+	}
+	_, err := Import(root, archive(t, map[string]string{
+		"mod.toml": manifest("models"), "models/P_CarthH.glb": "mesh",
+		"textures/PFHC01d2.png": "skin", "Override/n_traskh.mdx": "head",
+		"Override/w_blstrrfl_001.mdl": "rifle", "Override/w_blstrrfl_001.mdx": "rifle",
+	}))
+	check(t, err)
+	addHeadFixture(t, root, "hair", "p_carthh01.tga")
+	addHeadFixture(t, root, "sky", "sky.tga")
+	addHeadFixture(t, root, "door", "door.tga")
+	allowed := allStockOptions()
+	allowed.Trask, allowed.Uniform, allowed.Suit = false, false, false
+	assert := func(active, paused int) {
+		t.Helper()
+		index := filepath.Join(root, "User", "Addons", indexName)
+		before, err := os.ReadFile(index)
+		check(t, err)
+		report, stock, err := OverlapReportWithStock(ctx, root, true, builtins, allowed)
+		check(t, err)
+		wantStock, err := StockAvailable(root, true, allowed)
+		check(t, err)
+		layers, err := LayersWithStock(root, true, allowed)
+		check(t, err)
+		want := fmt.Sprintf("дополнений — %d. На паузе — %d.", active, paused)
+		if !strings.Contains(report, want) || stock != wantStock || len(builtins)+strings.Count(layers, "[[layers]]") != active {
+			t.Fatalf("want %s, stock %+v, got %+v and %s", want, wantStock, stock, report)
+		}
+		unchanged(t, index, before)
+	}
+	assert(12, 6)
+	check(t, SetEnabled(root, "hair", false))
+	assert(11, 6)
+	check(t, SetEnabled(root, "models", false))
+	assert(13, 3)
+	allowed = allStockOptions()
+	assert(16, 0)
+}
+
+func TestOverlapPausesPresetAndUnpairedNormals(t *testing.T) {
+	root := t.TempDir()
+	check(t, InstallCatalog(root, folder(t, "sl-panels"), "sl-panels", "1.0.0", false))
+	addHeadFixture(t, root, quanonNormalsID, "leh_floor05_n.tpc")
+	for _, full := range []bool{false, true} {
+		report, err := OverlapReport(context.Background(), root, full, nil)
+		check(t, err)
+		layers, err := LayersFor(root, full)
+		check(t, err)
+		active := strings.Count(layers, "[[layers]]")
+		if !strings.Contains(report, fmt.Sprintf("дополнений — %d. На паузе — %d.", active, 2-active)) ||
+			!strings.Contains(report, "Рельеф Quanon приостановлен") || strings.Contains(layers, quanonNormalsID) {
+			t.Fatal(full, report, layers)
+		}
+	}
+}

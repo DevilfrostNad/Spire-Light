@@ -151,6 +151,33 @@ func TestGearImportKeepsUnrelatedDetail(t *testing.T) {
 	}
 }
 
+func TestRobeReplacements(t *testing.T) {
+	s := session{
+		base: installation{Enhanced: true}, stockHeadsSupport: true,
+		p: preferences{Characters: true, LocalModels: true, Geometry: true,
+			Detail:     modelDetail{People: true, Armor: true, Weapons: true, Droids: true},
+			ModelFiles: map[string]string{"Override/PFBI04.tpc": "texture"}},
+	}
+	if detail, _ := s.effectiveDetail(); detail.flag() != "people,armor,weapons,droids" {
+		t.Fatal(detail)
+	}
+	for _, name := range []string{"Override/PMBIM.MDL", "Override/pfbil.mdl"} {
+		s.p.ModelFiles[name] = "robe"
+		if detail, smooth := s.effectiveDetail(); smooth || detail.flag() != "armor,weapons,droids" {
+			t.Fatal(name, detail, smooth)
+		}
+		s.p.Detail.People = false
+		if _, smooth := s.effectiveDetail(); smooth {
+			t.Fatal("basic smoothing must also pause", name)
+		}
+		s.p.Detail.People = true
+		delete(s.p.ModelFiles, name)
+	}
+	if detail, _ := s.effectiveDetail(); detail.flag() != "people,armor,weapons,droids" {
+		t.Fatal("stock clothing did not return", detail)
+	}
+}
+
 func TestReplacementGroups(t *testing.T) {
 	d := modelDetail{People: true, Armor: true, Weapons: true, Droids: true}
 	d.pauseReplacements(map[string]string{"Override/pfbcm.mdl": "", "Override/n_sithsoldier.mdl": "", "Override/p_t3m3.mdl": "", "Override/n_traskh.tga": "", "Override/w_blstrpstl_001.tpc": ""}, "", false)

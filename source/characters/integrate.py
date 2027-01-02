@@ -113,6 +113,7 @@ GEAR = {
         gear_pattern(r"p[fm]bg", "[sml]", "0[1-6]"),
         gear_pattern("n_sithsoldier", texture="0[1-3]"),
     ),
+    "robes": (gear_pattern(r"p[fm]bi", "[sml]", "0[1-4]"),),
     "weapons": (
         gear_pattern(r"w_(?:(?:blstrpstl|blstrrfl|blstrcrbn|hvyblstr|lngswrd)_00[1-5]"
                      r"|(?:rptnblstr|shortswrd)_00[1-3]|hvrptbltr_00[12]|vbroswrd_00[1-6]|vbroshort_00[1-4])"),

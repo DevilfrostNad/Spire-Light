@@ -247,10 +247,6 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 		}
 	}
 	full := s.p.Ship && s.p.Preset != "lite"
-	report, err := mods.OverlapReport(ctx, s.root, full, packs)
-	if err != nil {
-		return "", err
-	}
 	items, err := mods.List(s.root)
 	if err != nil {
 		return "", err
@@ -259,13 +255,9 @@ func (s session) overlapReport(ctx context.Context) (string, error) {
 	for _, item := range items {
 		enabled[item.ID] = item.Enabled
 	}
-	// Check all eligible materials in one pass over active add-ons.
-	stock := s.stockOptions(enabled)
-	if stock != (mods.StockOptions{}) {
-		stock, err = mods.StockAvailable(s.root, full, stock)
-		if err != nil {
-			return "", err
-		}
+	report, stock, err := mods.OverlapReportWithStock(ctx, s.root, full, packs, s.stockOptions(enabled))
+	if err != nil {
+		return "", err
 	}
 	for _, item := range items {
 		if !item.Enabled {
